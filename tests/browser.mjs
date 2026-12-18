@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
+import { checkHistory } from './history.mjs'
+import { checkReplayTiming } from './timing.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'optisense-test-'))
 const clip = join(scratch, 'range.mp4')
@@ -228,18 +230,7 @@ try {
   assert.equal(await page.locator('.point').count(), 5)
   await page.reload()
   await text('5 flicks')
-  await click('Replays')
-  await input.setInputFiles(clip)
-  await marker.waitFor()
-  await flicks.nth(3).click()
-  await text('Excluded')
-  await click('Restore flick')
-  await text('6 flicks')
-  await click('Analyze recording')
-  await input.setInputFiles(clip)
-  await click('Start analysis')
-  await page.getByText(/recording is in History/).waitFor()
-  await click('Close')
+  await checkHistory(page, clip, sparse)
   await click('History')
   await click('Delete range.mp4')
   await click('Delete analysis')
@@ -263,9 +254,23 @@ try {
     await click('Delete analysis')
     await firstRun()
   }
+  // A failed save must release the analysis screen and keep the results usable.
+  await page.evaluate(() => {
+    IDBDatabase.prototype.transaction = () => {
+      throw new DOMException('Database closed', 'InvalidStateError')
+    }
+  })
+  await input.setInputFiles(clip)
+  await page.locator('[name=quality]').selectOption('balanced')
+  await click('Start analysis')
+  await text('Local storage unavailable. This analysis is temporary.')
+  await text('6 flicks')
+  await click('Replays')
+  await marker.waitFor()
+  await checkReplayTiming(browser, page.url(), clip, scratch)
   assert.deepEqual(problems, [])
   console.log(
-    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, deduplication, deletion, local processing.',
+    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, storage errors, shifted timestamps, deletion, local processing.',
   )
 } finally {
   await browser?.close()

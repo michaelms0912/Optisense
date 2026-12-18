@@ -358,8 +358,19 @@ export class Analyzer {
       // Keep enough lookahead for a full flick and its follow-up movements.
       if (timeSeconds - path[0].t > 4) this.flush(track, timeSeconds - MAX_FLICK - TRACE_AFTER)
     }
+    // Reserve space for every new head. Matched tracks have the current
+    // timestamp and sort last. Since heads is capped, only unmatched tracks
+    // can be evicted. Keep the nearer ones when they were last seen together.
+    const excess = this.tracks.length + heads.length - taken.size - MAX_TARGETS
+    if (excess > 0) {
+      this.tracks.sort((a, b) => {
+        const lastA = a.path[a.path.length - 1]
+        const lastB = b.path[b.path.length - 1]
+        return lastA.t - lastB.t || offset(lastB) - offset(lastA)
+      })
+      for (const track of this.tracks.splice(0, excess)) this.flush(track)
+    }
     for (const head of heads) {
-      if (this.tracks.length >= MAX_TARGETS) break
       if (!taken.has(head)) {
         this.tracks.push({ path: [head], appeared: continuous, nextStart: -Infinity })
       }

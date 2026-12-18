@@ -141,7 +141,7 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
         'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
       )
     send({ type: 'progress', fraction: 1 })
-    return { events: analyzer.finish(), duration }
+    return { events: analyzer.finish(), duration, timeOrigin: origin }
   } finally {
     input.dispose()
   }

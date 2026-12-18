@@ -1,7 +1,7 @@
 import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
-import { defaults, fingerprint } from './data'
+import { defaults, fingerprint, recordingTypes } from './data'
 import sampleClip from './sample.mp4?inline'
 import { Head } from './charts'
 import type { Session, Settings } from './types'
@@ -54,13 +54,33 @@ type Props = {
   existing: Session[]
   inline?: boolean
   importing: boolean
+  editing?: Session
+  source?: File
+  edit?: (session: Session, file: File) => void
   save: (s: Settings) => void
-  finish: (s: Session, file: File) => Promise<void>
+  finish: (s: Session, file?: File) => Promise<void>
   close: () => void
 }
 
-export function Setup({ initial, inline, existing, importing, save, finish, close }: Props) {
-  const [file, choose] = useState<File>()
+export function Setup({
+  initial: settings,
+  inline,
+  existing,
+  importing,
+  editing,
+  source,
+  edit,
+  save,
+  finish,
+  close,
+}: Props) {
+  const initial = editing ?? settings
+  const [file, choose] = useState<File | undefined>(source)
+  const [duplicate, setDuplicate] = useState<Session>()
+  const [rerun, setRerun] = useState(false)
+  const [changedDetector, setChangedDetector] = useState(false)
+  const rescan = changedDetector || rerun
+  const [saving, setSaving] = useState(false)
   const [filename, setFilename] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -68,6 +88,17 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
   const [paused, pause] = useState(false)
   const task = useRef<ReturnType<typeof analyze> | null>(null)
   useEffect(() => () => task.current?.cancel(), [])
+  function selectFile(next?: File) {
+    if (!next) return
+    choose(next)
+    setDuplicate(undefined)
+    warn('')
+  }
+  function needsScan(values: FormData) {
+    return (
+      !!editing && (values.get('color') !== editing.color || values.get('quality') !== editing.quality)
+    )
+  }
   async function submit(form: HTMLFormElement, demo = false) {
     const values = new FormData(form)
     const s: Settings = {
@@ -87,6 +118,19 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
       close()
       return
     }
+    const reviewOnly = !demo && values.has('reviewOnly')
+    if (editing && !rerun && !needsScan(values)) {
+      setSaving(true)
+      try {
+        await finish({ ...editing, ...s, reviewOnly })
+        close()
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Could not save changes.')
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     let recording = file
     if (demo) {
       const bytes = Uint8Array.from(atob(sampleClip.split(',')[1]), (char) => char.charCodeAt(0))
@@ -98,28 +142,48 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
         height: 540,
       })
     }
-    if (!recording) return warn('Choose a finished recording first.')
+    if (!recording)
+      return warn(
+        editing
+          ? 'Choose the original recording to run analysis again.'
+          : 'Choose a finished recording first.',
+      )
     setFilename(recording.name)
     setBusy(true)
     setProgress(0)
     pause(false)
     try {
       const id = await fingerprint(recording)
-      if (existing.some((r) => r.id === id))
-        return warn('This recording is in History. Delete the old analysis there to run it again.')
+      if (editing && id !== editing.id) return warn('That file does not match this session.')
+      const match = existing.find((r) => r.id === id)
+      if (match && !editing) {
+        setDuplicate(match)
+        return warn(
+          'This recording is in History. Edit the existing session to correct settings or run analysis again.',
+        )
+      }
       const job = (task.current = analyze(recording, s, setProgress))
       const analysis = await job.result
       task.current = null
       if (!analysis.events.length)
         return warn(
-          'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
+          editing
+            ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
+            : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
         )
-      const reviewOnly = !demo && values.has('reviewOnly')
       await finish(
-        { ...s, ...analysis, id, date: Date.now(), name: recording.name, demo, reviewOnly },
+        {
+          ...s,
+          ...analysis,
+          id,
+          date: editing?.date ?? Date.now(),
+          name: editing?.name ?? recording.name,
+          demo,
+          reviewOnly,
+        },
         recording,
       )
-      if (!demo && !reviewOnly) save(s)
+      if (!demo && !reviewOnly && !editing) save(s)
       close()
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
@@ -129,45 +193,64 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
       task.current = null
     }
   }
+  const title = editing ? 'Edit session' : importing ? 'Analyze recording' : 'Settings'
+  const submitLabel = editing
+    ? rescan
+      ? 'Reanalyze recording'
+      : 'Save changes'
+    : importing
+      ? 'Start analysis'
+      : 'Save settings'
   const form = (
     <form
+      onChange={(e) => {
+        if (!editing) return
+        setChangedDetector(needsScan(new FormData(e.currentTarget)))
+        warn('')
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         void submit(e.currentTarget)
       }}
     >
       <div hidden={busy}>
-        {importing ? (
+        {editing && <p className="editing">{editing.name} · Changes apply to this session only.</p>}
+        {importing && (!editing || rescan) && (
           <label
             className="drop"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
-              choose(e.dataTransfer.files[0])
-              warn('')
+              selectFile(e.dataTransfer.files[0])
             }}
           >
             {file ? <FileVideo /> : <Upload />}
-            <b>{file?.name ?? 'Choose a video or drop it here'}</b>
-            <small>
-              {file ? 'Choose a different recording' : 'MP4, WebM, MOV or MKV · H.264 MP4 recommended'}
-            </small>
+            <b>
+              {file?.name ??
+                (editing ? 'Choose the original recording' : 'Choose a video or drop it here')}
+            </b>
+            {!editing && (
+              <small>
+                {file ? 'Choose a different recording' : 'MP4, WebM, MOV or MKV · H.264 MP4 recommended'}
+              </small>
+            )}
             <input
               aria-label="Recording"
               className="hidden"
               type="file"
-              accept="video/*,.mp4,.mkv,.webm,.mov"
+              accept={recordingTypes}
               onChange={(e) => {
-                choose(e.target.files?.[0])
-                warn('')
+                selectFile(e.target.files?.[0])
+                e.target.value = ''
               }}
             />
           </label>
-        ) : (
+        )}
+        {!importing && (
           <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
         )}
         {/* Refresh defaults after Settings saves without losing the selected video. */}
-        <div className="fields" key={JSON.stringify(initial)}>
+        <div className="fields" key={editing?.id ?? JSON.stringify(settings)}>
           <label>
             Mouse DPI
             <input required name="dpi" type="number" min={1} max={100000} defaultValue={initial.dpi} />
@@ -246,16 +329,41 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
         </div>
         {importing && (
           <label className="skip">
-            <input type="checkbox" name="reviewOnly" /> Review only · Keep this clip out of my optimizer
+            <input type="checkbox" name="reviewOnly" defaultChecked={editing?.reviewOnly} /> Review only
+            · Keep this clip out of my optimizer
           </label>
+        )}
+        {editing && (
+          <>
+            <label className="skip">
+              <input
+                type="checkbox"
+                checked={rescan}
+                disabled={changedDetector}
+                onChange={(e) => setRerun(e.target.checked)}
+              />
+              Run analysis again
+            </label>
+            <p className="editing">
+              {rescan
+                ? 'A successful scan replaces flicks and clears exclusions. If you cancel or the scan fails, the saved results stay unchanged.'
+                : 'Your flicks and exclusions stay saved. Changing the outline color or analysis quality requires another scan.'}
+            </p>
+          </>
         )}
         <p className="info">
           <LockKeyhole size={16} /> Your recording stays on this device.
         </p>
         {error && <p role="alert">{error}</p>}
-        <button className="btn primary wide" type="submit">
-          {importing ? 'Start analysis' : 'Save settings'}
-        </button>
+        {duplicate && edit && file ? (
+          <button className="btn primary wide" type="button" onClick={() => edit(duplicate, file)}>
+            Edit session
+          </button>
+        ) : (
+          <button className="btn primary wide" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : submitLabel}
+          </button>
+        )}
       </div>
       {busy && (
         <div className="busy">
@@ -349,10 +457,7 @@ export function Setup({ initial, inline, existing, importing, save, finish, clos
       </div>
     )
   return (
-    <Modal
-      title={busy ? 'Analyzing recording' : importing ? 'Analyze recording' : 'Settings'}
-      close={busy ? undefined : close}
-    >
+    <Modal title={busy ? 'Analyzing recording' : title} close={busy || saving ? undefined : close}>
       {form}
     </Modal>
   )
@@ -394,6 +499,11 @@ export function Guide({ close }: { close: () => void }) {
           fatigue.
         </p>
         <h3>Comparing settings</h3>
+        <p>
+          Use Edit in History to correct a session without reimporting it. Changing the outline color or
+          analysis quality requires the original video. A new scan replaces the previous detections and
+          clears exclusions. You can exclude and restore saved flicks in Replays even without the video.
+        </p>
         <p>
           The optimizer groups sessions with matching setups. Scores weight accuracy at 50%, control at
           20%, speed at 15% and timing consistency at 15%. Compare repeated drills and take breaks.

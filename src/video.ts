@@ -4,6 +4,7 @@ import type { AimEvent, Settings } from './types'
 interface Analysis {
   events: AimEvent[]
   duration: number
+  timeOrigin: number
 }
 
 export type Command =

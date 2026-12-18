@@ -30,6 +30,7 @@ export interface Session extends Settings {
   name: string
   date: number // Unix ms
   duration: number // seconds
+  timeOrigin?: number // Add to session-relative event and trace times for media playback.
   events: AimEvent[]
   demo?: boolean
   reviewOnly?: boolean

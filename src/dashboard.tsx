@@ -267,10 +267,12 @@ export function Optimizer({
 export function History({
   list,
   choose,
+  edit,
   remove,
 }: {
   list: Session[]
   choose: (session: Session) => void
+  edit: (session: Session) => void
   remove: (session: Session) => void
 }) {
   return (
@@ -322,9 +324,22 @@ export function History({
                   <td>{m.score}</td>
                   <td>
                     {!s.demo && (
-                      <button className="icon" onClick={() => remove(s)} aria-label={'Delete ' + s.name}>
-                        <Trash2 size={17} />
-                      </button>
+                      <div className="actions">
+                        <button
+                          className="smallBtn"
+                          onClick={() => edit(s)}
+                          aria-label={'Edit ' + s.name}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="icon"
+                          onClick={() => remove(s)}
+                          aria-label={'Delete ' + s.name}
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>

@@ -137,6 +137,35 @@ test('follows moving outlines despite a distractor and counts a pan once', () =>
   assert.equal(events[0].direction, 'right')
 })
 
+test('a full tracker admits a new target immediately and keeps the previous landing', () => {
+  const { detector, feed } = recording()
+  const scenery = [-250, -220, -190, -160, -130, -100, 230]
+  for (const x of [-70, -70, -50, -30, -10, 0, 0]) feed([...scenery, x])
+  // The old target vanishes. The new one is too far away to continue its track.
+  for (const x of [130, 130, 130, 110, 90, 70, 50, 30, 10, 0, 0]) feed([...scenery, x])
+  const events = detector.finish()
+  assert.deepEqual(
+    events.map((e) => e.direction),
+    ['left', 'right'],
+  )
+  assert.equal(events[0].trace!.at(-1)!.time, 6 / 20)
+  assert.equal(events[1].trace![0].time, 7 / 20)
+  assert.equal(events[1].reactionMs, 100)
+})
+
+test('capacity pressure preserves a nearer track across a one-frame gap', () => {
+  const { detector, feed } = recording()
+  const scenery = [-210, -180, -150, -120, -90, -60]
+  feed([...scenery, -240, -30])
+  feed([...scenery, 140])
+  for (const x of [-30, -30, -20, -10, 0, 0]) feed([...scenery, 140, x])
+  const [event] = detector.finish()
+  assert.deepEqual(
+    event.trace!.slice(0, 2).map((p) => p.time),
+    [0, 2 / 20],
+  )
+})
+
 test('keeps a continuous track across memory trims without repeating events', () => {
   const { detector, feed } = recording()
   for (let i = 0; i < 79; i++) feed(-80)

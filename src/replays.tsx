@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play, Upload, StepBack, StepForward } from 'lucide-react'
-import { clock, colors, fingerprint, labels } from './data'
+import { clock, colors, fingerprint, labels, recordingTypes } from './data'
 import type { AimEvent, Session } from './types'
 import { Picker } from './charts'
 import { estimateHead, stepTime } from './trace'
@@ -13,6 +13,9 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
   const [rate, setRate] = useState('0.5×')
   const [time, seek] = useState(event.time)
   const [error, fail] = useState(false)
+  // Session times start at zero. The recording's presentation timestamps may not.
+  const timeOrigin = session.timeOrigin ?? 0
+  const pendingSeek = useRef<{ target: number; deadline: number; timer?: number } | null>(null)
   const t = event.time
   const start = Math.max(0, t - 0.6)
   const end = Math.min(session.duration, t + 0.45)
@@ -26,6 +29,8 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
     const stop = () => player.pause()
     document.addEventListener('visibilitychange', stop)
     return () => {
+      window.clearTimeout(pendingSeek.current?.timer)
+      pendingSeek.current = null
       document.removeEventListener('visibilitychange', stop)
       player.pause()
       player.removeAttribute('src')
@@ -36,10 +41,36 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
   function scrub(next: number) {
     const player = video.current!
     player.pause()
+    window.clearTimeout(pendingSeek.current?.timer)
     // Nudge into the intended frame to avoid rounding down to the previous timestamp.
-    player.currentTime = Math.min(next + 0.0002, session.duration)
+    const target = timeOrigin + Math.min(next + 0.0002, session.duration)
+    player.currentTime = target
+    pendingSeek.current =
+      timeOrigin > 0 && player.seeking ? { target, deadline: performance.now() + 8000 } : null
     setSeeking(player.seeking)
     seek(next)
+  }
+  function finishSeek() {
+    const player = video.current!
+    if (player.seeking) return
+    const pending = pendingSeek.current
+    // Chromium can initially report the length of a shifted MP4 as its end
+    // time. Give the decoder time to extend the seekable range before
+    // retrying, since an immediate seek can interrupt that work.
+    if (pending && player.currentTime + 0.001 < pending.target) {
+      if (performance.now() < pending.deadline) {
+        pending.timer = window.setTimeout(() => {
+          if (pendingSeek.current !== pending) return
+          player.currentTime = pending.target
+          if (!player.seeking) finishSeek()
+        }, 100)
+        return
+      }
+      // Never display the requested landing marker over a different frame.
+      seek(player.currentTime - timeOrigin)
+    }
+    pendingSeek.current = null
+    setSeeking(false)
   }
   useEffect(() => {
     if (ready) scrub(t)
@@ -56,16 +87,17 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
     // Anchor overlays to the frame submitted to the compositor.
     function frame(_: number, metadata: VideoFrameCallbackMetadata) {
       if (player.paused) return
-      if (metadata.mediaTime >= end) {
+      const relativeTime = metadata.mediaTime - timeOrigin
+      if (relativeTime >= end) {
         scrub(t)
         return
       }
-      seek(metadata.mediaTime)
+      seek(relativeTime)
       id = player.requestVideoFrameCallback(frame)
     }
     id = player.requestVideoFrameCallback(frame)
     return () => player.cancelVideoFrameCallback(id)
-  }, [ready, playing, end, t])
+  }, [ready, playing, end, t, timeOrigin])
   function play() {
     const player = video.current!
     if (!player.paused) {
@@ -102,7 +134,7 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
             onEnded={() => scrub(t)}
-            onSeeked={() => setSeeking(false)}
+            onSeeked={finishSeek}
             onError={() => fail(true)}
           />
           {overlay && head && (
@@ -244,12 +276,14 @@ export function Replays({
               <input
                 type="file"
                 className="hidden"
+                accept={recordingTypes}
                 onChange={async (e) => {
                   const video = e.target.files?.[0]
+                  e.target.value = ''
                   if (!video) return
+                  setError('')
                   try {
                     if ((await fingerprint(video)) === session.id) {
-                      setError('')
                       attach(video)
                     } else setError('That file does not match this session.')
                   } catch {
@@ -261,14 +295,12 @@ export function Replays({
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        {file && (
-          <div className="review">
-            <span>{event.ignored ? 'Excluded from results' : 'Wrong target or missed head?'}</span>
-            <button className="smallBtn" onClick={() => review(event)}>
-              {event.ignored ? 'Restore flick' : 'Exclude flick'}
-            </button>
-          </div>
-        )}
+        <div className="review">
+          <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
+          <button className="smallBtn" onClick={() => review(event)}>
+            {event.ignored ? 'Restore flick' : 'Exclude flick'}
+          </button>
+        </div>
         <div className="metric">
           Flick time<b>{event.flickMs} ms</b>
         </div>

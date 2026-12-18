@@ -1025,6 +1025,31 @@ progress {
   padding: 14px 0;
   border-block: 1px solid var(--line);
 }
+.replays .btn + .review {
+  margin-top: 16px;
+}
+.editing {
+  font-size: 13px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.editing + .drop {
+  flex-direction: row;
+  justify-content: center;
+  padding: 9px;
+  font-size: 13px;
+}
+.editing + .drop svg {
+  height: 17px;
+  margin: 0;
+}
+.dialogContent:has(.editing) .fields {
+  gap: 12px;
+  margin-block: 14px;
+}
+.skip + .skip {
+  margin-top: 12px;
+}
 .replayHelp {
   font-size: 13px;
   max-width: 78ch;

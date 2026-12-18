@@ -12,7 +12,7 @@ import './style.css'
 
 const pages = ['Overview', 'Replays', 'Optimizer', 'History'] as const
 type Page = (typeof pages)[number]
-type Dialog = 'guide' | 'setup' | 'import' | 'delete'
+type Dialog = 'guide' | 'setup' | 'import' | 'edit' | 'delete'
 
 function SessionPicker({
   session,
@@ -119,20 +119,29 @@ function App() {
     videos.current.set(session.id, file)
     setItem({ ...session })
   }
-  async function finish(session: Session, file: File) {
-    if (session.demo) {
-      choose(session)
-      attach(session, file)
-      return
+  function edit(session: Session, source?: File) {
+    // History displays only included flicks. Editing needs the complete record.
+    const original = past.find((row) => row.id === session.id)
+    if (!original) return
+    if (source) videos.current.set(original.id, source)
+    ask(original)
+    show('edit')
+  }
+  async function finish(session: Session, file?: File) {
+    if (!session.demo) {
+      try {
+        setPast(await sessions(session))
+      } catch {
+        if (past.some((row) => row.id === session.id))
+          throw new Error('Could not save changes. Your previous analysis is unchanged.')
+        setPast([session, ...past])
+        notify('Local storage unavailable. This analysis is temporary.')
+      }
     }
-    try {
-      setPast(await sessions(session))
-    } catch {
-      setPast([session, ...past])
-      notify('Local storage unavailable. This analysis is temporary.')
-    }
-    choose(session)
-    attach(session, file)
+    if (file) videos.current.set(session.id, file)
+    setItem(session)
+    select(undefined)
+    navigate('Overview')
   }
   async function review(event: AimEvent) {
     const updated = {
@@ -236,7 +245,9 @@ function App() {
                       <i />
                       <span>{clock(s.duration)}</span>
                       <i />
-                      <span>{s.events.length} flicks</span>
+                      <span>
+                        {s.events.length} {s.events.length === 1 ? 'flick' : 'flicks'}
+                      </span>
                       <i />
                       {!s.reviewOnly && (
                         <>
@@ -287,6 +298,7 @@ function App() {
               <History
                 list={list}
                 choose={choose}
+                edit={edit}
                 remove={(session) => {
                   ask(session)
                   show('delete')
@@ -309,9 +321,13 @@ function App() {
           </>
         )}
       </main>
-      {(dialog === 'setup' || dialog === 'import') && (
+      {(dialog === 'setup' || dialog === 'import' || dialog === 'edit') && (
         <Setup
-          importing={dialog === 'import'}
+          key={dialog}
+          importing={dialog !== 'setup'}
+          editing={dialog === 'edit' ? pending : undefined}
+          source={dialog === 'edit' && pending ? videos.current.get(pending.id) : undefined}
+          edit={edit}
           existing={past}
           initial={settings}
           finish={finish}

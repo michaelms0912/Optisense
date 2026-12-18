@@ -1,5 +1,7 @@
 import type { Session, Settings } from './types'
 
+export const recordingTypes = 'video/*,.mp4,.mkv,.webm,.mov'
+
 export const defaults: Settings = {
   dpi: 800,
   sensitivity: 0.32,
@@ -43,16 +45,30 @@ export function sessions(change?: Session | string) {
     const req = indexedDB.open('optisense', 1)
     req.onupgradeneeded = () => req.result.createObjectStore('sessions', { keyPath: 'id' })
     req.onerror = () => reject(req.error)
+    req.onblocked = () => {
+      // An open request cannot be cancelled. If it succeeds later, don't
+      // apply a change the caller has already been told failed.
+      req.onsuccess = () => req.result.close()
+      reject(new Error('History is blocked by another open window.'))
+    }
     req.onsuccess = () => {
       const db = req.result
-      const tx = db.transaction('sessions', change ? 'readwrite' : 'readonly')
-      const store = tx.objectStore('sessions')
-      if (typeof change === 'string') store.delete(change)
-      else if (change) store.put(change)
-      const result = store.getAll()
-      tx.oncomplete = () => resolve(result.result.sort((a, b) => b.date - a.date))
-      tx.onabort = () => reject(tx.error)
-      db.close()
+      let tx: IDBTransaction | undefined
+      try {
+        tx = db.transaction('sessions', change ? 'readwrite' : 'readonly')
+        tx.onerror = tx.onabort = () => reject(tx?.error ?? new Error('History transaction failed.'))
+        const store = tx.objectStore('sessions')
+        if (typeof change === 'string') store.delete(change)
+        else if (change) store.put(change)
+        const result = store.getAll()
+        tx.oncomplete = () => resolve(result.result)
+      } catch (error) {
+        reject(error)
+        // A write may already be queued when getAll() throws.
+        tx?.abort()
+      } finally {
+        db.close()
+      }
     }
-  })
+  }).then((rows) => rows.sort((a, b) => b.date - a.date))
 }

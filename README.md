@@ -2,7 +2,7 @@
 
 Review your aim after a Valorant session. Optisense reads a finished recording on your PC and marks where it thinks each target's head was. Check the replays before using the results to compare sensitivity settings.
 
-**[Download Optisense for Windows](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.2.0/downloads/Optisense.exe)** · [Release notes](https://github.com/michaelms0912/Optisense/releases/tag/v0.2.0) · [SHA-256 checksums](downloads/SHA256SUMS.txt) · [Build from source](desktop/README.md)
+**[Download Optisense for Windows](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.2.1/downloads/Optisense.exe)** · [Release notes](https://github.com/michaelms0912/Optisense/releases/tag/v0.2.1) · [SHA-256 checksums](downloads/SHA256SUMS.txt) · [Build from source](desktop/README.md)
 
 The experimental Windows 10/11 x64 launcher is unsigned and needs a current installation of Microsoft Edge. It opens the dashboard in a dedicated app window. Windows may show a reputation warning. Native Windows launch, gameplay FPS impact and Vanguard compatibility remain unverified.
 
@@ -19,7 +19,15 @@ Open **Replays** or select a point on the heatmap. The video starts paused at th
 - Use **3× zoom** and toggle **Show markers** to compare the estimate with the recording.
 - If the ring follows the wrong object or misses the head, choose **Exclude flick**. Results update immediately. The replay stays available if you want to restore it.
 
-Version 0.1 saved only the landing position. To see the full track for an older recording, keep the original file, delete its old analysis in History and import it again.
+You can exclude or restore flicks even after a restart without reattaching the file. The recording is only needed for playback and rescanning.
+
+## Correct a saved session
+
+In **History**, choose **Edit** next to the recording. You can fix sensitivity, DPI, resolution, polling rate, mode or review status without the video. Saving updates the optimizer groups and keeps the original date, detections and exclusions. Your defaults for new recordings stay the same. Selecting the same recording for import also offers a shortcut to the editor.
+
+Changing the enemy outline or analysis quality requires the original recording. You can also choose **Run analysis again** with the same settings. A successful scan replaces the previous detections and clears exclusions. Cancelling, selecting a different video or getting no detections leaves the previous analysis intact.
+
+Version 0.1 saved only the landing position. Through version 0.2.0, the app also omitted the original start timestamp from saved sessions. Run analysis again for a full track or to correct an older replay that shows the wrong frame after a trim or remux.
 
 ## Analyze a session
 
