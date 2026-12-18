@@ -1,5 +1,7 @@
 export type Color = 'red' | 'yellow' | 'purple'
 export interface AimEvent {
+  trace?: HeadSample[]
+  ignored?: boolean
   time: number // seconds at first landing
   outcome: 'over' | 'under' | 'accurate'
   direction: 'left' | 'right'
@@ -30,4 +32,14 @@ export interface Session extends Settings {
   duration: number // seconds
   events: AimEvent[]
   demo?: boolean
+  reviewOnly?: boolean
+}
+
+// Per-frame target estimate used for visual verification during replay.
+// Position is normalized to the video frame and radius is in frame widths.
+export interface HeadSample {
+  time: number
+  x: number
+  y: number
+  radius: number
 }

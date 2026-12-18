@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Film, Pause, Play, RotateCcw, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Pause, Play, Upload, StepBack, StepForward } from 'lucide-react'
 import { clock, colors, fingerprint, labels } from './data'
 import type { AimEvent, Session } from './types'
-import { Head, Picker } from './charts'
+import { Picker } from './charts'
+import { estimateHead, stepTime } from './trace'
 
-function Player({ file, event, session }: { file?: File; event: AimEvent; session: Session }) {
+function Player({ file, event, session }: { file: File; event: AimEvent; session: Session }) {
   const video = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
-  useEffect(() => {
-    function stop() {
-      setPlaying(false)
-    }
-    document.addEventListener('visibilitychange', stop)
-    return () => document.removeEventListener('visibilitychange', stop)
-  }, [])
+  const [overlay, toggle] = useState(true)
+  const [zoom, magnify] = useState(false)
   const [rate, setRate] = useState('0.5×')
   const [time, seek] = useState(event.time)
   const [error, fail] = useState(false)
@@ -21,144 +17,186 @@ function Player({ file, event, session }: { file?: File; event: AimEvent; sessio
   const start = Math.max(0, t - 0.6)
   const end = Math.min(session.duration, t + 0.45)
   const [ratio, setRatio] = useState(session.width / session.height)
-  const [ready, setReady] = useState(!file)
+  const [ready, setReady] = useState(false)
+  const [seeking, setSeeking] = useState(true)
   useEffect(() => {
-    if (!file || !video.current) return
+    const player = video.current!
     const url = URL.createObjectURL(file)
-    const player = video.current
     player.src = url
+    const stop = () => player.pause()
+    document.addEventListener('visibilitychange', stop)
     return () => {
+      document.removeEventListener('visibilitychange', stop)
       player.pause()
       player.removeAttribute('src')
       player.load()
       URL.revokeObjectURL(url)
     }
   }, [file])
-  useEffect(() => {
-    const player = video.current
-    if (player) {
-      player.pause()
-      if (ready) player.currentTime = t
-    }
-    seek(t)
-    setPlaying(false)
-  }, [event, ready, t])
-  useEffect(() => {
-    if (!playing) return
-    let id = 0
-    const began = performance.now()
-    const player = video.current
-    const speed = parseFloat(rate)
-    const initial = player?.currentTime ?? time
-    if (player) {
-      player.playbackRate = speed
-      player.play().catch(() => {
-        if (!player.paused) fail(true)
-        setPlaying(false)
-      })
-    }
-    function tick(now: number) {
-      const position = player?.currentTime ?? initial + ((now - began) * speed) / 1000
-      if (position >= end || player?.ended) {
-        if (player) {
-          player.pause()
-          player.currentTime = t
-        }
-        seek(t)
-        setPlaying(false)
-      } else {
-        seek(position)
-        id = requestAnimationFrame(tick)
-      }
-    }
-    id = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(id)
-      player?.pause()
-    }
-  }, [playing, rate, end, t])
-
   function scrub(next: number) {
-    setPlaying(false)
-    if (video.current) video.current.currentTime = next
+    const player = video.current!
+    player.pause()
+    // Nudge into the intended frame to avoid rounding down to the previous timestamp.
+    player.currentTime = Math.min(next + 0.0002, session.duration)
+    setSeeking(player.seeking)
     seek(next)
   }
+  useEffect(() => {
+    if (ready) scrub(t)
+  }, [ready, t])
+  useEffect(() => {
+    const player = video.current!
+    player.playbackRate = parseFloat(rate)
+  }, [rate, ready])
+  useEffect(() => {
+    if (!ready || !playing) return
+    const player = video.current!
+    let id = 0
+    // The playback clock can run ahead of the decoded frame on slow machines.
+    // Anchor overlays to the frame submitted to the compositor.
+    function frame(_: number, metadata: VideoFrameCallbackMetadata) {
+      if (player.paused) return
+      if (metadata.mediaTime >= end) {
+        scrub(t)
+        return
+      }
+      seek(metadata.mediaTime)
+      id = player.requestVideoFrameCallback(frame)
+    }
+    id = player.requestVideoFrameCallback(frame)
+    return () => player.cancelVideoFrameCallback(id)
+  }, [ready, playing, end, t])
   function play() {
-    if (!playing && (Math.abs(time - t) < 0.002 || time >= end - 0.005)) scrub(start)
-    setPlaying(!playing)
+    const player = video.current!
+    if (!player.paused) {
+      player.pause()
+      return
+    }
+    if (Math.abs(time - t) < 0.002 || time >= end - 0.005) scrub(start)
+    player.play().catch((e) => {
+      if (e.name !== 'AbortError') fail(true)
+    })
   }
-  const near = Math.abs(time - t) < 0.065
-  const approach = Math.max(0, Math.min(1, ((t - time) * 1000) / event.flickMs))
-  const x = event.x * (1 - approach) + approach * (event.direction === 'left' ? 0.2 : -0.2)
-  const y = event.y * (1 - approach)
+  const previous = stepTime(event, time, -1)
+  const next = stepTime(event, time, 1)
+  const head = ready && !seeking ? estimateHead(event, time) : undefined
+  const status = !overlay
+    ? 'Markers off'
+    : !head
+      ? 'No detection'
+      : head.interpolated
+        ? 'Between samples'
+        : 'Head estimate'
+  const offset = Math.round((time - t) * 1000)
+  // Keep the screen center fixed at 3× so the viewer can judge motion.
+  const origin = '50% 50%'
   return (
     <>
       <div className="screen" style={{ aspectRatio: ratio }}>
-        {file ? (
+        <div className="scene" style={{ transform: zoom ? 'scale(3)' : '', transformOrigin: origin }}>
           <video
             muted
             ref={video}
-            onLoadedMetadata={(e) => {
-              setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)
-              setReady(true)
-            }}
+            onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)}
+            onLoadedData={() => setReady(true)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onEnded={() => scrub(t)}
+            onSeeked={() => setSeeking(false)}
             onError={() => fail(true)}
           />
-        ) : (
-          <svg viewBox="-320 -180 640 360">
-            <g transform={`translate(${-640 * x} ${-360 * y}) scale(.22)`}>
-              <Head />
-            </g>
-          </svg>
-        )}
-        {!file && <small>Illustrative replay</small>}
-        {near && ready && (
-          <div
-            className="marker"
-            style={{
-              left: (0.5 - event.x) * 100 + '%',
-              top: (0.5 - event.y) * 100 + '%',
-              borderColor: colors[event.outcome],
-            }}
-          />
-        )}
-        <span className="reticle">+</span>
+          {overlay && head && (
+            <span
+              className={'marker' + (head.interpolated ? ' estimated' : '')}
+              style={{
+                left: head.x * 100 + '%',
+                top: head.y * 100 + '%',
+                width: head.radius * 200 + '%',
+              }}
+            />
+          )}
+          {overlay && ready && <span className="reticle" />}
+        </div>
+        <small className="readout">
+          {error ? 'Video unavailable' : !ready ? 'Loading…' : seeking ? 'Seeking…' : status}
+        </small>
+        <small className="stamp">
+          {offset === 0 ? 'Landing' : (offset > 0 ? '+' : '') + offset + ' ms'}
+        </small>
       </div>
       {error ? (
-        <p role="alert">This browser cannot play this file. Try an H.264 MP4 recording.</p>
+        <p role="alert">This browser cannot play this recording. Try an H.264 MP4.</p>
       ) : (
-        <div className="controls">
-          <button
-            className="icon"
-            disabled={!ready}
-            aria-label={playing ? 'Pause replay' : 'Play replay'}
-            onClick={play}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <input
-            disabled={!ready}
-            aria-label="Seek replay"
-            type="range"
-            min={start}
-            max={end}
-            step={0.001}
-            value={time}
-            onChange={(e) => scrub(e.target.valueAsNumber)}
-          />
-          <button
-            className="icon"
-            title="Jump to landing"
-            disabled={!ready}
-            aria-label="Jump to landing"
-            onClick={() => scrub(t)}
-          >
-            <RotateCcw size={18} />
-          </button>
-          <Picker label="Replay speed" options={['0.25×', '0.5×', '1×']} value={rate} change={setRate} />
-        </div>
+        <>
+          <div className="controls">
+            <button
+              className="icon"
+              disabled={!ready}
+              aria-label={playing ? 'Pause replay' : 'Play replay'}
+              onClick={play}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <button
+              className="icon"
+              title="Previous detected frame"
+              aria-label="Previous detected frame"
+              disabled={!ready || previous === undefined}
+              onClick={() => previous !== undefined && scrub(previous)}
+            >
+              <StepBack size={17} />
+            </button>
+            <button
+              className="icon"
+              title="Next detected frame"
+              aria-label="Next detected frame"
+              disabled={!ready || next === undefined}
+              onClick={() => next !== undefined && scrub(next)}
+            >
+              <StepForward size={17} />
+            </button>
+            <input
+              disabled={!ready}
+              aria-label="Seek replay"
+              type="range"
+              min={start}
+              max={end}
+              step={0.001}
+              value={time}
+              onChange={(e) => scrub(e.target.valueAsNumber)}
+            />
+            <button
+              className="smallBtn"
+              disabled={!ready}
+              aria-label="Jump to landing"
+              onClick={() => scrub(t)}
+            >
+              Landing
+            </button>
+            <Picker
+              label="Replay speed"
+              options={['0.25×', '0.5×', '1×']}
+              value={rate}
+              change={setRate}
+            />
+          </div>
+          <div className="checks">
+            <label>
+              <input type="checkbox" checked={overlay} onChange={(e) => toggle(e.target.checked)} />
+              Show markers
+            </label>
+            <label>
+              <input type="checkbox" checked={zoom} onChange={(e) => magnify(e.target.checked)} />
+              3× zoom
+            </label>
+          </div>
+          <p className="replayHelp">
+            {event.trace?.length
+              ? 'Check the green ring against the head. A dashed ring marks an estimate between frames. The white cross stays at screen center.'
+              : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
+          </p>
+        </>
       )}
-      <p>At landing the ring marks the estimated head center. The white cross marks your crosshair.</p>
     </>
   )
 }
@@ -168,14 +206,17 @@ export function Replays({
   initial,
   file,
   attach,
+  review,
 }: {
   session: Session
   initial: AimEvent
   file?: File
   attach: (file: File) => void
+  review: (event: AimEvent) => void
 }) {
   const [filter, setFilter] = useState('All flicks')
-  const [event, pick] = useState(initial)
+  const [chosen, pick] = useState(initial)
+  const event = session.events.find((e) => e.time === chosen.time) ?? session.events[0]
   const [error, setError] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const filtered = session.events.filter((e) => filter === 'All flicks' || labels[e.outcome] === filter)
@@ -188,14 +229,12 @@ export function Replays({
     <div className="pair replays">
       <section className="card notes">
         <div className="cardtitle">
-          <h2>
-            <Film size={20} /> Flick replay
-          </h2>
+          <h2>Flick replay</h2>
           <b style={{ color: colors[event.outcome] }}>
             {labels[event.outcome]} · {event.time.toFixed(2)}s
           </b>
         </div>
-        {session.demo || file ? (
+        {file ? (
           <Player file={file} session={session} event={event} />
         ) : (
           <>
@@ -221,6 +260,14 @@ export function Replays({
             </label>
             {error && <p role="alert">{error}</p>}
           </>
+        )}
+        {file && (
+          <div className="review">
+            <span>{event.ignored ? 'Excluded from results' : 'Wrong target or missed head?'}</span>
+            <button className="smallBtn" onClick={() => review(event)}>
+              {event.ignored ? 'Restore flick' : 'Exclude flick'}
+            </button>
+          </div>
         )}
         <div className="metric">
           Flick time<b>{event.flickMs} ms</b>
@@ -258,7 +305,9 @@ export function Replays({
           {filtered.map((e, k) => (
             <button key={k} onClick={() => pick(e)} className={e === event ? 'chosen' : ''}>
               {e.direction === 'right' ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
-              <span style={{ color: colors[e.outcome] }}>{labels[e.outcome]}</span>
+              <span style={{ color: colors[e.outcome] }}>
+                {e.ignored ? 'Excluded' : labels[e.outcome]}
+              </span>
               {clock(e.time)}
               <Play size={13} />
             </button>

@@ -93,21 +93,29 @@ export function summarize(events: Events): Summary {
   }
 }
 
+// Retain excluded events for replay, but never let them influence a score.
+export function included(s: Session): Session {
+  return s.events.some((e) => e.ignored) ? { ...s, events: s.events.filter((e) => !e.ignored) } : s
+}
 function matched(current: Session, history: Session[]) {
+  if (current.reviewOnly) return []
   const unique = new Map(history.map((s) => [s.id, s]))
   unique.set(current.id, current)
-  return [...unique.values()].filter(
-    (s) =>
-      !!s.demo === !!current.demo &&
-      s.mode === current.mode &&
-      s.dpi === current.dpi &&
-      s.width === current.width &&
-      s.height === current.height &&
-      s.polling === current.polling &&
-      s.quality === current.quality &&
-      s.color === current.color &&
-      s.events.length > 0,
-  )
+  return [...unique.values()]
+    .map(included)
+    .filter(
+      (s) =>
+        !s.reviewOnly &&
+        !!s.demo === !!current.demo &&
+        s.mode === current.mode &&
+        s.dpi === current.dpi &&
+        s.width === current.width &&
+        s.height === current.height &&
+        s.polling === current.polling &&
+        s.quality === current.quality &&
+        s.color === current.color &&
+        s.events.length > 0,
+    )
 }
 
 export function compare(current: Session, history: Session[]): Comparison[] {
@@ -184,7 +192,7 @@ function learnedTip(training: Events, current: Events): string | undefined {
   const other = current.filter((e) => !test(e))
   const drop = Math.round(rate(other, 'accurate') - rate(risk, 'accurate'))
   if (Math.min(risk.length, other.length) >= 6 && drop >= 15) {
-    return `Recurring pattern: accuracy fell ${drop} points with ${side}. ${tip}`
+    return `Across repeated sessions, accuracy fell ${drop} points with ${side}. ${tip}`
   }
 }
 
@@ -233,6 +241,16 @@ function confidence(trials: Session[]) {
 }
 
 export function recommend(current: Session, history: Session[]): Recommendation {
+  current = included(current)
+  if (current.reviewOnly)
+    return {
+      adjustment: 0,
+      sensitivity: current.sensitivity,
+      range: null,
+      confidence: 0,
+      coaching: [],
+      reason: 'This clip is for replay only. It does not affect your sensitivity results.',
+    }
   const all = matched(current, history)
   const trials = all.filter((s) => s.sensitivity === current.sensitivity)
   const previous = trials.filter((s) => s.date < current.date).flatMap((s) => s.events)

@@ -9,7 +9,7 @@ const rgb: Record<Color, number[]> = {
   yellow: [243, 221, 42, 255],
 }
 
-function recording(color: Color = 'red', hz = 20, width = 640) {
+function recording(color: Color = 'red', hz = 20, width = 640, filled = false) {
   const detector = new Analyzer(color)
   const height = (width * 9) / 16
   const rgba = new Uint8ClampedArray(width * height * 4)
@@ -22,7 +22,7 @@ function recording(color: Color = 'red', hz = 20, width = 640) {
       for (let j = 0; j < 54; j++) {
         const half = j < 10 ? 4 : 10
         for (let i = -half; i < half; i++) {
-          if (j !== 0 && j !== 10 && j !== 53 && i > -half && i < half - 1) continue
+          if (!filled && j !== 0 && j !== 10 && j !== 53 && i > -half && i < half - 1) continue
           const X = Math.floor(((320 + offset + i) * width) / 640)
           const Y = Math.floor(((180 + y - 5 + j) * width) / 640)
           rgba.set(rgb[outline], (X + Y * width) * 4)
@@ -66,6 +66,29 @@ test('measures first landing with consistent direction, units and chronology', (
     assert.equal(e.corrections, 0)
   }
   assert.deepEqual(detector.finish(), events)
+})
+
+test('ignores a filled spectator silhouette following the same path as a thin red outline', () => {
+  for (const filled of [false, true]) {
+    const { detector, flick } = recording('red', 60, 640, filled)
+    flick(-80, 10)
+    assert.equal(detector.finish().length, filled ? 0 : 1)
+  }
+})
+
+test('a small red shape with an unresolved head cannot become a scored flick', () => {
+  const detector = new Analyzer('red')
+  for (const [i, x] of [80, 80, 60, 40, 20, 0, 0, 0].entries()) {
+    const pixels = new Uint8ClampedArray(640 * 360 * 4)
+    for (let y = 178; y < 198; y++) {
+      for (let col = 316 + x; col < 324 + x; col++) {
+        if (y === 178 || y === 197 || col === 316 + x || col === 323 + x)
+          pixels.set(rgb.red, 4 * (y * 640 + col))
+      }
+    }
+    detector.push(i / 20, pixels, 640, 360)
+  }
+  assert.deepEqual(detector.finish(), [])
 })
 
 test('detects each highlight color at other sample rates and frame sizes', () => {
@@ -123,4 +146,76 @@ test('keeps a continuous track across memory trims without repeating events', ()
   assert.equal(events.length, 1)
   assert.equal(events[0].outcome, 'over')
   assert.equal(events[0].reactionMs, null)
+})
+
+test('head trace follows the chosen outline from approach through landing and corrections', () => {
+  const { detector, feed } = recording()
+  // A second, stationary outline stays visible while the tracked one moves.
+  const positions = [80, 80, 80, 60, 40, 20, -8, -8, -8, -2, 0, 0]
+  for (const x of positions) feed([x, -70])
+  const [event] = detector.finish()
+  const trace = event.trace!
+  assert.equal(trace.length, positions.length)
+  for (const [index, p] of trace.entries()) {
+    assert.equal(p.time, index / 20)
+    assert.equal(p.x, 0.5 + positions[index] / 640)
+    assert.ok(Math.abs(p.y - 0.5) < 1 / 360)
+    assert.ok(p.radius > 3 / 640 && p.radius < 5 / 640)
+  }
+  const landing = trace.find((p) => p.time === event.time)!
+  assert.equal(landing.x, 0.5 - event.x)
+  assert.equal(landing.y, 0.5 - event.y)
+})
+
+test('head trace is bounded to measured timestamps and retains its landing at 120 fps', () => {
+  const { detector, feed } = recording('red', 120)
+  for (let i = 0; i < 120; i++) feed(-80)
+  for (let i = 1; i <= 24; i++) feed(-80 + (90 * i) / 24)
+  for (let i = 0; i < 80; i++) feed(10)
+  const [event] = detector.finish()
+  const trace = event.trace!
+  assert.equal(trace.length, 64)
+  assert.equal(trace.filter((p) => p.time === event.time).length, 1)
+  assert.ok(Math.abs(trace[0].time - (event.time - 0.6)) < 1e-8)
+  assert.ok(Math.abs(trace.at(-1)!.time - (event.time + 0.45)) < 1e-8)
+  for (const [i, p] of trace.entries()) {
+    assert.ok(i === 0 || p.time > trace[i - 1].time)
+    assert.ok(Math.abs(Math.round(p.time * 120) - p.time * 120) < 1e-8)
+  }
+})
+
+test('a flick just after a memory trim keeps the whole visible pre-roll without duplicating frames', () => {
+  const { detector, feed } = recording()
+  for (let i = 0; i < 65; i++) feed(-80)
+  for (const x of [-60, -40, -20, 10]) feed(x)
+  for (let i = 0; i < 125; i++) feed(10)
+  const events = detector.finish()
+  assert.equal(events.length, 1)
+  const trace = events[0].trace!
+  assert.equal(trace.length, 22)
+  assert.equal(trace[0].time, 56 / 20)
+  assert.equal(trace.at(-1)!.time, 77 / 20)
+  assert.deepEqual(
+    trace.map((p) => p.time),
+    Array.from({ length: 22 }, (_, i) => (56 + i) / 20),
+  )
+})
+
+test('red detection rejects muted scenery while retaining weak edges linked to red pixels', () => {
+  for (const strong of [false, true]) {
+    const a = new Analyzer('red')
+    let index = 0
+    for (const x of [80, 80, 60, 40, 20, 0, 0, 0]) {
+      const frame = new Uint8ClampedArray(640 * 360 * 4)
+      for (let row = 175; row < 229; row++) {
+        for (let col = 310 + x; col < 330 + x; col++) {
+          if (row !== 175 && row !== 228 && col !== 310 + x && col !== 329 + x) continue
+          const isSeed = strong && row === 175 && col >= 316 + x && col < 324 + x
+          frame.set(isSeed ? rgb.red : [151, 90, 95, 255], 4 * (row * 640 + col))
+        }
+      }
+      a.push(index++ / 20, frame, 640, 360)
+    }
+    assert.equal(a.finish().length, strong ? 1 : 0)
+  }
 })

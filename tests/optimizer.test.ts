@@ -186,8 +186,26 @@ test('local coaching only reports learned patterns repeated on held-out events',
   const previous = trial('prev', events, { date: 500 })
   const noSignal = trial('plain', flicks(30, 30))
   const learned = (session: Session, history: Session[]) =>
-    recommend(session, history).coaching.some((tip) => tip.includes('Recurring pattern'))
+    recommend(session, history).coaching.some((tip) => tip.includes('Across repeated sessions'))
   assert.equal(learned(current, [current, previous]), true)
   assert.equal(learned(noSignal, [noSignal, previous]), false)
   assert.equal(learned(current, [current]), false)
+})
+
+test('a review-only stream clip cannot steer personal recommendations', () => {
+  const mine = trial('me', flicks(20))
+  const stream = trial('stream', flicks(0, 120), { reviewOnly: true })
+  assert.deepEqual(recommend(mine, [stream]), recommend(mine, []))
+  assert.equal(recommend(stream, [mine]).confidence, 0)
+  assert.equal(compare(stream, [mine]).length, 0)
+  assert.equal(compare(mine, [stream])[0].count, 20)
+})
+
+test('discarded detections stay out of trial counts and coaching', () => {
+  const clip = trial('review', flicks(20, 80))
+  assert.ok(recommend(clip, []).adjustment < 0)
+  for (const e of clip.events) if (e.outcome === 'over') e.ignored = true
+  assert.equal(recommend(clip, []).adjustment, 0)
+  assert.equal(compare(clip, [])[0].count, 20)
+  assert.equal(compare(clip, [])[0].accurate, 100)
 })

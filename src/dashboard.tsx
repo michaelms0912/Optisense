@@ -1,28 +1,5 @@
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ArrowDownRight,
-  Crosshair,
-  ScanLine,
-  MoveRight,
-  MoveLeft,
-  Target,
-  Sparkles,
-  Activity,
-  Waves,
-  Timer,
-  Zap,
-  Gauge,
-  MoveVertical,
-  Ratio,
-  MousePointer2,
-  Repeat2,
-  Play,
-  Trash2,
-  ChevronRight,
-  Info,
-} from 'lucide-react'
-import { Heatmap, Hint, Performance, Spark } from './charts'
+import { ArrowRight, Play, Trash2, ChevronRight } from 'lucide-react'
+import { Heatmap, Hint, Performance } from './charts'
 import { clock, colors, sens, shortDate } from './data'
 import { compare, summarize, type Recommendation } from './optimizer'
 import type { AimEvent, Session } from './types'
@@ -36,24 +13,19 @@ export function Advice({
   advice: Recommendation
   open?: () => void
 }) {
+  if (session.reviewOnly)
+    return (
+      <section className="card notes">
+        <h2>Review only</h2>
+        <p>{advice.reason}</p>
+        <p>Choose a point on the heatmap to review a landing.</p>
+      </section>
+    )
   const r = advice
-  const Change = r.adjustment > 0 ? ArrowUpRight : ArrowDownRight
+
   return (
     <section className="card advice">
-      <svg className="ripple" viewBox="0 0 260 160" aria-hidden>
-        {Array.from({ length: 22 }, (_, i) => (
-          <path
-            key={i}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth=".8"
-            d={`M 0 ${12 + i * 4} C 124 ${-87 + i * 5} 112 ${125 + i * 4} 296 ${-92 + i * 6}`}
-          />
-        ))}
-      </svg>
-      <h2>
-        <Sparkles size={21} className="lime" /> Sensitivity coach
-      </h2>
+      <h2>Sensitivity</h2>
       <div className="comparison">
         <div>
           <span>Current</span>
@@ -61,12 +33,11 @@ export function Advice({
         </div>
         <ArrowRight className="muted" size={24} />
         <div>
-          <span>{r.adjustment ? 'Recommended' : 'Hold steady'}</span>
+          <span>{r.adjustment ? 'Try next' : 'Keep current'}</span>
           <strong className="lime">{sens(r.sensitivity)}</strong>
         </div>
         {r.adjustment !== 0 && (
           <b className="change">
-            <Change size={16} />
             {r.adjustment > 0 ? '+' : ''}
             {r.adjustment}%
           </b>
@@ -76,7 +47,7 @@ export function Advice({
       <div className="confidence">
         <div>
           Confidence{' '}
-          <Hint text="Evidence score based on sample size, repeated tests and consistency. This is not a probability." />
+          <Hint text="This score reflects how much consistent evidence you have across comparable sessions." />
           <b>{r.confidence}%</b>
         </div>
         <div className="track">
@@ -104,34 +75,42 @@ export function Overview({
   replay: (e: AimEvent) => void
 }) {
   const m = summarize(session.events)
-  const n = Math.min(28, Math.floor(m.count / 4))
-  const groups = Array.from({ length: n }, (_, i) =>
-    summarize(session.events.slice(Math.floor((i * m.count) / n), Math.floor(((i + 1) * m.count) / n))),
-  )
+  const groups = (['accurate', 'over', 'under'] as const).map((key) => ({
+    key,
+    count: session.events.filter((e) => e.outcome === key).length,
+  }))
   return (
     <>
-      <div className="kpis">
-        {(
-          [
-            ['accurate', 'Flick accuracy', Target, colors.accurate, '%'],
-            ['over', 'Overflicks', MoveRight, colors.over, '%'],
-            ['under', 'Underflicks', MoveLeft, colors.under, '%'],
-            ['smoothness', 'Smoothness', Waves, '#57d6db', '/100'],
-          ] as const
-        ).map(([key, title, Icon, color, unit]) => (
-          <section className="card kpi" key={key}>
-            <div className="kpiLabel">
-              <Icon color={color} size={19} />
-              {title}
+      <section className="distribution">
+        <div className="kpis">
+          {groups.map(({ key, count }) => (
+            <div className="reading" key={key}>
+              <strong style={{ color: colors[key] }}>
+                {m[key]}
+                <span>%</span>
+              </strong>
+              <div>
+                {key === 'accurate' ? 'Flick accuracy' : key === 'over' ? 'Overflicks' : 'Underflicks'}
+                <small>
+                  {count} of {m.count}
+                </small>
+              </div>
             </div>
-            <div className="kpiValue">
-              {m[key]}
-              <span className={key === 'smoothness' ? 'unit' : ''}>{unit}</span>
+          ))}
+          <div className="reading">
+            <strong>{m.smoothness}</strong>
+            <div>
+              Smoothness<small>out of 100</small>
             </div>
-            <Spark data={groups.map((g) => g[key])} color={color} id={'s' + key} />
-          </section>
-        ))}
-      </div>
+          </div>
+        </div>
+        <div className="balance" aria-hidden>
+          {groups.map(
+            ({ key, count }) =>
+              count > 0 && <i key={key} style={{ flexGrow: count, background: colors[key] }} />,
+          )}
+        </div>
+      </section>
       <div className="pair">
         <Heatmap session={session} replay={replay} />
         <Advice session={session} advice={advice} open={open} />
@@ -145,21 +124,19 @@ export function Overview({
           </h2>
           {(
             [
-              [Zap, 'Reaction time', m.reactionMs === null ? '—' : m.reactionMs + ' ms'],
-              [Timer, 'Flick time', m.flickMs + ' ms'],
-              [Crosshair, 'Tracking accuracy', m.tracking + '%'],
-              [Activity, 'Shakiness', m.jitter + '/100'],
-              [MousePointer2, 'Micro-adjustments', m.corrections + ' / flick'],
-              [MoveVertical, 'Head height error', m.placement + '%'],
+              ['Reaction time', m.reactionMs === null ? '—' : m.reactionMs + ' ms'],
+              ['Flick time', m.flickMs + ' ms'],
+              ['Tracking accuracy', m.tracking + '%'],
+              ['Shakiness', m.jitter + '/100'],
+              ['Micro-adjustments', m.corrections + ' / flick'],
+              ['Head height error', m.placement + '%'],
               [
-                Ratio,
                 'Left / right accuracy',
                 [m.left, m.right].map((x) => (x === null ? '—' : x + '%')).join(' / '),
               ],
             ] as const
-          ).map(([Icon, title, value]) => (
+          ).map(([title, value]) => (
             <div key={title} className="metric">
-              <Icon size={16} />
               {title}
               <b>{value}</b>
             </div>
@@ -167,9 +144,7 @@ export function Overview({
         </section>
       </div>
       <section className="card notes">
-        <h2>
-          <ScanLine size={19} /> Coaching notes
-        </h2>
+        <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
         {advice.coaching.map((tip) => (
           <p key={tip}>{tip}</p>
         ))}
@@ -197,6 +172,16 @@ export function Optimizer({
   history: Session[]
   start: () => void
 }) {
+  if (session.reviewOnly)
+    return (
+      <section className="card notes">
+        <h2>Review only</h2>
+        <p>{advice.reason}</p>
+        <button className="btn" onClick={start}>
+          Analyze my own recording
+        </button>
+      </section>
+    )
   const rows = compare(session, history)
   const range = advice.range
   return (
@@ -204,9 +189,7 @@ export function Optimizer({
       <div className="halves">
         <Advice session={session} advice={advice} />
         <section className="card notes">
-          <h2>
-            <Repeat2 size={20} className="lime" /> Controlled test
-          </h2>
+          <h2>Controlled test</h2>
           <p>
             Alternate between {sens(session.sensitivity)} and{' '}
             {advice.adjustment ? sens(advice.sensitivity) : 'a nearby setting'} using the same drill and
@@ -226,7 +209,7 @@ export function Optimizer({
         <p>
           Matching {session.mode} sessions at {session.dpi} DPI, {session.width} × {session.height},{' '}
           {session.polling} Hz, {session.color} outlines and {session.quality} analysis.
-          {session.demo ? ' These examples are separate from your results.' : ''}
+          {session.demo ? ' Sample runs stay separate from your results.' : ''}
         </p>
         <div className="scroll">
           <table>
@@ -263,7 +246,6 @@ export function Optimizer({
           </table>
         </div>
         <p className="info">
-          <Info size={16} />
           {range
             ? 'Best supported ' +
               (range[0] === range[1]
@@ -273,9 +255,7 @@ export function Optimizer({
         </p>
       </section>
       <section className="card notes">
-        <h2>
-          <Gauge size={19} /> Coaching notes
-        </h2>
+        <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
         {advice.coaching.map((t) => (
           <p key={t}>{t}</p>
         ))}
@@ -295,11 +275,11 @@ export function History({
 }) {
   return (
     <section className="card notes">
-      <h2>Session history</h2>
+      <h2>Recordings</h2>
       <p>
         {list[0].demo
-          ? 'Showing illustrative sessions. Import a recording to start your own history.'
-          : 'Select a session to see its dashboard. Recordings stay on your device and can be reselected for replay.'}
+          ? 'This sample stays out of your history.'
+          : 'Open a recording to review its results.'}
       </p>
       <div className="scroll">
         <table>
@@ -330,12 +310,13 @@ export function History({
                       <ChevronRight size={15} />
                     </button>
                     <small>
-                      {s.mode} · {s.dpi} DPI
+                      {s.mode}
+                      {!s.reviewOnly && ' · ' + s.dpi + ' DPI'}
                     </small>
                   </td>
                   <td>{shortDate(s.date)}</td>
                   <td>{clock(s.duration)}</td>
-                  <td>{sens(s.sensitivity)}</td>
+                  <td>{s.reviewOnly ? 'Review only' : sens(s.sensitivity)}</td>
                   <td>{m.count}</td>
                   <td>{m.accurate}%</td>
                   <td>{m.score}</td>

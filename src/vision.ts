@@ -1,4 +1,4 @@
-import type { AimEvent, Color } from './types'
+import type { AimEvent, Color, HeadSample } from './types'
 
 // Distances in the detector are expressed in a 640-pixel-wide reference frame.
 interface Head {
@@ -20,6 +20,7 @@ function offset(a: Head): number {
 // survive. A 2px cell also bridges small holes left by video compression.
 class Outlines {
   private cells = new Uint8Array(0)
+  private redPixels = new Uint16Array(0)
   private queue = new Uint32Array(0)
 
   detect(t: number, rgba: Uint8ClampedArray, w: number, h: number, color: Color): Head[] {
@@ -28,10 +29,12 @@ class Outlines {
     const rows = Math.ceil(h / step) + 2
     if (this.cells.length !== rows * cols) {
       this.cells = new Uint8Array(rows * cols)
+      this.redPixels = new Uint16Array(rows * cols)
       this.queue = new Uint32Array(rows * cols)
     }
-    const { cells, queue } = this
+    const { cells, redPixels, queue } = this
     cells.fill(0)
+    if (color === 'red') redPixels.fill(0)
     const x0 = Math.floor(0.08 * w),
       y0 = Math.floor(0.13 * h),
       y1 = Math.ceil(0.84 * h)
@@ -50,7 +53,13 @@ class Outlines {
               ? b >= 150 && r - g > 35 && b - g > 54
               : g >= 125 && r - b > 54 && g - b > 54 && Math.abs(r - g) < 68
         if (matches) {
-          cells[row + Math.floor(x / step)] = 1
+          const index = row + Math.floor(x / step)
+          // Keep weak boundary pixels connected after compression, but require
+          // some distinctly red outline within each component. Raising the
+          // threshold on every pixel fragments large skins into small targets.
+          const strong = color !== 'red' || (r >= 165 && r - Math.max(g, b) >= 85)
+          cells[index] |= strong ? 3 : 1
+          if (color === 'red') redPixels[index]++
           count++
         }
       }
@@ -65,6 +74,7 @@ class Outlines {
     for (let index = 0; index < cells.length; index++) {
       if (!cells[index]) continue
       // The padded empty border makes these eight neighbors safe to read.
+      let strongCells = cells[index] >> 1
       cells[index] = 0
       queue[0] = index
       let n = 1,
@@ -83,6 +93,7 @@ class Outlines {
         for (const delta of neighbors) {
           const next = cell + delta
           if (cells[next]) {
+            strongCells += cells[next] >> 1
             cells[next] = 0
             queue[n++] = next
           }
@@ -92,13 +103,32 @@ class Outlines {
         height = (bottom - top + 1) * unit
       if (
         n < 7 ||
+        strongCells < 2 ||
         width < 4 ||
-        height < 12 ||
+        // A head smaller than two grid cells across cannot support
+        // sub-head landing comparisons. Avoid rounding tiny shapes up.
+        height * 0.073 < unit ||
         height > 220 ||
         width < 0.14 * height ||
         width > 0.9 * height
       )
         continue
+
+      // Spectator X-rays can show filled red silhouettes behind walls. Count
+      // cells surrounded by solid red in all eight directions. Thin outlines
+      // have little or no such interior. Skip very small, unresolved shapes.
+      if (color === 'red' && n >= 40) {
+        let interior = 0
+        const full = step * step
+        for (let j = 0; j < n && interior * 4 < n; j++) {
+          const cell = queue[j]
+          if (redPixels[cell] !== full) continue
+          let k = 0
+          while (k < neighbors.length && redPixels[cell + neighbors[k]] === full) k++
+          if (k === neighbors.length) interior++
+        }
+        if (interior * 4 >= n) continue
+      }
 
       // Locate the head from the top strip, so a weapon extending sideways
       // below the shoulders does not shift the estimate toward the weapon.
@@ -112,7 +142,7 @@ class Outlines {
       heads.push({
         x: ((first + last - 1) * unit) / 2 - 320,
         y: (top - 1) * unit + height * 0.1 - (h * scale) / 2,
-        radius: Math.max(2, height * 0.073),
+        radius: height * 0.073,
         t,
       })
     }
@@ -160,6 +190,31 @@ function followUp(path: Head[], stop: number) {
   }
 }
 
+const TRACE_BEFORE = 0.6
+const TRACE_AFTER = 0.45
+const MAX_FLICK = 0.45
+
+// Keep real detections on either side of the landing, including the endpoints.
+// At most 64 samples per event, even in very high frame-rate recordings.
+function replayTrace(path: Head[], stop: number, frameHeight: number): HeadSample[] {
+  const time = path[stop].t
+  let first = stop,
+    last = stop
+  while (first > 0 && time - path[first - 1].t <= TRACE_BEFORE + 1e-9) first--
+  while (last + 1 < path.length && path[last + 1].t - time <= TRACE_AFTER + 1e-9) last++
+
+  const trace: HeadSample[] = []
+  function add(p: Head) {
+    trace.push({ time: p.t, x: 0.5 + p.x / 640, y: 0.5 + p.y / frameHeight, radius: p.radius / 640 })
+  }
+  const before = Math.min(36, stop - first)
+  const after = Math.min(27, last - stop)
+  for (let i = 0; i < before; i++) add(path[first + Math.round((i * (stop - first)) / before)])
+  add(path[stop])
+  for (let i = 1; i <= after; i++) add(path[stop + Math.round((i * (last - stop)) / after)])
+  return trace
+}
+
 // Find the first pause or reversal in a rapid approach to center. A later
 // correction must not hide an initial overshoot. Ignore lone jumps (cuts).
 function measure(path: Head[], start: number, frameHeight: number, appeared: boolean): AimEvent | null {
@@ -173,7 +228,7 @@ function measure(path: Head[], start: number, frameHeight: number, appeared: boo
     const prev = path[i - 1],
       p = path[i],
       dt = p.t - a.t
-    if (dt > 0.45) return null
+    if (dt > MAX_FLICK) return null
     const step = distance(prev, p)
     travel += step
     largest = Math.max(largest, step)
@@ -217,6 +272,7 @@ function measure(path: Head[], start: number, frameHeight: number, appeared: boo
       flickMs: Math.round(dt * 1000),
       smoothness: Math.min(100, Math.round((100 * displacement) / travel)),
       placement: (Math.abs(a.y) * 100) / frameHeight,
+      trace: replayTrace(path, i, frameHeight),
       ...followUp(path, i),
     }
   }
@@ -300,7 +356,7 @@ export class Analyzer {
       path.push(head)
       // Bound memory even if a target remains visible for an entire match.
       // Keep enough lookahead for a full flick and its follow-up movements.
-      if (timeSeconds - path[0].t > 4) this.flush(track, timeSeconds - 0.9)
+      if (timeSeconds - path[0].t > 4) this.flush(track, timeSeconds - MAX_FLICK - TRACE_AFTER)
     }
     for (const head of heads) {
       if (this.tracks.length >= MAX_TARGETS) break
@@ -324,6 +380,10 @@ export class Analyzer {
       }
     }
     if (before !== Infinity) {
+      // The next event may need earlier observations for its replay. Retain
+      // only that context, and never evaluate those starts a second time.
+      track.nextStart = Math.max(track.nextStart, before)
+      while (i > 0 && before - path[i - 1].t <= TRACE_BEFORE + 1e-9) i--
       path.splice(0, i)
       track.appeared = false
     }

@@ -172,23 +172,6 @@ function path(data: number[], w: number, h: number, max: number, min: number) {
   return data.map((v, i) => (i ? 'L' : 'M') + x(i) + ',' + y(v)).join(' ')
 }
 
-export function Spark({ data, color, id }: { data: number[]; color: string; id: string }) {
-  if (data.length < 3) return null
-  const line = path(data, 110, 33, Math.max(...data) + 1, Math.min(...data) - 1)
-  return (
-    <svg className="spark" viewBox="0 -2 110 45" preserveAspectRatio="none" aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop stopColor={color} stopOpacity=".28" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={line + ' L110 43 H0 Z'} fill={'url(#' + id + ')'} />
-      <path d={line} stroke={color} strokeWidth="1.9" fill="none" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 export function Performance({ session }: { session: Session }) {
   const [metric, setMetric] = useState('Accuracy')
   const [index, setIndex] = useState<number>()

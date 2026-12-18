@@ -80,6 +80,9 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
     const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
     let lastBin = -1
     let frames = 0
+    let previousTime: number | undefined
+    let gaps = 0
+    let fastIntervals = 0
     let lastProgress = 0
     let lastYield = performance.now()
     let lastTime = 0
@@ -89,6 +92,19 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
       const time = sample.timestamp - origin
       try {
         if (time < 0) continue
+        // A sampled broadcast or slideshow can have no pair of observations
+        // within the 120 ms tracking window. Check actual presentation times.
+        if (previousTime !== undefined) {
+          const dt = time - previousTime
+          if (dt > 0.12) gaps++
+          else if (dt > 0) fastIntervals++
+        }
+        previousTime = time
+        if (gaps >= 15 && fastIntervals === 0)
+          throw new RecordingError(
+            'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
+          )
+
         // WebM timestamps often have millisecond precision (e.g. 33 ms
         // instead of 33.333 ms). Keep nominal 30 Hz frames in separate bins.
         const bin = Math.floor((time + 0.001) * rate)
@@ -120,6 +136,10 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
       }
     }
     if (!frames) throw new RecordingError('No video frames could be read.')
+    if (gaps >= 2 && fastIntervals === 0)
+      throw new RecordingError(
+        'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
+      )
     send({ type: 'progress', fraction: 1 })
     return { events: analyzer.finish(), duration }
   } finally {

@@ -1,51 +1,64 @@
 # Optisense
 
-Optisense is a local, post-match aim analyzer for Windows 10/11 x64. Import a finished gameplay recording, check where flicks landed, and compare sensitivity settings over repeated sessions.
+Review your aim after a Valorant session. Optisense reads a finished recording on your PC and marks where it thinks each target's head was. Check the replays before using the results to compare sensitivity settings.
 
-**[Download the Windows app](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.1.0/downloads/Optisense.exe)** · [Release notes](https://github.com/michaelms0912/Optisense/releases/tag/v0.1.0) · [Checksums](downloads/SHA256SUMS.txt) · [Build from source](desktop/README.md)
+**[Download Optisense for Windows](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.2.0/downloads/Optisense.exe)** · [Release notes](https://github.com/michaelms0912/Optisense/releases/tag/v0.2.0) · [SHA-256 checksums](downloads/SHA256SUMS.txt) · [Build from source](desktop/README.md)
 
-This first release is experimental and unsigned. It requires a current Microsoft Edge installation. The Windows launcher opens the embedded dashboard in a separate Edge app window. The analysis pipeline has been tested with synthetic recordings. Real match accuracy, the native Windows launch, in-game FPS impact and Vanguard compatibility remain unverified.
+The experimental Windows 10/11 x64 launcher is unsigned and needs a current installation of Microsoft Edge. It opens the dashboard in a dedicated app window. Windows may show a reputation warning. Native Windows launch, gameplay FPS impact and Vanguard compatibility remain unverified.
 
-![Session overview with illustrative demo data](docs/overview.png)
+![A sample overflick in Replays. The estimated head is just left of the crosshair.](docs/replay.png)
 
-## First session
+## Check a replay
 
-1. **Record with your usual screen recorder.** You can leave Optisense closed while playing. Capture the full, uncropped game view with a centered crosshair. Try a short practice range drill with stationary, clearly outlined targets first. H.264 MP4 is recommended. WebM, MKV and MOV depend on codec support.
-2. **Open Optisense after playing.** Select **Analyze recording** and drop in the finished file. Set DPI, sensitivity, resolution, polling rate, mode and enemy outline color. Choose red, purple or yellow to match your game.
-3. **Start analysis.** A local worker searches the recording automatically. Select a heatmap point or use **Replays** to inspect the first landing at 0.25×, 0.5× or normal speed. The ring marks the estimated head center at landing.
-4. **Check your results.** Review several detections, including misses in both directions, before testing a suggestion. A bad outline match or camera cut can look like a flick. Delete unreliable sessions in **History**. Reimport with corrected settings if needed.
-5. **Compare settings.** In **Optimizer**, try the suggested value manually. Alternate settings on the same drill, recording at least two runs of 20 or more flicks per setting. Keep target distance, weapon, movement and recording quality consistent. The app never adjusts your game settings.
+On first launch, select **Try a sample recording** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history. You can also import your own video straight away.
 
-The opening dashboard uses illustrative sessions until your first successful import. Demo data stays separate from real results. For a quick check, import [the synthetic test recording](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.1.0/downloads/range-test.mp4) with red outlines. Expect two overflicks, two underflicks and two accurate landings. Delete that session afterward to keep it out of your stats.
+Open **Replays** or select a point on the heatmap. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
-## Keeping CPU usage low
+- A solid green ring marks a head position estimated from the outline in that frame. The white cross shows screen center.
+- A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track or across a gap longer than 75 ms.
+- Use **3× zoom** and toggle **Show markers** to compare the estimate with the recording.
+- If the ring follows the wrong object or misses the head, choose **Exclude flick**. Results update immediately. The replay stays available if you want to restore it.
+
+Version 0.1 saved only the landing position. To see the full track for an older recording, keep the original file, delete its old analysis in History and import it again.
+
+## Analyze a session
+
+1. Record with your usual screen recorder. Leave Optisense closed while playing. Capture the full game view with a centered crosshair. Try a short range drill with stationary targets first. Use H.264 MP4 at 30 fps or higher. WebM, MKV and MOV support depends on installed codecs.
+2. After playing, open the recording in Optisense. Enter the DPI, sensitivity, resolution and mouse polling rate you used. Match the game mode and enemy outline color. For streamer footage or edited highlights, select **Review only** to keep the session out of your optimizer.
+3. Start analysis. Check several detections, including misses in both directions. Camera cuts, weapons and overlays can look like targets. Small or partly hidden enemies may go undetected. [See the validation notes](docs/validation.md) for examples and test coverage.
+4. Test any suggested change manually. Alternate settings on the same drill. Aim for two or more runs of at least 20 flicks each per setting. Keep weapon, movement, recording quality and target distance consistent. Optisense never changes your game settings.
+
+![The overview after analyzing the included practice recording](docs/overview.png)
+
+## CPU use
 
 | Mode | Visual analysis | Behavior |
 | --- | --- | --- |
-| Eco (default) | Up to 20 frames/s | Paces work around playback speed with extra idle time. Automatically pauses when the window reports it is hidden. |
-| Balanced | Up to 30 frames/s | Scans faster, with less sampling loss on quick flicks. |
-| Full | Every decoded frame | Best temporal resolution and highest processing workload. |
+| Eco (default) | Up to 20 frames/s | Paces work around playback speed with extra idle time. Pauses when the window reports it is hidden. |
+| Balanced | Up to 30 frames/s | Scans faster and samples more of a quick flick. |
+| Full | Every decoded frame | Gives the best time resolution with the highest workload. |
 
-Optisense uses one analysis worker and a 640-pixel-wide frame buffer. It releases the worker when the job ends or you cancel. Video codecs can still decode intervening frames and use additional CPU threads or GPU resources. Eco does not impose a fixed CPU limit. Pause, cancel or close the app before playing again. Recording overhead depends on your recorder.
+One worker analyzes 640-pixel-wide frames and exits when the job ends or you cancel. Video codecs may still decode intervening frames and use additional CPU threads or GPU resources. Eco has no fixed CPU cap. Pause, cancel or close the app before playing again. Recording overhead depends on your recorder.
 
 ## Reading the results
 
-- **Flicks and heatmap.** The detector follows upright colored outlines near the center of the screen. It estimates the head near the top of each outline, looks for a rapid approach and measures the first stop or reversal. Dots show crosshair offsets from the estimated head. The illustrated head is a visual reference. Accuracy counts near-center landings, not confirmed shots or kills.
-- **Movement.** Smoothness measures path efficiency. Shakiness, tracking and corrections use up to 350 ms after landing. Head height error is the initial vertical offset as a fraction of screen height. Reaction time estimates the delay from first visibility to motion when both are observable. Left and right accuracy are reported separately.
-- **Coaching.** A small local decision tree looks for associations between misses and movement features in earlier runs, then checks whether they recur in the current run. Rule-based tips cover sparse history, directional differences and possible fatigue. A late decline in both control and score can prompt a break.
-- **Sensitivity.** Initial adjustments require at least 30 comparable flicks, evidence in both directions, and a clear imbalance. These exploratory changes are capped at 7.5%. Repeated tests can instead identify a stronger tested setting or range. Scores weight accuracy 50%, control 20%, speed 15% and timing consistency 15%. Only sessions with matching mode, DPI, resolution, polling rate, outline and quality are compared. Confidence summarizes available evidence. It is not a probability or a guarantee of improvement.
+The detector estimates the head near the top of an upright colored outline. Heatmap dots show the offset from that estimate to screen center at landing. An accurate flick lands near the estimated center. The app cannot see your clicks or confirm hits. Enemy movement, recoil, compression and occlusion can all affect measurements.
 
-Enemy motion, recoil, HUD effects, contrast, compression and occlusion can mislead the detector. It cannot reliably distinguish mouse movement from a moving target or infer the instant you clicked. Use consistent drills to reduce those effects.
+Smoothness measures path efficiency. Shakiness, tracking and corrections use up to 350 ms after landing. Height error measures the initial vertical gap as a fraction of screen height. Reaction time estimates the delay from first visibility to movement when both are observable. Accuracy is also broken down by direction.
+
+A local decision tree looks for links between misses and movement in earlier runs, then checks whether the same pattern recurs. Additional coaching rules cover limited history, directional differences and possible fatigue. A late drop in both score and control can prompt a break.
+
+Initial sensitivity adjustments require at least 30 comparable flicks, evidence in both directions and a clear imbalance. Changes are capped at 7.5% for these exploratory tests. Repeated trials can identify a better tested setting or range. The score weights accuracy at 50%, control at 20%, speed at 15% and timing consistency at 15%. Mode, DPI, resolution, polling rate, outline color and analysis quality must match. Confidence reflects available evidence. It cannot predict your chance of improving.
 
 ## Privacy and game boundaries
 
-The dashboard has no upload, analytics, account or cloud inference service. It saves settings, filenames, a partial file fingerprint and derived events on this device. It does not store a second copy of the footage. Reselect the same recording for playback after closing the app. **History** deletes analysis only. [Desktop storage and removal](desktop/README.md) explains how to remove the entire local profile. Edge itself is subject to your system and browser policies.
+The dashboard processes video locally without uploads or analytics. It saves settings, filenames, a partial file fingerprint and derived events on this device. It keeps no extra copy of imported footage. Reselect the original recording to replay after restarting. Deleting a session removes its analysis and leaves the recording alone. See [desktop storage and removal](desktop/README.md) for the local profile location. Edge's own policies and services still apply.
 
-Optisense does not hook the game, inspect its memory, inject code, control the mouse, draw a game overlay or give live advice. It is an independent project. Riot approval is unverified. Check the [current Riot developer policies](https://developer.riotgames.com/docs/valorant) before use.
+Optisense provides post-match review only. It has no game hooks, memory access, code injection, mouse control or live game overlay. This independent project has no confirmed Riot approval. Check the [current Riot developer policies](https://developer.riotgames.com/docs/valorant) before use.
 
 ## Development
 
-Use Node.js 24 and npm. From the repository root, run `npm ci`, then `npm run dev` to start the Vite dashboard. Analysis requires WebCodecs in a secure context such as localhost.
+Use Node.js 24 and npm. From the repository root, run `npm ci`, then `npm run dev` to start Vite. Analysis requires WebCodecs in a secure context such as localhost.
 
 ```sh
 npm test
@@ -53,6 +66,6 @@ npm run build
 npm run test:browser
 ```
 
-The browser test needs Python 3, FFmpeg with libx264 and a Chromium build with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. The test generates a 720p60 clip, serves the production file on a temporary loopback port and exercises the three analysis modes, replay, storage, deletion, error and pause paths. No real gameplay is included.
+The browser test uses Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. It generates a 720p60 clip and serves the production file on a temporary loopback port. The bundled practice video is synthetic. You can regenerate it with Pillow and `python3 tests/sample.py src/sample.mp4`.
 
 The build produces a self-contained `dist/index.html`. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.
