@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+*.mp4
+*.mov
+*.webm
+*.mkv
+__pycache__/

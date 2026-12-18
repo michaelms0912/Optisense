@@ -1,0 +1,339 @@
+import type { AimEvent, Session } from './types'
+
+export interface Summary {
+  count: number
+  over: number // rates in percent, 0–100
+  under: number
+  accurate: number
+  left: number | null // accuracy by direction, percent
+  right: number | null
+  smoothness: number
+  tracking: number
+  corrections: number
+  jitter: number
+  placement: number
+  flickMs: number
+  reactionMs: number | null
+  score: number // 0–100
+  fatigue: boolean // possible late drop in consistency
+}
+
+export interface Comparison {
+  sensitivity: number
+  sessions: number
+  count: number
+  accurate: number
+  flickMs: number
+  smoothness: number
+  score: number // mean across full trials once qualified, otherwise provisional
+  qualified: boolean // repeated trials with enough events
+}
+
+export interface Recommendation {
+  sensitivity: number
+  adjustment: number // signed percent
+  confidence: number // 0–100 evidence score
+  range: [number, number] | null // supported band from repeated tests
+  reason: string
+  coaching: string[]
+}
+
+type Events = readonly AimEvent[]
+const clamp = (value: number) => Math.min(100, Math.max(0, value))
+const mean = (values: number[]) =>
+  values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : 0
+const rate = (events: Events, outcome: AimEvent['outcome']) =>
+  events.length ? (events.filter((e) => e.outcome === outcome).length * 100) / events.length : 0
+
+// Treat speed as a secondary signal. Frame timing and target distance both affect it.
+function performanceScore(events: Events) {
+  if (!events.length) return 0
+  const times = events.map((e) => e.flickMs)
+  const average = mean(times)
+  const deviation = Math.sqrt(mean(times.map((t) => (t - average) ** 2)))
+  const consistency = clamp(100 - (100 * deviation) / Math.max(1, average))
+  const speed = clamp((450 - average) / 3.5)
+  const control = mean(events.map((e) => (e.smoothness + 100 - e.jitter) / 2))
+  return 0.5 * rate(events, 'accurate') + 0.2 * control + 0.15 * speed + 0.15 * consistency
+}
+
+export function summarize(events: Events): Summary {
+  const left = events.filter((e) => e.direction === 'left')
+  const right = events.filter((e) => e.direction === 'right')
+  const reaction = events.flatMap((e) => (e.reactionMs === null ? [] : [e.reactionMs]))
+  let fatigue = false
+  if (events.length >= 36) {
+    const ordered = [...events].sort((a, b) => a.time - b.time)
+    const size = Math.floor(events.length / 3)
+    const first = ordered.slice(0, size)
+    const last = ordered.slice(-size)
+    // A score drop alone can reflect harder targets. Require deteriorating control too.
+    fatigue =
+      ordered[ordered.length - 1]!.time - ordered[0]!.time >= 120 &&
+      performanceScore(first) - performanceScore(last) >= 10 &&
+      (mean(last.map((e) => e.jitter)) - mean(first.map((e) => e.jitter)) >= 8 ||
+        mean(first.map((e) => e.smoothness)) - mean(last.map((e) => e.smoothness)) >= 8)
+  }
+  return {
+    count: events.length,
+    over: Math.round(rate(events, 'over')),
+    under: Math.round(rate(events, 'under')),
+    accurate: Math.round(rate(events, 'accurate')),
+    left: left.length ? Math.round(rate(left, 'accurate')) : null,
+    right: right.length ? Math.round(rate(right, 'accurate')) : null,
+    smoothness: Math.round(mean(events.map((e) => e.smoothness))),
+    tracking: Math.round(mean(events.map((e) => e.tracking))),
+    corrections: Number(mean(events.map((e) => e.corrections)).toFixed(1)),
+    jitter: Math.round(mean(events.map((e) => e.jitter))),
+    placement: Number(mean(events.map((e) => e.placement)).toFixed(2)),
+    flickMs: Math.round(mean(events.map((e) => e.flickMs))),
+    reactionMs: reaction.length ? Math.round(mean(reaction)) : null,
+    score: Math.round(performanceScore(events)),
+    fatigue,
+  }
+}
+
+function matched(current: Session, history: Session[]) {
+  const unique = new Map(history.map((s) => [s.id, s]))
+  unique.set(current.id, current)
+  return [...unique.values()].filter(
+    (s) =>
+      !!s.demo === !!current.demo &&
+      s.mode === current.mode &&
+      s.dpi === current.dpi &&
+      s.width === current.width &&
+      s.height === current.height &&
+      s.polling === current.polling &&
+      s.quality === current.quality &&
+      s.color === current.color &&
+      s.events.length > 0,
+  )
+}
+
+export function compare(current: Session, history: Session[]): Comparison[] {
+  const groups = new Map<number, Session[]>()
+  for (const session of matched(current, history)) {
+    const group = groups.get(session.sensitivity) ?? []
+    group.push(session)
+    groups.set(session.sensitivity, group)
+  }
+  return [...groups]
+    .map(([sensitivity, group]) => {
+      const repeats = group.filter((s) => s.events.length >= 15)
+      const qualified = repeats.length >= 2 && repeats.reduce((n, s) => n + s.events.length, 0) >= 40
+      const events = group.flatMap((s) => s.events)
+      // Pool descriptive stats. Score full trials equally so neither one long match
+      // nor a handful of short clips can determine the winner of a repeated test.
+      const score = Math.round(
+        mean((qualified ? repeats : group).map((s) => performanceScore(s.events))),
+      )
+      return {
+        sensitivity,
+        sessions: group.length,
+        count: events.length,
+        qualified,
+        score,
+        accurate: Math.round(rate(events, 'accurate')),
+        flickMs: Math.round(mean(events.map((e) => e.flickMs))),
+        smoothness: Math.round(mean(events.map((e) => e.smoothness))),
+      }
+    })
+    .sort((a, b) => b.score - a.score || a.sensitivity - b.sensitivity)
+}
+
+// Learn a one-level decision tree from earlier trials, maximizing Gini gain.
+// Only report an association that recurs on held-out footage.
+const features = [
+  { key: 'placement', tip: 'Aim at head height before peeking.' },
+  { key: 'jitter', tip: 'Relax your grip and decelerate once.' },
+  { key: 'flickMs', tip: 'Practice a repeatable tempo on equal-distance targets.' },
+  { key: 'smoothness', tip: 'Practice one continuous glide into each stop.' },
+] as const
+
+function learnedTip(training: Events, current: Events): string | undefined {
+  if (training.length < 40 || current.length < 16) return
+  let bestGain = 0
+  let best: { test: (e: AimEvent) => boolean; tip: string; side: string } | undefined
+  for (const feature of features) {
+    const values = training.map((e) => e[feature.key]).sort((a, b) => a - b)
+    for (const quantile of [0.25, 0.5, 0.75]) {
+      const threshold = values[Math.floor(values.length * quantile)]!
+      const high = (e: AimEvent) => e[feature.key] >= threshold
+      const upper = training.filter(high)
+      const lower = training.filter((e) => !high(e))
+      if (Math.min(upper.length, lower.length) < 10) continue
+      const gap = rate(lower, 'accurate') - rate(upper, 'accurate')
+      const fraction = upper.length / training.length
+      const gain = 2 * fraction * (1 - fraction) * (gap / 100) ** 2
+      if (gain <= bestGain || Math.abs(gap) < 15) continue
+      // Do not coach counterintuitive splits (e.g. less jitter predicting misses).
+      if (feature.key !== 'flickMs' && (feature.key === 'smoothness' ? gap > 0 : gap < 0)) continue
+      const side = {
+        placement: 'larger height errors',
+        jitter: 'more jitter',
+        flickMs: gap > 0 ? 'slower flicks' : 'faster flicks',
+        smoothness: 'rougher flicks',
+      }[feature.key]
+      bestGain = gain
+      best = { test: gap > 0 ? high : (e) => !high(e), tip: feature.tip, side }
+    }
+  }
+  if (!best) return
+  const { test, side, tip } = best
+  const risk = current.filter(test)
+  const other = current.filter((e) => !test(e))
+  const drop = Math.round(rate(other, 'accurate') - rate(risk, 'accurate'))
+  if (Math.min(risk.length, other.length) >= 6 && drop >= 15) {
+    return `Recurring pattern: accuracy fell ${drop} points with ${side}. ${tip}`
+  }
+}
+
+function coach(current: Session, summary: Summary, previous: Events) {
+  const tips: string[] = []
+  if (summary.fatigue)
+    tips.push(
+      'Control dropped in the final third. Rest briefly and repeat the same drill to check for fatigue.',
+    )
+  const learned = learnedTip(previous, current.events)
+  if (learned) tips.push(learned)
+  const leftCount = current.events.filter((e) => e.direction === 'left').length
+  const { left, right } = summary
+  if (
+    left !== null &&
+    right !== null &&
+    Math.min(leftCount, summary.count - leftCount) >= 8 &&
+    Math.abs(left - right) >= 15
+  ) {
+    tips.push(
+      `${left < right ? 'Left' : 'Right'} accuracy trails by ${Math.abs(left - right)} points. Alternate both directions from the same starting spot.`,
+    )
+  }
+  if (summary.placement >= 4)
+    tips.push('Start closer to head height. Use a fixed landmark as you clear each angle.')
+  if (summary.jitter >= 30 || summary.corrections >= 1.5)
+    tips.push('Try a softer grip and one deliberate correction after each stop.')
+  if (summary.over - summary.under >= 10)
+    tips.push('You often land past the target. Start braking a little earlier on longer flicks.')
+  else if (summary.under - summary.over >= 10)
+    tips.push('You often stop short. Practice reaching the target in one controlled motion.')
+  if (!tips.length)
+    tips.push('Repeat the same drill at a steady pace. Compare accuracy before increasing speed.')
+  return tips.slice(0, 3)
+}
+
+function excess(events: Events) {
+  return rate(events, 'over') - rate(events, 'under')
+}
+
+// Evidence heuristic, not a calibrated probability. Cap single-session confidence.
+function confidence(trials: Session[]) {
+  const count = trials.reduce((n, s) => n + s.events.length, 0)
+  const repeats = trials.filter((t) => t.events.length >= 15).length
+  return Math.round(55 * Math.min(1, count / 100) + 10 * Math.min(4, repeats))
+}
+
+export function recommend(current: Session, history: Session[]): Recommendation {
+  const all = matched(current, history)
+  const trials = all.filter((s) => s.sensitivity === current.sensitivity)
+  const previous = trials.filter((s) => s.date < current.date).flatMap((s) => s.events)
+  const events = trials.flatMap((s) => s.events)
+  const n = events.length
+  const summary = summarize(current.events)
+  const coaching = coach(current, summary, previous)
+  let range: Recommendation['range'] = null
+
+  const evidence = confidence(trials)
+  const result = (
+    reason: string,
+    sensitivity = current.sensitivity,
+    confidence = evidence,
+  ): Recommendation => ({
+    sensitivity,
+    adjustment: Number((100 * (sensitivity / current.sensitivity - 1)).toFixed(1)),
+    confidence,
+    range,
+    reason,
+    coaching,
+  })
+
+  if (!summary.count)
+    return result(
+      'No flicks detected. Check the outline color and try a clearer recording.',
+      current.sensitivity,
+      0,
+    )
+  if (summary.fatigue)
+    return result(
+      'Control faded late in this session. Retest after a break before changing settings.',
+      current.sensitivity,
+      Math.min(35, evidence),
+    )
+  if (n < 30) return result('Keep this setting until you have at least 30 comparable flicks.')
+
+  const qualified = compare(current, history).filter((row) => row.qualified)
+  const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
+  if (baseline && qualified.length >= 2) {
+    const best = qualified[0]!
+    // Never span a tested setting known to be substantially worse.
+    const ordered = qualified.sort((a, b) => a.sensitivity - b.sensitivity)
+    let low = ordered.indexOf(best)
+    let high = low
+    while (low > 0 && best.score - ordered[low - 1]!.score <= 3) low--
+    while (high + 1 < ordered.length && best.score - ordered[high + 1]!.score <= 3) high++
+    range = [ordered[low]!.sensitivity, ordered[high]!.sensitivity]
+    const winners = all.filter((s) => s.sensitivity === best.sensitivity && s.events.length >= 15)
+    const support = Math.min(evidence, confidence(winners))
+    if (best.score - baseline.score <= 3)
+      return result(
+        'Your setting is within three score points of the best repeated test.',
+        current.sensitivity,
+        support,
+      )
+    if (winners.some((s) => performanceScore(s.events) <= baseline.score)) {
+      return result(
+        'The leading setting had mixed results. Repeat both settings before switching.',
+        current.sensitivity,
+        Math.min(evidence, 45),
+      )
+    }
+    return result(
+      `This setting scored ${best.score - baseline.score} points higher across repeated tests.`,
+      best.sensitivity,
+      support,
+    )
+  }
+
+  // A directional imbalance is useful only when it exceeds sampling noise, appears
+  // on both sides, and is consistent across repeats. Score each landing as +1, 0, or -1.
+  const bias = excess(events)
+  const variance = 1 - rate(events, 'accurate') / 100 - (bias / 100) ** 2
+  const margin = 196 * Math.sqrt(Math.max(0, variance) / (n - 1))
+  if (Math.abs(bias) < Math.max(15, margin))
+    return result('Overshoots and undershoots are too close to justify a change.')
+  const left = events.filter((e) => e.direction === 'left')
+  const right = events.filter((e) => e.direction === 'right')
+  if ([left, right].some((side) => side.length < 8 || excess(side) * Math.sign(bias) < 5)) {
+    return result(
+      'The bias is unclear across directions. Test equal numbers of left and right flicks.',
+      current.sensitivity,
+      Math.min(40, evidence),
+    )
+  }
+  if (trials.some((t) => t.events.length >= 15 && excess(t.events) * Math.sign(bias) <= 0)) {
+    return result(
+      'Your trials disagree. Repeat the same drill before changing sensitivity.',
+      current.sensitivity,
+      Math.min(40, evidence),
+    )
+  }
+  // Work in thousandths to enforce the 7.5% limit even at low sensitivities.
+  const units = Math.round(current.sensitivity * 1000)
+  const step = Math.min(Math.floor(units * 0.075), Math.round((units * Math.abs(bias)) / 300))
+  const target = Math.max(1, Math.min(10000, units - Math.sign(bias) * step)) / 1000
+  if (target === current.sensitivity)
+    return result('Keep this setting. A small adjustment would exceed the available range or precision.')
+  return result(
+    `${bias > 0 ? 'Overshoots' : 'Undershoots'} lead by ${Math.round(Math.abs(bias))} points across ${n} flicks. Test a small ${bias > 0 ? 'decrease' : 'increase'} on the same drill.`,
+    target,
+  )
+}
