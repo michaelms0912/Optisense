@@ -7,3 +7,4 @@ dist/
 *.webm
 *.mkv
 __pycache__/
+!downloads/range-test.mp4

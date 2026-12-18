@@ -2,7 +2,7 @@
 
 Optisense is a local, post-match aim analyzer for Windows 10/11 x64. Import a finished gameplay recording, check where flicks landed, and compare sensitivity settings over repeated sessions.
 
-**[Download the Windows app](https://github.com/michaelms0912/Optisense/releases/download/v0.1.0/Optisense.exe)** · [Release notes and checksums](https://github.com/michaelms0912/Optisense/releases/tag/v0.1.0) · [Build from source](desktop/README.md)
+**[Download the Windows app](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.1.0/downloads/Optisense.exe)** · [Release notes](https://github.com/michaelms0912/Optisense/releases/tag/v0.1.0) · [Checksums](downloads/SHA256SUMS.txt) · [Build from source](desktop/README.md)
 
 This first release is experimental and unsigned. It requires a current Microsoft Edge installation. The Windows launcher opens the embedded dashboard in a separate Edge app window. The analysis pipeline has been tested with synthetic recordings. Real match accuracy, the native Windows launch, in-game FPS impact and Vanguard compatibility remain unverified.
 
@@ -16,7 +16,7 @@ This first release is experimental and unsigned. It requires a current Microsoft
 4. **Check your results.** Review several detections, including misses in both directions, before testing a suggestion. A bad outline match or camera cut can look like a flick. Delete unreliable sessions in **History**. Reimport with corrected settings if needed.
 5. **Compare settings.** In **Optimizer**, try the suggested value manually. Alternate settings on the same drill, recording at least two runs of 20 or more flicks per setting. Keep target distance, weapon, movement and recording quality consistent. The app never adjusts your game settings.
 
-The opening dashboard uses illustrative sessions until your first successful import. Demo data stays separate from real results. For a quick check, import [the synthetic test recording](https://github.com/michaelms0912/Optisense/releases/download/v0.1.0/range-test.mp4) with red outlines. Expect two overflicks, two underflicks and two accurate landings. Delete that session afterward to keep it out of your stats.
+The opening dashboard uses illustrative sessions until your first successful import. Demo data stays separate from real results. For a quick check, import [the synthetic test recording](https://github.com/michaelms0912/Optisense/raw/refs/tags/v0.1.0/downloads/range-test.mp4) with red outlines. Expect two overflicks, two underflicks and two accurate landings. Delete that session afterward to keep it out of your stats.
 
 ## Keeping CPU usage low
 
