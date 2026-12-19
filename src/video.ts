@@ -1,5 +1,5 @@
 import DecodeWorker from './decode.worker?worker&inline'
-import type { AimEvent, Settings } from './types'
+import type { AimEvent, Area, Settings } from './types'
 
 interface Analysis {
   events: AimEvent[]
@@ -8,13 +8,56 @@ interface Analysis {
 }
 
 export type Command =
-  | { type: 'start'; file: File; color: Settings['color']; quality: Settings['quality'] }
+  | {
+      type: 'start'
+      file: File
+      color: Settings['color']
+      quality: Settings['quality']
+      ignore?: Area[]
+    }
+  | { type: 'preview'; file: File }
   | { type: 'pause' | 'resume' }
 
+/** One sampled frame, scaled to the size the detector uses. */
+export interface PreviewFrame {
+  time: number
+  width: number
+  height: number
+  pixels: Uint8ClampedArray<ArrayBuffer>
+}
+
 export type Reply =
+  | { type: 'frames'; frames: PreviewFrame[] }
   | { type: 'progress'; fraction: number }
   | { type: 'complete'; analysis: Analysis }
   | { type: 'error'; message: string }
+
+/** Explain a missing browser feature before anyone waits for a scan. */
+export function unsupported(): string | undefined {
+  if (!globalThis.isSecureContext) return 'Open Optisense over HTTPS to analyze recordings.'
+  if (
+    typeof VideoDecoder === 'undefined' ||
+    typeof OffscreenCanvas === 'undefined' ||
+    typeof Worker === 'undefined'
+  )
+    return 'This browser cannot analyze recordings. Use a current version of Chrome or Edge on a computer.'
+}
+
+/** Read a few frames across the recording, so settings can be checked first. */
+export function sampleFrames(file: File) {
+  const worker = new DecodeWorker()
+  let cancel = () => {}
+  const result = new Promise<PreviewFrame[]>((resolve, reject) => {
+    cancel = () => reject(new DOMException('Preview cancelled', 'AbortError'))
+    worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+      if (data.type === 'frames') resolve(data.frames)
+      else if (data.type === 'error') reject(new Error(data.message))
+    }
+    worker.onerror = () => reject(new Error('Could not read a preview of this recording.'))
+    worker.postMessage({ type: 'preview', file } satisfies Command)
+  }).finally(() => worker.terminate())
+  return { result, cancel: () => cancel() }
+}
 
 /** One worker per import. No decoder or background timer survives a finished job. */
 export function analyze(file: File, settings: Settings, progress: (fraction: number) => void) {
@@ -43,7 +86,7 @@ export function analyze(file: File, settings: Settings, progress: (fraction: num
         if (!worker) return
         if (data.type === 'progress') progress(data.fraction)
         else if (data.type === 'error') fail(new Error(data.message))
-        else {
+        else if (data.type === 'complete') {
           stop()
           resolve(data.analysis)
         }
@@ -56,6 +99,7 @@ export function analyze(file: File, settings: Settings, progress: (fraction: num
         file,
         quality: settings.quality,
         color: settings.color,
+        ignore: settings.ignore,
       } satisfies Command)
       document.addEventListener('visibilitychange', syncPause)
       if (document.hidden) syncPause()

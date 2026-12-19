@@ -1,18 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Upload, ChevronDown, X, Check } from 'lucide-react'
 import mark from '../desktop/mark.svg'
-import { defaults, sessions, clock, sens, shortDate } from './data'
+import { clock, sens, shortDate } from './data'
+import { download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
 import { included, recommend } from './optimizer'
-import { History, Overview, Optimizer } from './dashboard'
+import { History, Overview, Optimizer, Restore } from './dashboard'
 import { Guide, Modal, Setup } from './forms'
+import { hasAccounts, useAccount, useLibrary } from './library'
+import { Progress } from './progress'
 import { Replays } from './replays'
-import type { Session, Settings, AimEvent } from './types'
+import { StatusIcon } from './status'
+import { trackTrial } from './trial'
+import type { Session, AimEvent } from './types'
 import './style.css'
 
-const pages = ['Overview', 'Replays', 'Optimizer', 'History'] as const
+// Kept out of the first download, since most visits don't open it.
+const AccountDialog = hasAccounts
+  ? lazy(() => import('./account').then((m) => ({ default: m.AccountDialog })))
+  : () => null
+
+const pages = ['Overview', 'Replays', 'Progress', 'Optimizer', 'History'] as const
 type Page = (typeof pages)[number]
-type Dialog = 'guide' | 'setup' | 'import' | 'edit' | 'delete'
+type Dialog = 'guide' | 'setup' | 'import' | 'run' | 'edit' | 'delete' | 'account'
 
 function SessionPicker({
   session,
@@ -70,54 +80,65 @@ function SessionPicker({
   )
 }
 
+const today = () => new Date().toISOString().slice(0, 10)
+
 function App() {
   const [page, go] = useState<Page>('Overview')
   const [dialog, show] = useState<Dialog>()
-  const [item, setItem] = useState<Session>()
+  const [opened, open] = useState<string>()
+  const [demo, setDemo] = useState<Session>()
   const [selection, select] = useState<AimEvent>()
   const [pending, ask] = useState<Session>()
-  const [past, setPast] = useState<Session[]>([])
-  const [loading, setLoading] = useState(true)
-  const [notice, notify] = useState('')
+  const [notice, setNotice] = useState<{ text: string; good?: boolean }>()
+  const [scanning, setScanning] = useState(false)
+  // The first import may save several recordings. Stay on it until it is done.
+  const [welcome, setWelcome] = useState(false)
+  const [, refresh] = useState(0)
   const videos = useRef(new Map<string, File>())
-  const [settings, setSettings] = useState<Settings>(defaults)
+  const notify = (text: string, good = false) => setNotice({ text, good })
+  const { account, setAccount, ready, cloud, connect, failed } = useAccount()
+  const library = useLibrary(ready, account, cloud, notify)
+  const { past, settings, trial } = library
+  const uid = account?.uid
   useEffect(() => {
-    sessions()
-      .then(setPast)
-      .catch(() => notify('History unavailable. Check storage permissions.'))
-      .finally(() => setLoading(false))
-    try {
-      const saved = localStorage.getItem('settings')
-      if (saved) setSettings({ ...defaults, ...JSON.parse(saved) })
-    } catch {
-      notify('Settings unavailable. Using defaults.')
-    }
-  }, [])
-  function save(next: Settings) {
-    setSettings(next)
-    try {
-      localStorage.setItem('settings', JSON.stringify(next))
-    } catch {
-      notify('Could not save defaults. Settings will reset after closing.')
-    }
-  }
-  const raw = item ?? past[0]
+    if (failed) notify('Could not reach your account. Reload the page to try again.')
+  }, [failed])
+  useEffect(() => {
+    // Another player's recordings must not stay open after switching accounts.
+    open(undefined)
+    setDemo(undefined)
+    setWelcome(false)
+    select(undefined)
+    go('Overview')
+  }, [uid])
+
+  const raw = demo ?? past.find((p) => p.id === opened) ?? (past[0] as Session | undefined)
   const s = useMemo(() => raw && included(raw), [raw])
   const list = useMemo(() => (s?.demo ? [s] : past.map(included)), [s, past])
   const advice = useMemo(() => s && recommend(s, list), [s, list])
+  const run = useMemo(() => {
+    if (!trial) return
+    const { steps, next } = trackTrial(trial, past)
+    if (next === undefined) return
+    const { sensitivity } = steps[next]
+    return {
+      settings: { ...trial.settings, sensitivity },
+      note: `Guided test, run ${next + 1} of ${steps.length}: play at ${sens(sensitivity)}.`,
+    }
+  }, [trial, past])
   const close = () => show(undefined)
   function navigate(p: Page) {
     go(p)
     window.scrollTo(0, 0)
   }
   function choose(next: Session) {
-    setItem(past.find((p) => p.id === next.id) ?? next)
+    if (!next.demo) open(next.id)
     select(undefined)
     navigate('Overview')
   }
   function attach(session: Session, file: File) {
     videos.current.set(session.id, file)
-    setItem({ ...session })
+    refresh((n) => n + 1)
   }
   function edit(session: Session, source?: File) {
     // History displays only included flicks. Editing needs the complete record.
@@ -128,53 +149,128 @@ function App() {
     show('edit')
   }
   async function finish(session: Session, file?: File) {
-    if (!session.demo) {
+    if (session.demo) setDemo(session)
+    else {
       try {
-        setPast(await sessions(session))
+        await library.put([session])
       } catch {
         if (past.some((row) => row.id === session.id))
           throw new Error('Could not save changes. Your previous analysis is unchanged.')
-        setPast([session, ...past])
+        library.hold(session)
         notify('Local storage unavailable. This analysis is temporary.')
       }
+      setDemo(undefined)
+      open(session.id)
     }
     if (file) videos.current.set(session.id, file)
-    setItem(session)
+    setWelcome(false)
     select(undefined)
     navigate('Overview')
   }
-  async function review(event: AimEvent) {
-    const updated = {
-      ...raw,
-      events: raw.events.map((e) => (e.time === event.time ? { ...e, ignored: !e.ignored } : e)),
-    }
-    setItem(updated)
-    if (!updated.demo) {
-      setPast((prev) => prev.map((row) => (row.id === updated.id ? updated : row)))
-      try {
-        await sessions(updated)
-      } catch {
-        notify('Could not save your review. This change is temporary.')
-      }
+  async function keep(session: Session, file: File) {
+    await library.put([session]).catch(() => {
+      throw new Error('Could not save this recording. Check storage permissions.')
+    })
+    videos.current.set(session.id, file)
+  }
+  async function revise(updated: Session) {
+    if (updated.demo) return setDemo(updated)
+    try {
+      await library.put([updated], { eager: true })
+    } catch {
+      notify('Could not save your review. This change is temporary.')
     }
   }
   async function remove(session: Session) {
     try {
-      await sessions(session.id)
+      await library.remove(session.id)
       videos.current.delete(session.id)
-      if (session.id === s.id) {
-        setItem(undefined)
+      if (session.id === s?.id) {
+        open(undefined)
         select(undefined)
       }
-      const remaining = past.filter((row) => row.id !== session.id)
-      setPast(remaining)
-      if (!remaining.length) navigate('Overview')
+      if (past.length === 1) navigate('Overview')
     } catch {
       notify('Could not delete the analysis. Check storage permissions.')
     }
     close()
   }
-  if (loading) return <div className="loading">Loading sessions…</div>
+  async function restore(file: File) {
+    try {
+      const backup = readBackup(await file.text())
+      const { added, newer } = mergeBackup(past, backup.sessions)
+      if (added.length + newer.length) await library.put([...added, ...newer], { touch: false })
+      if (!past.length && backup.settings) library.saveSettings(backup.settings)
+      const parts = [
+        added.length && `${added.length} added`,
+        newer.length && `${newer.length} updated`,
+        backup.invalid && `${backup.invalid} damaged and skipped`,
+      ].filter(Boolean)
+      notify(
+        parts.length
+          ? `Backup restored: ${parts.join(', ')}.`
+          : 'Everything in this backup is already here.',
+        !backup.invalid,
+      )
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Could not restore this backup.')
+    }
+  }
+
+  const accountDialog = dialog === 'account' && (
+    <Suspense>
+      <AccountDialog
+        account={account}
+        setAccount={setAccount}
+        connect={connect}
+        status={library.status}
+        large={library.large}
+        retry={() => void library.syncNow()}
+        guests={library.guests}
+        adopt={library.adopt}
+        unsaved={library.unsaved}
+        device={() => {
+          const copy = library.device(uid!)
+          return {
+            ...copy,
+            forget() {
+              videos.current.clear()
+              return copy.forget()
+            },
+          }
+        }}
+        close={close}
+      />
+    </Suspense>
+  )
+  const setup = {
+    existing: past,
+    finish,
+    keep,
+    save: library.saveSettings,
+    working(busy: boolean) {
+      setScanning(busy)
+      if (busy && !raw) setWelcome(true)
+    },
+    done(session?: Session) {
+      close()
+      setWelcome(false)
+      if (session) {
+        setDemo(undefined)
+        open(session.id)
+        select(undefined)
+        navigate('Overview')
+      }
+    },
+    close,
+  }
+  if (!ready || library.loading)
+    return (
+      <>
+        <div className="loading">Loading sessions…</div>
+        {accountDialog}
+      </>
+    )
   return (
     <>
       <div className="topbar">
@@ -182,7 +278,7 @@ function App() {
           <img alt="" src={mark} />
           Optisense
         </button>
-        {s && (
+        {s && !welcome && (
           <nav>
             {pages.map((p) => (
               <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => navigate(p)}>
@@ -194,9 +290,10 @@ function App() {
         <div className="utility">
           {s?.demo && (
             <button
+              className="lime"
               onClick={() => {
                 videos.current.delete(s.id)
-                setItem(undefined)
+                setDemo(undefined)
                 select(undefined)
                 navigate('Overview')
               }}
@@ -206,27 +303,47 @@ function App() {
           )}
           <button onClick={() => show('setup')}>Settings</button>
           <button onClick={() => show('guide')}>Guide</button>
+          {hasAccounts && (
+            <button
+              className="accountButton"
+              disabled={scanning}
+              title={scanning ? 'Available when the scan is done' : undefined}
+              onClick={() => show('account')}
+            >
+              {account ? (
+                <>
+                  <StatusIcon status={library.status} /> Account
+                </>
+              ) : (
+                'Sign in'
+              )}
+            </button>
+          )}
         </div>
       </div>
       <main>
         {notice && (
-          <div className="notice" role="alert">
-            {notice}
-            <button className="icon" onClick={() => notify('')}>
+          <div
+            className={'notice' + (notice.good ? ' good' : '')}
+            role={notice.good ? 'status' : 'alert'}
+          >
+            {notice.text}
+            <button className="icon" aria-label="Dismiss" onClick={() => setNotice(undefined)}>
               <X size={18} />
             </button>
           </div>
         )}
-        {!s ? (
-          <Setup
-            inline
-            importing
-            existing={past}
-            initial={settings}
-            finish={finish}
-            save={save}
-            close={close}
-          />
+        {welcome || !raw || !s || !advice ? (
+          <Setup {...setup} inline importing initial={settings}>
+            <div className="starts">
+              <Restore restore={restore} className="link quiet" />
+              {hasAccounts && !account && (
+                <button type="button" className="link quiet" onClick={() => show('account')}>
+                  Sign in to open saved history
+                </button>
+              )}
+            </div>
+          </Setup>
         ) : (
           <>
             <header>
@@ -234,10 +351,10 @@ function App() {
                 <h1>
                   {page === 'Overview' ? 'Session overview' : page}
                   {s.demo && <span className="badge">Sample clip</span>}
-                  {s.reviewOnly && <span className="badge">Review only</span>}
+                  {s.reviewOnly && page !== 'Progress' && <span className="badge">Review only</span>}
                 </h1>
                 <div className="meta">
-                  {page === 'History' ? (
+                  {page === 'History' || page === 'Progress' ? (
                     list.length + (list.length === 1 ? ' session' : ' sessions')
                   ) : (
                     <>
@@ -265,7 +382,7 @@ function App() {
                 </div>
               </div>
               <div className="actions">
-                {page !== 'History' && list.length > 1 && (
+                {page !== 'History' && page !== 'Progress' && list.length > 1 && (
                   <SessionPicker session={s} list={list} choose={choose} />
                 )}
                 <button className="btn primary" onClick={() => show('import')}>
@@ -299,6 +416,17 @@ function App() {
                 list={list}
                 choose={choose}
                 edit={edit}
+                backup={() =>
+                  download(
+                    `optisense-backup-${today()}.json`,
+                    makeBackup(past, settings),
+                    'application/json',
+                  )
+                }
+                restore={restore}
+                exportCsv={() =>
+                  download(`optisense-flicks-${today()}.csv`, '\uFEFF' + makeCsv(past), 'text/csv')
+                }
                 remove={(session) => {
                   ask(session)
                   show('delete')
@@ -306,13 +434,22 @@ function App() {
               />
             )}
             {page === 'Optimizer' && !!s.events.length && (
-              <Optimizer session={s} advice={advice} history={list} start={() => show('import')} />
+              <Optimizer
+                session={s}
+                advice={advice}
+                history={list}
+                trial={trial}
+                setTrial={library.saveTrial}
+                start={() => show('import')}
+                startRun={() => show('run')}
+              />
             )}
+            {page === 'Progress' && <Progress history={list} choose={choose} />}
             {page === 'Replays' && (
               <Replays
                 key={s.id}
                 session={raw}
-                review={review}
+                revise={revise}
                 initial={selection ?? s.events[0] ?? raw.events[0]}
                 file={videos.current.get(s.id)}
                 attach={(file) => attach(raw, file)}
@@ -321,24 +458,26 @@ function App() {
           </>
         )}
       </main>
-      {(dialog === 'setup' || dialog === 'import' || dialog === 'edit') && (
+      {(dialog === 'setup' || dialog === 'import' || dialog === 'run' || dialog === 'edit') && (
         <Setup
+          {...setup}
           key={dialog}
           importing={dialog !== 'setup'}
           editing={dialog === 'edit' ? pending : undefined}
           source={dialog === 'edit' && pending ? videos.current.get(pending.id) : undefined}
           edit={edit}
-          existing={past}
-          initial={settings}
-          finish={finish}
-          save={save}
-          close={close}
+          initial={(dialog === 'run' && run?.settings) || settings}
+          note={dialog === 'run' ? run?.note : undefined}
         />
       )}
+      {accountDialog}
       {dialog === 'guide' && <Guide close={close} />}
       {dialog === 'delete' && pending && (
         <Modal title="Delete analysis?" close={close}>
-          <p>Remove {pending.name} from local history? The original video will stay on your device.</p>
+          <p>
+            Remove {pending.name} from {account ? 'your history on every device' : 'local history'}? The
+            original video will stay on your device.
+          </p>
           <div className="actions">
             <button className="btn" onClick={close}>
               Cancel
@@ -354,3 +493,5 @@ function App() {
 }
 document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = mark
 createRoot(document.getElementById('root')!).render(<App />)
+// Offline use is a bonus, so a browser that refuses it changes nothing.
+if (__WEB__) navigator.serviceWorker?.register('./sw.js').catch(() => {})

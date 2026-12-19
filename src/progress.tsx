@@ -1,0 +1,323 @@
+import { useState, type KeyboardEvent } from 'react'
+import { Hint, Picker } from './charts'
+import { playedAt, reach, sens, shortDate } from './data'
+import { summarize } from './optimizer'
+import type { Session } from './types'
+
+// Colors stay apart for common kinds of color blindness on this background.
+// Lines are also labeled at their ends.
+const series = [
+  { key: 'accurate', label: 'Accuracy', unit: '%', color: '#74a832' },
+  { key: 'smoothness', label: 'Smoothness', unit: '', color: '#9b7bf0' },
+  { key: 'score', label: 'Score', unit: '', color: '#cd8124' },
+] as const
+type Key = (typeof series)[number]['key']
+
+/** Sessions with fewer flicks than this swing widely, so they are drawn hollow. */
+const ENOUGH = 10
+const EARLIER = 5
+
+interface Row {
+  session: Session
+  count: number
+  values: Record<Key, number | null>
+}
+
+const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length
+
+/** Oldest first. Samples, clips of other players and empty sessions say nothing about progress. */
+export function progressRows(history: Session[]): Row[] {
+  return history
+    .filter((s) => !s.demo && !s.reviewOnly && s.events.length > 0)
+    .sort((a, b) => playedAt(a) - playedAt(b) || a.date - b.date)
+    .map((session) => {
+      const m = summarize(session.events)
+      return {
+        session,
+        count: m.count,
+        values: {
+          accurate: m.accurate,
+          smoothness: m.measured ? m.smoothness : null,
+          score: m.score,
+        },
+      }
+    })
+}
+
+/** Push labels apart that would overlap, keeping their order. Values are percentages of the height. */
+function spread(labels: { key: Key; at: number }[], gap: number) {
+  const sorted = [...labels].sort((a, b) => a.at - b.at)
+  for (let i = 1; i < sorted.length; i++) sorted[i].at = Math.max(sorted[i].at, sorted[i - 1].at + gap)
+  const over = Math.max(0, (sorted[sorted.length - 1]?.at ?? 0) - 100)
+  for (let i = sorted.length - 1, limit = 100; over && i >= 0; i--, limit -= gap)
+    sorted[i].at = Math.min(sorted[i].at, limit)
+  return sorted
+}
+
+export function Progress({
+  history,
+  choose,
+}: {
+  history: Session[]
+  choose: (session: Session) => void
+}) {
+  const [mode, setMode] = useState('All modes')
+  const [index, setIndex] = useState<number>()
+  const all = progressRows(history)
+  const modes = ['All modes', ...new Set(all.map((r) => r.session.mode))]
+  const picked = modes.includes(mode) ? mode : 'All modes'
+  const rows = all.filter((r) => picked === 'All modes' || r.session.mode === picked)
+  const n = rows.length
+  const left = (i: number) => (n < 2 ? 50 : (i / (n - 1)) * 100)
+  const at = index === undefined ? undefined : rows[index]
+
+  if (!all.length)
+    return (
+      <section className="card notes">
+        <h2>No sessions to compare yet</h2>
+        <p>
+          Analyze your own recordings to follow your progress. The sample and review-only clips are left
+          out.
+        </p>
+      </section>
+    )
+
+  const tiles = series.map((s) => {
+    const values = rows.map((r) => r.values[s.key])
+    const latest = values[n - 1]
+    const before = values.slice(Math.max(0, n - 1 - EARLIER), -1).filter((v) => v !== null)
+    return {
+      ...s,
+      latest,
+      compared: before.length,
+      change:
+        latest === null || !before.length ? undefined : Math.round(latest) - Math.round(mean(before)),
+    }
+  })
+  const ends = spread(
+    series.flatMap((s) => {
+      const value = rows[n - 1].values[s.key]
+      return value === null ? [] : [{ key: s.key, at: value }]
+    }),
+    9,
+  )
+  // Only label a date when it differs from the label before it.
+  const ticks = [...new Set([0, 1, 2, 3, 4].map((f) => Math.round((f * (n - 1)) / 4)))].filter(
+    (i, k, list) =>
+      !k || shortDate(playedAt(rows[i].session)) !== shortDate(playedAt(rows[list[k - 1]].session)),
+  )
+  function keys(e: KeyboardEvent) {
+    const move = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+    if (move) {
+      e.preventDefault()
+      setIndex(Math.max(0, Math.min(n - 1, (index ?? (move > 0 ? -1 : n)) + move)))
+    } else if (e.key === 'Enter' && at) choose(at.session)
+  }
+  return (
+    <>
+      <section className="distribution">
+        <div className="kpis three">
+          {tiles.map((t) => (
+            <div className="reading" key={t.key}>
+              <strong>
+                {t.latest ?? '—'}
+                {t.latest !== null && t.unit && <span>{t.unit}</span>}
+              </strong>
+              <div>
+                {t.label}
+                <small>
+                  {t.change === undefined
+                    ? 'Latest session'
+                    : (t.change === 0
+                        ? 'Same as'
+                        : Math.abs(t.change) + (t.change > 0 ? ' higher than' : ' lower than')) +
+                      (t.compared === 1 ? ' the one before' : ` the ${t.compared} before`)}
+                </small>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="card notes progress">
+        <div className="cardtitle">
+          <h2>
+            Across sessions{' '}
+            <Hint text="Each step is one recording, ordered by when it was recorded. Hollow points have fewer than 10 flicks, so they can swing by chance." />
+          </h2>
+          {modes.length > 2 && (
+            <Picker
+              label="Mode"
+              value={picked}
+              options={modes}
+              change={(v) => {
+                setIndex(undefined)
+                setMode(v)
+              }}
+            />
+          )}
+        </div>
+        <div className="legend" aria-hidden>
+          {series.map((s) => (
+            <span key={s.key}>
+              <i style={{ background: s.color }} />
+              {s.label}
+            </span>
+          ))}
+        </div>
+        {n < 2 ? (
+          <p>Analyze one more recording to see a trend.</p>
+        ) : (
+          <div
+            className="graph sessions"
+            tabIndex={0}
+            role="group"
+            aria-label={`Accuracy, smoothness and score across ${n} sessions. Use the left and right arrow keys to read each one, and Enter to open it.`}
+            onKeyDown={keys}
+            onBlur={() => setIndex(undefined)}
+            onPointerMove={(e) => {
+              const box = e.currentTarget.getBoundingClientRect()
+              const i = Math.round(((n - 1) * (e.clientX - box.left)) / box.width)
+              setIndex(Math.max(0, Math.min(n - 1, i)))
+            }}
+            onPointerLeave={() => setIndex(undefined)}
+            onClick={() => at && choose(at.session)}
+          >
+            {[0, 25, 50, 75, 100].map((x) => (
+              <div key={x} className="gridLine" style={{ bottom: x + '%' }}>
+                <small>{x}</small>
+              </div>
+            ))}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+              {series.map((s) => {
+                let pen = 'M'
+                const d = rows
+                  .map((r, i) => {
+                    const value = r.values[s.key]
+                    if (value === null) {
+                      pen = 'M'
+                      return ''
+                    }
+                    const part = `${pen}${left(i)} ${100 - value}`
+                    pen = 'L'
+                    return part
+                  })
+                  .join('')
+                return (
+                  <path
+                    key={s.key}
+                    d={d}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                )
+              })}
+            </svg>
+            {series.map((s) =>
+              rows.map((r, i) => {
+                const value = r.values[s.key]
+                // Points would merge into a thick line in a long history.
+                if (value === null || (n > 40 && i !== index)) return
+                return (
+                  <i
+                    key={s.key + r.session.id}
+                    className={'dot' + (i === index ? ' on' : '')}
+                    style={{
+                      left: left(i) + '%',
+                      bottom: value + '%',
+                      borderColor: s.color,
+                      background: r.count < ENOUGH ? 'var(--base)' : s.color,
+                    }}
+                  />
+                )
+              }),
+            )}
+            {ends.map(({ key, at }) => (
+              <small key={key} className="end" style={{ bottom: at + '%' }}>
+                {series.find((s) => s.key === key)!.label}
+              </small>
+            ))}
+            {ticks.map((i) => (
+              <small key={i} className="tick" style={{ left: left(i) + '%' }}>
+                {new Date(playedAt(rows[i].session)).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                })}
+              </small>
+            ))}
+            {at && index !== undefined && (
+              <div className="hoverLine" style={{ left: left(index) + '%' }}>
+                <div
+                  className="sessionTip"
+                  role="status"
+                  style={index > (n - 1) / 2 ? { right: 10 } : { left: 10 }}
+                >
+                  <b className="truncate">{at.session.name}</b>
+                  <small>
+                    {shortDate(playedAt(at.session))} · {at.count} {at.count === 1 ? 'flick' : 'flicks'}
+                  </small>
+                  {series.map((s) => (
+                    <div key={s.key}>
+                      <i style={{ background: s.color }} />
+                      {s.label}
+                      <b>
+                        {at.values[s.key] ?? '—'}
+                        {at.values[s.key] !== null && s.unit}
+                      </b>
+                    </div>
+                  ))}
+                  <small>{sens(at.session.sensitivity)} sens</small>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        <details className="asTable">
+          <summary>Show as a table</summary>
+          <div className="scroll">
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    'Recorded',
+                    'Recording',
+                    'Sensitivity',
+                    'Flicks',
+                    'Accuracy',
+                    'Smoothness',
+                    'Score',
+                  ].map((t) => (
+                    <th key={t}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[...rows].reverse().map(({ session, count, values }) => (
+                  <tr key={session.id}>
+                    <td>{shortDate(playedAt(session))}</td>
+                    <td>
+                      <button className="link" onClick={() => choose(session)}>
+                        <span className="truncate">{session.name}</span>
+                      </button>
+                      <small>{session.mode}</small>
+                    </td>
+                    <td>
+                      {sens(session.sensitivity)}
+                      <small>{reach(session)}</small>
+                    </td>
+                    <td>{count}</td>
+                    <td>{values.accurate}%</td>
+                    <td>{values.smoothness ?? '—'}</td>
+                    <td>{values.score}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </>
+  )
+}

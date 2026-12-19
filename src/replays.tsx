@@ -1,11 +1,80 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Pause, Play, Upload, StepBack, StepForward } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { ArrowLeft, ArrowRight, Pause, Play, Plus, Upload, StepBack, StepForward } from 'lucide-react'
 import { clock, colors, fingerprint, labels, recordingTypes } from './data'
-import type { AimEvent, Session } from './types'
+import type { AimEvent, HeadSample, Outcome, Session } from './types'
 import { Picker } from './charts'
+import { addFlick, landingHead, markFlick, moveLanding, resetFlick, setOutcome } from './fixes'
 import { estimateHead, stepTime } from './trace'
 
-function Player({ file, event, session }: { file: File; event: AimEvent; session: Session }) {
+const clamp = (n: number) => Math.min(1, Math.max(0, n))
+
+// Browsers draw a focus ring on the last clicked button after any key press, so
+// :focus-visible can't tell whether someone moved to it with the keyboard.
+let tabbed = false
+document.addEventListener('pointerdown', () => (tabbed = false), true)
+document.addEventListener('keydown', (e) => e.key === 'Tab' && (tabbed = true), true)
+
+/** Run the latest handlers for keys pressed anywhere on the page, except while typing. */
+function useShortcuts(keys: Record<string, () => void>) {
+  const latest = useRef(keys)
+  latest.current = keys
+  useEffect(() => {
+    function press(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+      const run = latest.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+      if (!run || document.querySelector('dialog[open]')) return
+      const target = e.target as HTMLElement
+      if (target.closest('input:not([type=checkbox]), select, textarea')) return
+      if (e.key === ' ') {
+        // Space still presses a control reached with the keyboard. After a
+        // mouse click on one, it should play the replay instead.
+        if (tabbed && target.closest('button, summary, input')) return
+        target.blur()
+      }
+      e.preventDefault()
+      run()
+    }
+    document.addEventListener('keydown', press)
+    return () => document.removeEventListener('keydown', press)
+  }, [])
+}
+
+/** Report the media time of the next displayed frame, with a fallback for older browsers. */
+function nextFrame(player: HTMLVideoElement, run: (mediaTime: number) => void) {
+  if ('requestVideoFrameCallback' in player) {
+    const id = player.requestVideoFrameCallback((_, metadata) => run(metadata.mediaTime))
+    return () => player.cancelVideoFrameCallback(id)
+  }
+  const id = requestAnimationFrame(() => run((player as HTMLVideoElement).currentTime))
+  return () => cancelAnimationFrame(id)
+}
+
+type Mode = 'watch' | 'move' | 'add'
+
+function Player({
+  file,
+  event,
+  session,
+  mode,
+  move,
+  add,
+  leave,
+}: {
+  file: File
+  event: AimEvent
+  session: Session
+  mode: Mode
+  move: (head: { x: number; y: number }, aspect: number) => void
+  add: (event: AimEvent) => void
+  leave: () => void
+}) {
+  const adding = mode === 'add'
+  // The ring while it is being placed by hand, and the first frame of a new flick.
+  const [ring, setRing] = useState<HeadSample>(landingHead(event))
+  const [first, setFirst] = useState<HeadSample>()
+  const [problem, setProblem] = useState('')
+  const scene = useRef<HTMLDivElement>(null)
+  const displayed = useRef(event.time)
   const video = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [overlay, toggle] = useState(true)
@@ -17,8 +86,9 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
   const timeOrigin = session.timeOrigin ?? 0
   const pendingSeek = useRef<{ target: number; deadline: number; timer?: number } | null>(null)
   const t = event.time
-  const start = Math.max(0, t - 0.6)
-  const end = Math.min(session.duration, t + 0.45)
+  // Missed flicks can be anywhere, so adding one opens the whole recording.
+  const start = adding ? 0 : Math.max(0, t - 0.6)
+  const end = adding ? session.duration : Math.min(session.duration, t + 0.45)
   const [ratio, setRatio] = useState(session.width / session.height)
   const [ready, setReady] = useState(false)
   const [seeking, setSeeking] = useState(true)
@@ -76,42 +146,105 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
     if (ready) scrub(t)
   }, [ready, t])
   useEffect(() => {
+    setFirst(undefined)
+    setProblem('')
+    if (mode === 'watch') return
+    setRing(landingHead(event))
+    if (ready && mode === 'move') scrub(t)
+  }, [mode, event])
+  useEffect(() => {
+    // Marked times come from the frame on screen, not the requested position.
+    if (!ready || !adding) return
+    const player = video.current!
+    let cancel = () => {}
+    const watch = () => {
+      cancel = nextFrame(player, (mediaTime) => {
+        displayed.current = mediaTime - timeOrigin
+        watch()
+      })
+    }
+    watch()
+    return () => cancel()
+  }, [ready, adding, timeOrigin])
+  useEffect(() => {
     const player = video.current!
     player.playbackRate = parseFloat(rate)
   }, [rate, ready])
   useEffect(() => {
     if (!ready || !playing) return
     const player = video.current!
-    let id = 0
+    let cancel = () => {}
     // The playback clock can run ahead of the decoded frame on slow machines.
     // Anchor overlays to the frame submitted to the compositor.
-    function frame(_: number, metadata: VideoFrameCallbackMetadata) {
+    function frame(mediaTime: number) {
       if (player.paused) return
-      const relativeTime = metadata.mediaTime - timeOrigin
+      const relativeTime = mediaTime - timeOrigin
       if (relativeTime >= end) {
-        scrub(t)
+        if (adding) player.pause()
+        else scrub(t)
         return
       }
       seek(relativeTime)
-      id = player.requestVideoFrameCallback(frame)
+      cancel = nextFrame(player, frame)
     }
-    id = player.requestVideoFrameCallback(frame)
-    return () => player.cancelVideoFrameCallback(id)
-  }, [ready, playing, end, t, timeOrigin])
+    cancel = nextFrame(player, frame)
+    return () => cancel()
+  }, [ready, playing, end, t, timeOrigin, adding])
   function play() {
     const player = video.current!
     if (!player.paused) {
       player.pause()
       return
     }
-    if (Math.abs(time - t) < 0.002 || time >= end - 0.005) scrub(start)
+    if ((!adding && Math.abs(time - t) < 0.002) || time >= end - 0.005) scrub(start)
     player.play().catch((e) => {
       if (e.name !== 'AbortError') fail(true)
     })
   }
-  const previous = stepTime(event, time, -1)
-  const next = stepTime(event, time, 1)
+  const step = (direction: 1 | -1) => {
+    if (!adding) return stepTime(event, time, direction)
+    const target = time + direction / 60
+    return target < 0 || target > end ? undefined : target
+  }
+  const previous = step(-1)
+  const next = step(1)
+  const go = (target?: number) => {
+    if (ready && target !== undefined) scrub(target)
+  }
   const head = ready && !seeking ? estimateHead(event, time) : undefined
+  useShortcuts({
+    ' ': () => ready && play(),
+    ArrowLeft: () => go(previous),
+    ArrowRight: () => go(next),
+    l: () => go(t),
+    z: () => magnify(!zoom),
+    m: () => toggle(!overlay),
+    ...(mode !== 'watch' && { Escape: leave }),
+  })
+
+  function placeRing(e: PointerEvent) {
+    const box = scene.current!.getBoundingClientRect()
+    setProblem('')
+    setRing({
+      ...ring,
+      x: clamp((e.clientX - box.left) / box.width),
+      y: clamp((e.clientY - box.top) / box.height),
+    })
+  }
+  function mark() {
+    const player = video.current!
+    player.pause()
+    const here = { ...ring, time: Math.abs(displayed.current - time) < 0.1 ? displayed.current : time }
+    if (!first) {
+      setFirst(here)
+      return
+    }
+    try {
+      add(markFlick(first, here, ratio))
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Could not add this flick.')
+    }
+  }
   const status = !overlay
     ? 'Markers off'
     : !head
@@ -122,10 +255,30 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
   const offset = Math.round((time - t) * 1000)
   // Keep the screen center fixed at 3× so the viewer can judge motion.
   const origin = '50% 50%'
+  const spot = (p: { x: number; y: number; radius: number }): CSSProperties => ({
+    left: p.x * 100 + '%',
+    top: p.y * 100 + '%',
+    width: p.radius * 200 + '%',
+  })
   return (
     <>
-      <div className="screen" style={{ aspectRatio: ratio }}>
-        <div className="scene" style={{ transform: zoom ? 'scale(3)' : '', transformOrigin: origin }}>
+      <div
+        className={'screen' + (mode === 'watch' ? '' : ' placing')}
+        style={{ aspectRatio: ratio }}
+        onPointerDown={(e) => {
+          if (mode === 'watch' || !ready || e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          placeRing(e)
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) placeRing(e)
+        }}
+      >
+        <div
+          ref={scene}
+          className="scene"
+          style={{ transform: zoom ? 'scale(3)' : '', transformOrigin: origin }}
+        >
           <video
             muted
             ref={video}
@@ -133,27 +286,53 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
             onLoadedData={() => setReady(true)}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
-            onEnded={() => scrub(t)}
+            onEnded={() => !adding && scrub(t)}
             onSeeked={finishSeek}
             onError={() => fail(true)}
           />
-          {overlay && head && (
+          {mode !== 'watch' && ready && (
             <span
-              className={'marker' + (head.interpolated ? ' estimated' : '')}
-              style={{
-                left: head.x * 100 + '%',
-                top: head.y * 100 + '%',
-                width: head.radius * 200 + '%',
+              className="marker hand"
+              tabIndex={0}
+              role="img"
+              aria-label="Head position. Use the arrow keys to move the ring."
+              style={spot(ring)}
+              onKeyDown={(e) => {
+                const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+                const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+                if (!dx && !dy) return
+                e.preventDefault()
+                const size = e.shiftKey ? 0.01 : 0.001
+                setRing({
+                  ...ring,
+                  x: clamp(ring.x + dx * size),
+                  y: clamp(ring.y + dy * size * ratio),
+                })
               }}
             />
+          )}
+          {mode === 'watch' && overlay && head && (
+            <span className={'marker' + (head.interpolated ? ' estimated' : '')} style={spot(head)} />
           )}
           {overlay && ready && <span className="reticle" />}
         </div>
         <small className="readout">
-          {error ? 'Video unavailable' : !ready ? 'Loading…' : seeking ? 'Seeking…' : status}
+          {error
+            ? 'Video unavailable'
+            : !ready
+              ? 'Loading…'
+              : seeking
+                ? 'Seeking…'
+                : mode !== 'watch'
+                  ? 'Place the ring'
+                  : status}
         </small>
         <small className="stamp">
-          {offset === 0 ? 'Landing' : (offset > 0 ? '+' : '') + offset + ' ms'}
+          {adding
+            ? clock(time) + '.' + String(Math.floor((time % 1) * 100)).padStart(2, '0')
+            : offset === 0
+              ? 'Landing'
+              : (offset > 0 ? '+' : '') + offset + ' ms'}
         </small>
       </div>
       {error ? (
@@ -171,19 +350,19 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
             </button>
             <button
               className="icon"
-              title="Previous detected frame"
-              aria-label="Previous detected frame"
+              title={adding ? 'Previous frame' : 'Previous detected frame'}
+              aria-label={adding ? 'Previous frame' : 'Previous detected frame'}
               disabled={!ready || previous === undefined}
-              onClick={() => previous !== undefined && scrub(previous)}
+              onClick={() => go(previous)}
             >
               <StepBack size={17} />
             </button>
             <button
               className="icon"
-              title="Next detected frame"
-              aria-label="Next detected frame"
+              title={adding ? 'Next frame' : 'Next detected frame'}
+              aria-label={adding ? 'Next frame' : 'Next detected frame'}
               disabled={!ready || next === undefined}
-              onClick={() => next !== undefined && scrub(next)}
+              onClick={() => go(next)}
             >
               <StepForward size={17} />
             </button>
@@ -212,6 +391,48 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
               change={setRate}
             />
           </div>
+          {mode !== 'watch' && (
+            <div className="fixing">
+              <p role="status">
+                {mode === 'move'
+                  ? 'Click the center of the head, or drag the ring onto it. The flick is scored again when you save.'
+                  : !first
+                    ? 'Step 1 of 2: find the frame where your aim starts moving. Click the head, then set the start.'
+                    : `Step 2 of 2: started at ${clock(first.time)}. Move to the frame where your aim stops, click the head again, then add the flick.`}
+              </p>
+              {adding && (
+                <label>
+                  Ring size
+                  <input
+                    type="range"
+                    min={0.003}
+                    max={0.04}
+                    step={0.0005}
+                    value={ring.radius}
+                    onChange={(e) => setRing({ ...ring, radius: e.target.valueAsNumber })}
+                  />
+                </label>
+              )}
+              {problem && <p role="alert">{problem}</p>}
+              <div className="actions">
+                <button className="btn" onClick={leave}>
+                  Cancel
+                </button>
+                {first && (
+                  <button className="btn" onClick={() => (setFirst(undefined), setProblem(''))}>
+                    Set start again
+                  </button>
+                )}
+                <button
+                  className="btn primary"
+                  disabled={!ready || seeking}
+                  onClick={() => (mode === 'move' ? move(ring, ratio) : mark())}
+                >
+                  {mode === 'move' ? 'Save position' : first ? 'Add flick' : 'Set start'}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="checks">
             <label>
               <input type="checkbox" checked={overlay} onChange={(e) => toggle(e.target.checked)} />
@@ -222,10 +443,12 @@ function Player({ file, event, session }: { file: File; event: AimEvent; session
               3× zoom
             </label>
           </div>
-          <p className="replayHelp">
-            {event.trace?.length
-              ? 'Check the green ring against the head. A dashed ring marks an estimate between frames. The white cross stays at screen center.'
-              : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
+          <p className="replayHelp" hidden={mode !== 'watch'}>
+            {event.added
+              ? 'You marked this flick by hand, so only its start and landing have a ring.'
+              : event.trace?.length
+                ? 'Check the green ring against the head. A dashed ring marks an estimate between frames. The white cross stays at screen center.'
+                : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
           </p>
         </>
       )}
@@ -238,36 +461,73 @@ export function Replays({
   initial,
   file,
   attach,
-  review,
+  revise,
 }: {
   session: Session
   initial: AimEvent
   file?: File
   attach: (file: File) => void
-  review: (event: AimEvent) => void
+  revise: (session: Session) => void
 }) {
   const [filter, setFilter] = useState('All flicks')
   const [chosen, pick] = useState(initial)
   const event = session.events.find((e) => e.time === chosen.time) ?? session.events[0]
   const [error, setError] = useState('')
+  const [mode, setMode] = useState<Mode>('watch')
   const list = useRef<HTMLDivElement>(null)
+  const replace = (next: AimEvent) =>
+    revise({ ...session, events: session.events.map((e) => (e.time === event.time ? next : e)) })
+  const exclude = () => {
+    const { ignored, ...rest } = event
+    replace(ignored ? rest : { ...rest, ignored: true })
+  }
+  const select = (next?: AimEvent) => {
+    if (!next) return
+    setMode('watch')
+    pick(next)
+  }
   const filtered = session.events.filter((e) => filter === 'All flicks' || labels[e.outcome] === filter)
   useEffect(() => {
     const selected = list.current?.querySelector<HTMLElement>('.chosen')
     if (selected && list.current)
       list.current.scrollTop = selected.offsetTop - list.current.clientHeight / 2
   }, [event])
+  const position = filtered.indexOf(event)
+  useShortcuts({
+    n: () => select(filtered[position + 1]),
+    p: () => select(filtered[position - 1]),
+    x: exclude,
+  })
   return (
     <div className="pair replays">
       <section className="card notes">
         <div className="cardtitle">
           <h2>Flick replay</h2>
-          <b style={{ color: colors[event.outcome] }}>
-            {labels[event.outcome]} · {event.time.toFixed(2)}s
-          </b>
+          {mode === 'add' ? (
+            <b>New flick</b>
+          ) : (
+            <b style={{ color: colors[event.outcome] }}>
+              {labels[event.outcome]} · {event.time.toFixed(2)}s
+            </b>
+          )}
         </div>
         {file ? (
-          <Player file={file} session={session} event={event} />
+          <Player
+            file={file}
+            session={session}
+            event={event}
+            mode={mode}
+            leave={() => setMode('watch')}
+            move={(head, aspect) => {
+              replace(moveLanding(event, head, aspect))
+              setMode('watch')
+            }}
+            add={(next) => {
+              revise(addFlick(session, next))
+              setFilter('All flicks')
+              select(next)
+            }}
+          />
         ) : (
           <>
             <p>Reselect {session.name} for playback. Optisense only saved the analysis.</p>
@@ -295,25 +555,93 @@ export function Replays({
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        <div className="review">
-          <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
-          <button className="smallBtn" onClick={() => review(event)}>
-            {event.ignored ? 'Restore flick' : 'Exclude flick'}
-          </button>
-        </div>
-        <div className="metric">
-          Flick time<b>{event.flickMs} ms</b>
-        </div>
-        <div className="metric">
-          Landing offset at {session.width} × {session.height}
-          <b>
-            {Math.round(event.x * session.width)} px horizontal, {Math.round(event.y * session.height)}{' '}
-            px vertical
-          </b>
-        </div>
-        <div className="metric">
-          Corrections<b>{event.corrections}</b>
-        </div>
+        {mode !== 'add' && (
+          <>
+            <div className="review">
+              <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
+              <div className="actions">
+                {file && mode === 'watch' && !event.added && (
+                  <button className="smallBtn" onClick={() => setMode('move')}>
+                    Move ring
+                  </button>
+                )}
+                {event.added ? (
+                  <button
+                    className="smallBtn"
+                    onClick={() =>
+                      revise({ ...session, events: session.events.filter((e) => e.time !== event.time) })
+                    }
+                  >
+                    Remove flick
+                  </button>
+                ) : (
+                  <button className="smallBtn" onClick={exclude}>
+                    {event.ignored ? 'Restore flick' : 'Exclude flick'}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="metric">
+              Outcome
+              {event.detected ? (
+                <button className="smallBtn" onClick={() => replace(resetFlick(event))}>
+                  Undo manual fix
+                </button>
+              ) : (
+                event.added && <small>Added by hand</small>
+              )}
+              <Picker
+                label="Flick outcome"
+                options={Object.values(labels)}
+                value={labels[event.outcome]}
+                change={(label) =>
+                  replace(
+                    setOutcome(
+                      event,
+                      (Object.keys(labels) as Outcome[]).find((key) => labels[key] === label)!,
+                    ),
+                  )
+                }
+              />
+            </div>
+            <div className="metric">
+              Flick time<b>{event.flickMs} ms</b>
+            </div>
+            <div className="metric">
+              Landing offset at {session.width} × {session.height}
+              <b>
+                {Math.round(event.x * session.width)} px horizontal,{' '}
+                {Math.round(event.y * session.height)} px vertical
+              </b>
+            </div>
+            <div className="metric">
+              Corrections<b>{event.corrections ?? '—'}</b>
+            </div>
+          </>
+        )}
+        <details className="keys">
+          <summary>Keyboard shortcuts</summary>
+          <dl>
+            {[
+              ['Space', 'Play or pause'],
+              ['← →', 'Previous or next detected frame'],
+              ['L', 'Jump to landing'],
+              ['N P', 'Next or previous flick'],
+              ['X', 'Exclude or restore the flick'],
+              ['M', 'Show or hide markers'],
+              ['Z', '3× zoom'],
+            ].map(([keys, action]) => (
+              <div key={keys}>
+                <dt>
+                  {keys.split(' ').map((key) => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dt>
+                <dd>{action}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       </section>
       <section className="card notes">
         <div className="cardtitle">
@@ -328,18 +656,24 @@ export function Replays({
             ]}
             value={filter}
             change={(v) => {
-              pick(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v)!)
+              select(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v))
               setFilter(v)
             }}
           />
         </div>
+        {file && mode !== 'add' && (
+          <button className="smallBtn addFlick" onClick={() => setMode('add')}>
+            <Plus size={14} /> Add a missed flick
+          </button>
+        )}
         <div className="flicklist" ref={list}>
           {filtered.map((e, k) => (
-            <button key={k} onClick={() => pick(e)} className={e === event ? 'chosen' : ''}>
+            <button key={k} onClick={() => select(e)} className={e === event ? 'chosen' : ''}>
               {e.direction === 'right' ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
               <span style={{ color: colors[e.outcome] }}>
                 {e.ignored ? 'Excluded' : labels[e.outcome]}
               </span>
+              {(e.added || e.detected) && <small>{e.added ? 'Added' : 'Fixed'}</small>}
               {clock(e.time)}
               <Play size={13} />
             </button>

@@ -1,0 +1,355 @@
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { serve } from './serve.mjs'
+
+// Features added with the website, checked as a guest on the built site.
+const scratch = mkdtempSync(join(tmpdir(), 'optisense-web-'))
+const clip = join(scratch, 'range.mp4')
+const mirrored = join(scratch, 'mirrored.mp4')
+const bad = join(scratch, 'bad.mp4')
+const site = await serve('dist-web')
+let browser, page
+try {
+  execFileSync('python3', ['tests/fixture.py', clip])
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-i', clip, '-vf', 'hflip', '-c:v', 'libx264', mirrored])
+  writeFileSync(bad, 'not a video')
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 940 } })
+  page = await context.newPage()
+  page.setDefaultTimeout(35000)
+  const problems = []
+  page.on('pageerror', (e) => problems.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  page.on('request', (req) => {
+    if (!req.url().startsWith(site.url) && !/^(data|blob):/.test(req.url()))
+      problems.push('External request: ' + req.url())
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const text = (value) => page.getByText(value).first().waitFor()
+  const files = page.locator('input[type=file]:not([data-restore])')
+  const restore = page.locator('[data-restore]')
+  const flicks = page.locator('.flicklist button')
+  const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor()
+  const screenshot = async (name) => {
+    if (!process.env.SCREENSHOTS) return
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: join(process.env.SCREENSHOTS, name + '.png'), fullPage: true })
+  }
+  const step = (name) => console.log('  ' + name)
+
+  await page.goto(site.url)
+  await button('Try a sample recording').waitFor()
+  assert.equal(await button('Sign in').count(), 0, 'Accounts must stay hidden without a configuration')
+
+  // Detection preview
+  await files.setInputFiles(clip)
+  await text(/Found red outlines in \d+ of \d+ frames/)
+  assert.ok((await page.locator('.found').count()) >= 1)
+  // The ring must sit on the head that the fixture draws at this height.
+  const ring = await page.locator('.found').first().boundingBox()
+  const frame = await page.locator('.previewFrame').boundingBox()
+  assert.ok(Math.abs((ring.y + ring.height / 2 - frame.y) / frame.height - 0.5) < 0.02)
+  await screenshot('preview')
+  await page.locator('[name=color]').selectOption('purple')
+  await text(/No purple outlines/)
+  await click('Use red')
+  assert.equal(await page.locator('[name=color]').inputValue(), 'red')
+  await text(/Found red outlines/)
+  // Cover the whole frame, then uncover it.
+  await page.mouse.move(frame.x + 2, frame.y + 2)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2, { steps: 4 })
+  await page.mouse.move(frame.x + frame.width - 2, frame.y + frame.height - 2, { steps: 4 })
+  await page.mouse.up()
+  await text(/No red outlines/)
+  assert.equal(await page.locator('.area').count(), 1)
+  await screenshot('ignored')
+  await click('Remove ignored area 1')
+  await text(/Found red outlines/)
+  // A corner area is saved with the session without touching the results.
+  await click('Add area')
+  await page.locator('.area').focus()
+  const before = await page.locator('.area').boundingBox()
+  await page.keyboard.press('ArrowRight')
+  assert.ok((await page.locator('.area').boundingBox()).x > before.x)
+  await text(/Found red outlines/)
+  step('preview and ignored areas')
+
+  // Import queue
+  await files.setInputFiles([clip, bad, mirrored])
+  // Eco paces itself to leave room for a game, which only slows this check down.
+  await page.locator('[name=quality]').selectOption('balanced')
+  await click('Analyze 3 recordings')
+  await text('2 of 3 recordings saved.')
+  await screenshot('queue')
+  await click('View results')
+  await text('6 flicks')
+  await click('History')
+  await text('2 sessions')
+  await click('Analyze recording')
+  await files.setInputFiles([clip, mirrored])
+  await click('Analyze 2 recordings')
+  await text('0 of 2 recordings saved.')
+  assert.equal(await page.getByText('Already in History').count(), 2)
+  await page.getByRole('dialog').locator('.report .btn').click()
+  step('import queue')
+
+  // Replays: shortcuts
+  await button('range.mp4').click()
+  await text('Accuracy by distance')
+  await screenshot('overview-new')
+  await click('Replays')
+  await page.locator('.marker').waitFor()
+  const time = () => page.locator('video').evaluate((v) => v.currentTime)
+  const settled = () => page.waitForFunction(() => !document.querySelector('video').seeking)
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 0.3)
+  await settled()
+  const landing = await time()
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForFunction((t) => document.querySelector('video').currentTime < t - 0.005, landing)
+  await page.keyboard.press('l')
+  await page.waitForFunction(
+    (t) => Math.abs(document.querySelector('video').currentTime - t) < 0.002,
+    landing,
+  )
+  await page.keyboard.press(' ')
+  await page.waitForFunction(() => !document.querySelector('video').paused)
+  await page.keyboard.press(' ')
+  await page.waitForFunction(() => document.querySelector('video').paused)
+  const chosen = () => flicks.evaluateAll((all) => all.findIndex((b) => b.classList.contains('chosen')))
+  await page.keyboard.press('n')
+  assert.equal(await chosen(), 1)
+  await page.keyboard.press('p')
+  assert.equal(await chosen(), 0)
+  await page.keyboard.press('x')
+  await text('5 flicks')
+  await page.keyboard.press('x')
+  await text('6 flicks')
+  step('keyboard shortcuts')
+
+  // Replays: move a ring. The first flick overshoots; put the head on the crosshair.
+  const label = (i) => flicks.nth(i).locator('span').textContent()
+  assert.equal(await label(0), 'Overflick')
+  await settled()
+  await click('Move ring')
+  const hand = page.locator('.marker.hand')
+  await hand.waitFor()
+  await screenshot('move-ring')
+  const screen = await page.locator('.screen').boundingBox()
+  await page.mouse.click(screen.x + screen.width / 2, screen.y + screen.height / 2)
+  await hand.focus()
+  await page.keyboard.press('ArrowRight')
+  await click('Save position')
+  assert.equal(await label(0), 'Accurate')
+  // The newest recording opens first, so go back to the one being edited.
+  const reopen = async () => {
+    await page.reload()
+    await click('History')
+    await click('range.mp4')
+  }
+  await reopen()
+  await click('Replays')
+  assert.equal(await label(0), 'Accurate', 'A manual fix must survive a reload')
+  await click('Undo manual fix')
+  assert.equal(await label(0), 'Overflick')
+  await page.getByLabel('Flick outcome').selectOption('Underflick')
+  assert.equal(await label(0), 'Underflick')
+  await click('Undo manual fix')
+  // Two changes before the first one reaches storage must both count.
+  await page.evaluate(() => {
+    const press = (key) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    press('x')
+    setTimeout(() => (press('n'), setTimeout(() => press('x'))))
+  })
+  await text('4 flicks')
+  await reopen()
+  await text('4 flicks')
+  await click('Replays')
+  for (const i of [0, 1]) {
+    await flicks.nth(i).click()
+    await click('Restore flick')
+  }
+  await text('6 flicks')
+  await flicks.nth(0).click()
+  step('moving a ring and changing an outcome')
+
+  // Replays: add a missed flick between two detected ones
+  await files.setInputFiles(clip)
+  await page.locator('.marker').waitFor()
+  await click('Add a missed flick')
+  await hand.waitFor()
+  const slider = page.getByLabel('Seek replay')
+  const seek = async (t) => {
+    await slider.evaluate((el, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }, String(t))
+    await page.waitForFunction((t) => {
+      const v = document.querySelector('video')
+      return !v.seeking && Math.abs(v.currentTime - t) < 0.03
+    }, t)
+    await page.waitForTimeout(80)
+  }
+  const place = async (x) => {
+    const box = await page.locator('.screen').boundingBox()
+    await page.mouse.click(box.x + box.width * x, box.y + box.height / 2)
+  }
+  await seek(2.3)
+  await place(0.7)
+  await click('Set start')
+  await text(/Step 2 of 2/)
+  await screenshot('add-flick')
+  await click('Add flick')
+  await text('The landing must come after the start.')
+  await seek(3.1)
+  await click('Add flick')
+  await text(/already a flick at this moment/)
+  await seek(2.5)
+  await place(0.5)
+  await click('Add flick')
+  await text('7 flicks')
+  await text('Added by hand')
+  await click('Remove flick')
+  await text('6 flicks')
+  assert.equal(await flicks.count(), 6)
+  step('adding and removing a flick')
+
+  // Backup and CSV
+  await click('History')
+  const save = async (name) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), click(name)])
+    return { name: file.suggestedFilename(), path: await file.path() }
+  }
+  const backup = await save('Back up')
+  assert.match(backup.name, /^optisense-backup-\d{4}-\d\d-\d\d\.json$/)
+  const data = JSON.parse(readFileSync(backup.path, 'utf8'))
+  assert.equal(data.sessions.length, 2)
+  // A facecam stays in the same place, so the area carries over to the next files.
+  assert.equal(data.sessions[0].ignore.length, 1)
+  const csv = readFileSync((await save('Export CSV')).path, 'utf8')
+  assert.equal(csv.trimEnd().split('\r\n').length, 13)
+  await restore.setInputFiles(backup.path)
+  await text('Everything in this backup is already here.')
+  await restore.setInputFiles(bad)
+  await text('This file is not an Optisense backup.')
+
+  // A longer history, restored from a file, for Progress
+  const day = 86400000
+  const [a, b] = data.sessions
+  const flicksOf = (n, misses) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...a.events[2],
+      time: 1 + i,
+      trace: undefined,
+      outcome: i < misses ? 'over' : 'accurate',
+      direction: i % 2 ? 'left' : 'right',
+      smoothness: 70 + ((i * 7 + misses) % 20),
+    }))
+  const now = Date.now()
+  data.sessions = Array.from({ length: 12 }, (_, i) => ({
+    ...b,
+    id: `${5000 + i}-${String(i).padStart(64, '0')}`,
+    name: `Session ${i + 1} with a fairly long recording name.mp4`,
+    date: now - (12 - i) * day,
+    recorded: now - (12 - i) * day,
+    sensitivity: i % 3 ? 0.32 : 0.296,
+    mode: i % 4 ? 'Deathmatch' : 'Competitive',
+    events: flicksOf(i === 5 ? 6 : 30, i === 5 ? 1 : 18 - i),
+  }))
+  const longer = join(scratch, 'longer.json')
+  writeFileSync(longer, JSON.stringify(data))
+  await restore.setInputFiles(longer)
+  await text('Backup restored: 12 added.')
+  await screenshot('history-new')
+  await click('Dismiss')
+  step('backup, CSV and restore')
+
+  // Progress
+  await click('Progress')
+  await heading('Progress')
+  assert.equal(await page.locator('.dot').count(), 14 * 3)
+  const graph = page.locator('.graph.sessions')
+  const box = await graph.boundingBox()
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2)
+  await page.locator('.sessionTip').waitFor()
+  await screenshot('progress')
+  await page.getByLabel('Mode', { exact: true }).selectOption('Competitive')
+  assert.equal(await page.locator('.dot').count(), 3 * 3)
+  await page.getByLabel('Mode', { exact: true }).selectOption('All modes')
+  await graph.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.locator('.sessionTip').getByText('Session 1 with').waitFor()
+  await page.keyboard.press('Enter')
+  await heading('Session overview')
+  await text('30 flicks')
+  step('progress')
+
+  // Guided test
+  await page.locator('.switch summary').click()
+  await page.locator('.switch button', { hasText: 'Session 12' }).click()
+  await click('Optimizer')
+  await page.locator('[name=second]').fill('0.32')
+  await click('Start test')
+  await text('Choose a setting that differs from your current one.')
+  await page.locator('[name=second]').fill('0.296')
+  await click('Start test')
+  await text('Run 2 of 4')
+  await screenshot('guided')
+  await page.reload()
+  await click('Optimizer')
+  await button('Analyze run 2').click()
+  await text('Guided test, run 2 of 4: play at 0.296.')
+  assert.equal(await page.locator('[name=sensitivity]').inputValue(), '0.296')
+  await text(/236\.8 eDPI/)
+  await click('Close')
+  await click('End test')
+  await button('Start test').waitFor()
+  step('guided test')
+
+  // Every page must fit a phone without sideways scrolling.
+  await page.setViewportSize({ width: 375, height: 812 })
+  for (const name of ['Overview', 'Replays', 'Progress', 'Optimizer', 'History']) {
+    await click(name)
+    await page.waitForTimeout(100)
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    assert.ok(wide <= 0, `${name} is ${wide}px too wide on a phone`)
+    await screenshot('phone-' + name.toLowerCase())
+  }
+  await page.setViewportSize({ width: 1440, height: 940 })
+  step('phone layout')
+
+  // Offline after the first visit, including the sample
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  site.close()
+  await context.setOffline(true)
+  await page.reload()
+  await heading('Session overview')
+  await text('6 flicks')
+  await click('Analyze recording')
+  await files.setInputFiles(clip)
+  await text(/Found red outlines/)
+  await click('Close')
+  const other = await context.newPage()
+  await other.goto(site.url)
+  await other.getByRole('heading', { name: 'Session overview' }).waitFor()
+  step('offline')
+
+  assert.deepEqual(problems, [])
+  console.log('Website checks passed.')
+} catch (error) {
+  if (process.env.SCREENSHOTS)
+    await page?.screenshot({ path: join(process.env.SCREENSHOTS, 'failure.png') }).catch(() => {})
+  throw error
+} finally {
+  await browser?.close()
+  site.close()
+  rmSync(scratch, { recursive: true, force: true })
+}

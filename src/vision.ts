@@ -1,7 +1,7 @@
-import type { AimEvent, Color, HeadSample } from './types'
+import type { Area, Color, DetectedEvent, HeadSample } from './types'
 
 // Distances in the detector are expressed in a 640-pixel-wide reference frame.
-interface Head {
+export interface Head {
   x: number
   y: number
   radius: number
@@ -18,10 +18,30 @@ function offset(a: Head): number {
 
 // Downsample only *after* checking chroma so thin, brightly colored contours
 // survive. A 2px cell also bridges small holes left by video compression.
-class Outlines {
+export class Outlines {
   private cells = new Uint8Array(0)
   private redPixels = new Uint16Array(0)
   private queue = new Uint32Array(0)
+  private blocked = new Uint8Array(0)
+  private size = ''
+  private readonly ignore: readonly Area[]
+
+  constructor(ignore: readonly Area[] = []) {
+    this.ignore = ignore
+  }
+
+  // Mark every grid cell that touches an area the player asked to skip.
+  private block(w: number, h: number, step: number, cols: number, rows: number) {
+    this.blocked = new Uint8Array(rows * cols)
+    for (const area of this.ignore) {
+      const left = Math.max(0, Math.floor((area.x * w) / step))
+      const right = Math.min(cols - 2, Math.ceil(((area.x + area.width) * w) / step))
+      const top = Math.max(0, Math.floor((area.y * h) / step))
+      const bottom = Math.min(rows - 2, Math.ceil(((area.y + area.height) * h) / step))
+      for (let y = top; y < bottom; y++)
+        this.blocked.fill(1, (y + 1) * cols + 1 + left, (y + 1) * cols + 1 + Math.max(left, right))
+    }
+  }
 
   detect(t: number, rgba: Uint8ClampedArray, w: number, h: number, color: Color): Head[] {
     const step = Math.max(1, Math.round(w / 320))
@@ -32,7 +52,11 @@ class Outlines {
       this.redPixels = new Uint16Array(rows * cols)
       this.queue = new Uint32Array(rows * cols)
     }
-    const { cells, redPixels, queue } = this
+    if (this.size !== w + 'x' + h) {
+      this.size = w + 'x' + h
+      this.block(w, h, step, cols, rows)
+    }
+    const { cells, redPixels, queue, blocked } = this
     cells.fill(0)
     if (color === 'red') redPixels.fill(0)
     const x0 = Math.floor(0.08 * w),
@@ -54,6 +78,7 @@ class Outlines {
               : g >= 125 && r - b > 54 && g - b > 54 && Math.abs(r - g) < 68
         if (matches) {
           const index = row + Math.floor(x / step)
+          if (blocked[index]) continue
           // Keep weak boundary pixels connected after compression, but require
           // some distinctly red outline within each component. Raising the
           // threshold on every pixel fragments large skins into small targets.
@@ -217,7 +242,12 @@ function replayTrace(path: Head[], stop: number, frameHeight: number): HeadSampl
 
 // Find the first pause or reversal in a rapid approach to center. A later
 // correction must not hide an initial overshoot. Ignore lone jumps (cuts).
-function measure(path: Head[], start: number, frameHeight: number, appeared: boolean): AimEvent | null {
+function measure(
+  path: Head[],
+  start: number,
+  frameHeight: number,
+  appeared: boolean,
+): DetectedEvent | null {
   const a = path[start]
   const initial = offset(a)
   if (initial < Math.max(24, 3 * a.radius) || Math.abs(a.x) < a.radius) return null
@@ -308,14 +338,15 @@ function matchCost(path: Head[], p: Head) {
 /** Consumes ordered, decoded RGBA frames. Only target coordinates are retained. */
 export class Analyzer {
   private readonly color: Color
-  private readonly outlines = new Outlines()
-  private readonly events: AimEvent[] = []
+  private readonly outlines: Outlines
+  private readonly events: DetectedEvent[] = []
   private tracks: Track[] = []
   private height = 0
   private lastTime = -Infinity
 
-  constructor(color: Color) {
+  constructor(color: Color, ignore: readonly Area[] = []) {
     this.color = color
+    this.outlines = new Outlines(ignore)
   }
 
   push(timeSeconds: number, pixels: Uint8ClampedArray, width: number, height: number) {
@@ -400,13 +431,13 @@ export class Analyzer {
     }
   }
 
-  finish(): AimEvent[] {
+  finish(): DetectedEvent[] {
     for (const track of this.tracks) this.flush(track)
     this.tracks = []
     this.events.sort((a, b) => a.time - b.time)
     // Several outlines can move toward center together during a camera pan.
     // Only retain the nearest landing for a single movement.
-    const result: AimEvent[] = []
+    const result: DetectedEvent[] = []
     for (const event of this.events) {
       const latest = result.at(-1)
       if (!latest || event.time - latest.time > 0.18) {

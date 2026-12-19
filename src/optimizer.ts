@@ -1,7 +1,8 @@
-import type { AimEvent, Session } from './types'
+import type { AimEvent, Session, Settings } from './types'
 
 export interface Summary {
   count: number
+  measured: number // flicks with path measurements, so not those marked by hand
   over: number // rates in percent, 0–100
   under: number
   accurate: number
@@ -42,6 +43,9 @@ type Events = readonly AimEvent[]
 const clamp = (value: number) => Math.min(100, Math.max(0, value))
 const mean = (values: number[]) =>
   values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : 0
+// Flicks marked by hand have no path measurements. Average only those that do.
+const known = (events: Events, key: 'smoothness' | 'tracking' | 'corrections' | 'jitter') =>
+  events.flatMap((e) => e[key] ?? [])
 const rate = (events: Events, outcome: AimEvent['outcome']) =>
   events.length ? (events.filter((e) => e.outcome === outcome).length * 100) / events.length : 0
 
@@ -53,8 +57,13 @@ function performanceScore(events: Events) {
   const deviation = Math.sqrt(mean(times.map((t) => (t - average) ** 2)))
   const consistency = clamp(100 - (100 * deviation) / Math.max(1, average))
   const speed = clamp((450 - average) / 3.5)
-  const control = mean(events.map((e) => (e.smoothness + 100 - e.jitter) / 2))
-  return 0.5 * rate(events, 'accurate') + 0.2 * control + 0.15 * speed + 0.15 * consistency
+  const control = events.flatMap((e) =>
+    e.smoothness === null || e.jitter === null ? [] : [(e.smoothness + 100 - e.jitter) / 2],
+  )
+  const accuracy = rate(events, 'accurate')
+  const base = 0.5 * accuracy + 0.15 * speed + 0.15 * consistency
+  // Without any measured path, share the control weight among the other parts.
+  return control.length ? base + 0.2 * mean(control) : base / 0.8
 }
 
 export function summarize(events: Events): Summary {
@@ -71,20 +80,21 @@ export function summarize(events: Events): Summary {
     fatigue =
       ordered[ordered.length - 1]!.time - ordered[0]!.time >= 120 &&
       performanceScore(first) - performanceScore(last) >= 10 &&
-      (mean(last.map((e) => e.jitter)) - mean(first.map((e) => e.jitter)) >= 8 ||
-        mean(first.map((e) => e.smoothness)) - mean(last.map((e) => e.smoothness)) >= 8)
+      (mean(known(last, 'jitter')) - mean(known(first, 'jitter')) >= 8 ||
+        mean(known(first, 'smoothness')) - mean(known(last, 'smoothness')) >= 8)
   }
   return {
     count: events.length,
+    measured: known(events, 'smoothness').length,
     over: Math.round(rate(events, 'over')),
     under: Math.round(rate(events, 'under')),
     accurate: Math.round(rate(events, 'accurate')),
     left: left.length ? Math.round(rate(left, 'accurate')) : null,
     right: right.length ? Math.round(rate(right, 'accurate')) : null,
-    smoothness: Math.round(mean(events.map((e) => e.smoothness))),
-    tracking: Math.round(mean(events.map((e) => e.tracking))),
-    corrections: Number(mean(events.map((e) => e.corrections)).toFixed(1)),
-    jitter: Math.round(mean(events.map((e) => e.jitter))),
+    smoothness: Math.round(mean(known(events, 'smoothness'))),
+    tracking: Math.round(mean(known(events, 'tracking'))),
+    corrections: Number(mean(known(events, 'corrections')).toFixed(1)),
+    jitter: Math.round(mean(known(events, 'jitter'))),
     placement: Number(mean(events.map((e) => e.placement)).toFixed(2)),
     flickMs: Math.round(mean(events.map((e) => e.flickMs))),
     reactionMs: reaction.length ? Math.round(mean(reaction)) : null,
@@ -97,6 +107,16 @@ export function summarize(events: Events): Summary {
 export function included(s: Session): Session {
   return s.events.some((e) => e.ignored) ? { ...s, events: s.events.filter((e) => !e.ignored) } : s
 }
+/** Settings that must agree before two sessions can be compared. */
+export const sameSetup = (a: Settings, b: Settings) =>
+  a.mode === b.mode &&
+  a.dpi === b.dpi &&
+  a.width === b.width &&
+  a.height === b.height &&
+  a.polling === b.polling &&
+  a.quality === b.quality &&
+  a.color === b.color
+
 function matched(current: Session, history: Session[]) {
   if (current.reviewOnly) return []
   const unique = new Map(history.map((s) => [s.id, s]))
@@ -105,16 +125,7 @@ function matched(current: Session, history: Session[]) {
     .map(included)
     .filter(
       (s) =>
-        !s.reviewOnly &&
-        !!s.demo === !!current.demo &&
-        s.mode === current.mode &&
-        s.dpi === current.dpi &&
-        s.width === current.width &&
-        s.height === current.height &&
-        s.polling === current.polling &&
-        s.quality === current.quality &&
-        s.color === current.color &&
-        s.events.length > 0,
+        !s.reviewOnly && !!s.demo === !!current.demo && sameSetup(s, current) && s.events.length > 0,
     )
 }
 
@@ -143,7 +154,7 @@ export function compare(current: Session, history: Session[]): Comparison[] {
         score,
         accurate: Math.round(rate(events, 'accurate')),
         flickMs: Math.round(mean(events.map((e) => e.flickMs))),
-        smoothness: Math.round(mean(events.map((e) => e.smoothness))),
+        smoothness: Math.round(mean(known(events, 'smoothness'))),
       }
     })
     .sort((a, b) => b.score - a.score || a.sensitivity - b.sensitivity)
@@ -158,15 +169,20 @@ const features = [
   { key: 'smoothness', tip: 'Practice one continuous glide into each stop.' },
 ] as const
 
-function learnedTip(training: Events, current: Events): string | undefined {
+type Measured = AimEvent & { smoothness: number; jitter: number }
+const measured = (e: AimEvent): e is Measured => e.smoothness !== null && e.jitter !== null
+
+function learnedTip(before: Events, now: Events): string | undefined {
+  const training = before.filter(measured)
+  const current = now.filter(measured)
   if (training.length < 40 || current.length < 16) return
   let bestGain = 0
-  let best: { test: (e: AimEvent) => boolean; tip: string; side: string } | undefined
+  let best: { test: (e: Measured) => boolean; tip: string; side: string } | undefined
   for (const feature of features) {
     const values = training.map((e) => e[feature.key]).sort((a, b) => a - b)
     for (const quantile of [0.25, 0.5, 0.75]) {
       const threshold = values[Math.floor(values.length * quantile)]!
-      const high = (e: AimEvent) => e[feature.key] >= threshold
+      const high = (e: Measured) => e[feature.key] >= threshold
       const upper = training.filter(high)
       const lower = training.filter((e) => !high(e))
       if (Math.min(upper.length, lower.length) < 10) continue

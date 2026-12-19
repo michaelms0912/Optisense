@@ -1,5 +1,5 @@
 import { BlobSource, Input, MATROSKA, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny'
-import type { Command, Reply } from './video'
+import type { Command, PreviewFrame, Reply } from './video'
 import { Analyzer } from './vision'
 
 const send = (reply: Reply) => self.postMessage(reply)
@@ -16,27 +16,32 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
     resume?.()
     paused = resume = undefined
   } else if (data.type === 'start') {
-    decode(data).then(
-      (analysis) => send({ type: 'complete', analysis }),
-      (error) =>
-        send({
-          type: 'error',
-          message:
-            error instanceof RecordingError
-              ? error.message
-              : 'Could not decode this recording. Try exporting it as H.264 MP4 or VP9 WebM.',
+    decode(data).then((analysis) => send({ type: 'complete', analysis }), fail)
+  } else if (data.type === 'preview') {
+    preview(data.file).then(
+      (frames) =>
+        self.postMessage({ type: 'frames', frames } satisfies Reply, {
+          transfer: frames.map((frame) => frame.pixels.buffer),
         }),
+      fail,
     )
   }
 }
+const fail = (error: unknown) =>
+  send({
+    type: 'error',
+    message:
+      error instanceof RecordingError
+        ? error.message
+        : 'Could not decode this recording. Try exporting it as H.264 MP4 or VP9 WebM.',
+  })
 
 class RecordingError extends Error {}
 
-async function decode({ file, color, quality }: Extract<Command, { type: 'start' }>) {
+/** Open a recording and prepare a small canvas for its frames. */
+async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise<T> {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') {
-    throw new RecordingError(
-      'Video analysis requires a current WebView2, Edge or Chrome in a secure context.',
-    )
+    throw new RecordingError('Video analysis needs a current version of Chrome or Edge.')
   }
   if (!file.size) throw new RecordingError('This recording is empty.')
 
@@ -74,9 +79,54 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
       willReadFrequently: true,
     })
     if (!context) throw new RecordingError('Could not allocate a video analysis canvas.')
+    return await read({ sink: new VideoSampleSink(track), origin, duration, width, height, context })
+  } finally {
+    input.dispose()
+  }
+}
+interface Opened {
+  sink: VideoSampleSink
+  origin: number
+  duration: number
+  width: number
+  height: number
+  context: OffscreenCanvasRenderingContext2D
+}
 
-    const analyzer = new Analyzer(color)
-    const sink = new VideoSampleSink(track)
+// Enemies are on screen for a small part of a match, so many single frames
+// spread across the recording find one more often than a few longer stretches.
+const FRAMES = 32
+const PREVIEW_MS = 20000
+
+const preview = (file: File) =>
+  open(file, async ({ sink, origin, duration, width, height, context }) => {
+    const times = Array.from({ length: FRAMES }, (_, i) => origin + (duration * (i + 0.5)) / FRAMES)
+    const frames = new Map<number, PreviewFrame>()
+    const started = performance.now()
+    // Cover the whole recording once before filling in between. Files with few
+    // keyframes are slow to seek, so a partial preview should still be spread out.
+    scan: for (const pass of [0, 1]) {
+      for await (const sample of sink.samplesAtTimestamps(times.filter((_, i) => i % 2 === pass))) {
+        if (!sample) continue
+        try {
+          const time = sample.timestamp - origin
+          if (time < 0 || frames.has(time)) continue
+          sample.draw(context, 0, 0, width, height)
+          const pixels = context.getImageData(0, 0, width, height).data
+          frames.set(time, { time, width, height, pixels })
+        } finally {
+          sample.close()
+        }
+        if (performance.now() - started > PREVIEW_MS) break scan
+      }
+    }
+    if (!frames.size) throw new RecordingError('No video frames could be read.')
+    return [...frames.values()].sort((a, b) => a.time - b.time)
+  })
+
+const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'start' }>) =>
+  open(file, async ({ sink, origin, duration, width, height, context }) => {
+    const analyzer = new Analyzer(color, ignore)
     const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
     let lastBin = -1
     let frames = 0
@@ -142,7 +192,4 @@ async function decode({ file, color, quality }: Extract<Command, { type: 'start'
       )
     send({ type: 'progress', fraction: 1 })
     return { events: analyzer.finish(), duration, timeOrigin: origin }
-  } finally {
-    input.dispose()
-  }
-}
+  })

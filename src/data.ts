@@ -27,6 +27,15 @@ export const shortDate = (ms: number) =>
   new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 export const sens = (value: number) => value.toFixed(3)
 
+// Valorant turns 0.07 degrees per mouse count at sensitivity 1.
+export const edpi = (s: Pick<Settings, 'dpi' | 'sensitivity'>) => s.dpi * s.sensitivity
+export const cm360 = (s: Pick<Settings, 'dpi' | 'sensitivity'>) => (360 / (0.07 * edpi(s))) * 2.54
+export const reach = (s: Pick<Settings, 'dpi' | 'sensitivity'>) =>
+  `${Number(edpi(s).toFixed(1))} eDPI · ${cm360(s).toFixed(1)} cm/360`
+
+// Sort by when the clip was made. Several imported together share an analysis date.
+export const playedAt = (s: Session) => s.recorded ?? s.date
+
 // Read three short slices, including the tail, to recognize a re-selected recording
 // without loading a large file into memory. This is a duplicate guard, not authentication.
 export async function fingerprint(file: File) {
@@ -40,9 +49,13 @@ export async function fingerprint(file: File) {
   )
 }
 
-export function sessions(change?: Session | string) {
+/** Guests share one history. Each signed-in account gets its own copy on this device. */
+export const storeName = (uid?: string) => (uid ? 'optisense-' + uid : 'optisense')
+
+/** Read the history, after saving sessions or deleting one by ID. */
+export function sessions(change?: Session | Session[] | string, store = storeName()) {
   return new Promise<Session[]>((resolve, reject) => {
-    const req = indexedDB.open('optisense', 1)
+    const req = indexedDB.open(store, 1)
     req.onupgradeneeded = () => req.result.createObjectStore('sessions', { keyPath: 'id' })
     req.onerror = () => reject(req.error)
     req.onblocked = () => {
@@ -57,10 +70,10 @@ export function sessions(change?: Session | string) {
       try {
         tx = db.transaction('sessions', change ? 'readwrite' : 'readonly')
         tx.onerror = tx.onabort = () => reject(tx?.error ?? new Error('History transaction failed.'))
-        const store = tx.objectStore('sessions')
-        if (typeof change === 'string') store.delete(change)
-        else if (change) store.put(change)
-        const result = store.getAll()
+        const table = tx.objectStore('sessions')
+        if (typeof change === 'string') table.delete(change)
+        else if (change) for (const row of [change].flat()) table.put(row)
+        const result = table.getAll()
         tx.oncomplete = () => resolve(result.result)
       } catch (error) {
         reject(error)
@@ -71,4 +84,12 @@ export function sessions(change?: Session | string) {
       }
     }
   }).then((rows) => rows.sort((a, b) => b.date - a.date))
+}
+
+/** Forget an account's copy on this device. The online copy is separate. */
+export function dropStore(uid: string) {
+  return new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase(storeName(uid))
+    req.onsuccess = req.onerror = req.onblocked = () => resolve()
+  })
 }

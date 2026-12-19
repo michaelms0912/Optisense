@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Analyzer } from '../src/vision'
-import type { Color } from '../src/types'
+import type { Area, Color } from '../src/types'
 
 const rgb: Record<Color, number[]> = {
   red: [241, 31, 48, 255],
@@ -247,4 +247,23 @@ test('red detection rejects muted scenery while retaining weak edges linked to r
     }
     assert.equal(a.finish().length, strong ? 1 : 0)
   }
+})
+
+test('ignored areas hide overlays without affecting the rest of the frame', () => {
+  const run = (ignore: Area[]) => {
+    const detector = new Analyzer('red', ignore)
+    for (const [i, x] of [80, 80, 60, 40, 20, 0, 0, 0].entries()) {
+      const frame = new Uint8ClampedArray(640 * 360 * 4)
+      for (let row = 175; row < 229; row++)
+        for (let col = 310 + x; col < 330 + x; col++)
+          if (row === 175 || row === 228 || col === 310 + x || col === 329 + x)
+            frame.set(rgb.red, 4 * (row * 640 + col))
+      detector.push(i / 20, frame, 640, 360)
+    }
+    return detector.finish().length
+  }
+  assert.equal(run([]), 1)
+  assert.equal(run([{ x: 0.4, y: 0.4, width: 0.3, height: 0.3 }]), 0)
+  assert.equal(run([{ x: 0, y: 0, width: 0.3, height: 1 }]), 1)
+  assert.equal(run([{ x: 0.9, y: 0.9, width: 0.5, height: 0.5 }]), 1)
 })

@@ -1,11 +1,13 @@
 import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
-import { defaults, fingerprint, recordingTypes } from './data'
-import sampleClip from './sample.mp4?inline'
+import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
+import { defaults, fingerprint, playedAt, reach, recordingTypes } from './data'
+import sampleClip from './sample.mp4'
 import { Head } from './charts'
-import type { Session, Settings } from './types'
-import { analyze } from './video'
+import { hasAccounts } from './library'
+import { Preview } from './preview'
+import type { Area, Color, Session, Settings } from './types'
+import { analyze, unsupported } from './video'
 
 export function Modal({
   title,
@@ -56,11 +58,60 @@ type Props = {
   importing: boolean
   editing?: Session
   source?: File
+  note?: string
   edit?: (session: Session, file: File) => void
   save: (s: Settings) => void
+  /** Save one session and open it. */
   finish: (s: Session, file?: File) => Promise<void>
+  /** Save one session of a queue without leaving this screen. */
+  keep: (s: Session, file: File) => Promise<void>
+  /** Leave a finished queue, opening a session if one was saved. */
+  done: (s?: Session) => void
+  working: (busy: boolean) => void
   close: () => void
+  children?: ReactNode
 }
+
+interface Result {
+  name: string
+  note: string
+  session?: Session
+}
+
+class Duplicate extends Error {
+  constructor(readonly session: Session) {
+    super(
+      'This recording is in History. Edit the existing session to correct settings or run analysis again.',
+    )
+  }
+}
+
+/** The desktop page carries the sample inside it. The website loads it on request. */
+async function loadSample() {
+  const type = 'video/mp4'
+  if (sampleClip.startsWith('data:')) {
+    const bytes = Uint8Array.from(atob(sampleClip.split(',')[1]), (char) => char.charCodeAt(0))
+    return new File([bytes], 'Practice sample.mp4', { type })
+  }
+  const response = await fetch(sampleClip).catch(() => undefined)
+  if (!response?.ok) throw new Error('Could not load the sample. Check your connection and try again.')
+  return new File([await response.blob()], 'Practice sample.mp4', { type })
+}
+
+// Dates in the form are whole days. Noon avoids shifting a day across time zones.
+const toDay = (ms: number) => {
+  const date = new Date(ms)
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-')
+}
+// Some tools reset file dates. Nothing from before Valorant's release can be a match.
+const RELEASE = Date.UTC(2020, 5, 1)
+const fileDate = ({ lastModified }: File) =>
+  lastModified > RELEASE && lastModified <= Date.now() ? lastModified : undefined
+const fromDay = (day: string) => new Date(day + 'T12:00').getTime()
+
+const sameAreas = (a: Area[] = [], b: Area[] = []) => JSON.stringify(a) === JSON.stringify(b)
 
 export function Setup({
   initial: settings,
@@ -69,47 +120,116 @@ export function Setup({
   importing,
   editing,
   source,
+  note,
   edit,
   save,
   finish,
+  keep,
+  done,
+  working,
   close,
+  children,
 }: Props) {
   const initial = editing ?? settings
-  const [file, choose] = useState<File | undefined>(source)
+  const [files, setFiles] = useState<File[]>(source ? [source] : [])
+  const file = files[0] as File | undefined
+  const [color, setColor] = useState(initial.color)
+  const [areas, setAreas] = useState(initial.ignore ?? [])
   const [duplicate, setDuplicate] = useState<Session>()
   const [rerun, setRerun] = useState(false)
-  const [changedDetector, setChangedDetector] = useState(false)
-  const rescan = changedDetector || rerun
+  const [quality, setQuality] = useState(initial.quality)
+  // These change what the detector would find, so saved flicks no longer apply.
+  const outdated =
+    !!editing &&
+    (quality !== editing.quality || color !== editing.color || !sameAreas(areas, editing.ignore))
+  const rescan = outdated || rerun
   const [saving, setSaving] = useState(false)
-  const [filename, setFilename] = useState('')
+  const [place, setPlace] = useState({ index: 0, total: 1, name: '' })
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, warn] = useState('')
   const [paused, pause] = useState(false)
+  const [aim, setAim] = useState(reach(initial))
+  const [report, setReport] = useState<Result[]>()
   const task = useRef<ReturnType<typeof analyze> | null>(null)
+  const stopped = useRef(false)
+  const problem = importing ? unsupported() : undefined
+  const settingsKey = editing?.id ?? JSON.stringify(settings)
   useEffect(() => () => task.current?.cancel(), [])
-  function selectFile(next?: File) {
-    if (!next) return
-    choose(next)
+  // Follow defaults saved in Settings while this form is open.
+  const shownKey = useRef(settingsKey)
+  useEffect(() => {
+    if (shownKey.current === settingsKey) return
+    shownKey.current = settingsKey
+    setColor(initial.color)
+    setAreas(initial.ignore ?? [])
+    setAim(reach(initial))
+  }, [settingsKey])
+  useEffect(() => {
+    if (!busy) return
+    working(true)
+    const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warnBeforeLeaving)
+    return () => {
+      working(false)
+      window.removeEventListener('beforeunload', warnBeforeLeaving)
+    }
+  }, [busy])
+
+  function selectFiles(next: Iterable<File> | null | undefined) {
+    const chosen = [...(next ?? [])]
+    if (!chosen.length) return
+    setFiles(editing ? chosen.slice(0, 1) : chosen)
     setDuplicate(undefined)
     warn('')
   }
-  function needsScan(values: FormData) {
-    return (
-      !!editing && (values.get('color') !== editing.color || values.get('quality') !== editing.quality)
-    )
+
+  /** Analyze one recording. Every failure has a message fit for the screen. */
+  async function scan(
+    recording: File,
+    s: Settings,
+    demo: boolean,
+    reviewOnly: boolean,
+    seen: Session[],
+  ) {
+    const id = await fingerprint(recording)
+    if (editing && id !== editing.id) throw new Error('That file does not match this session.')
+    const match = seen.find((r) => r.id === id)
+    if (match && !editing) throw new Duplicate(match)
+    // Cancelled while reading the file, before there was a scan to stop.
+    if (stopped.current) throw new DOMException('Analysis cancelled', 'AbortError')
+    const job = (task.current = analyze(recording, s, setProgress))
+    const analysis = await job.result.finally(() => (task.current = null))
+    if (!analysis.events.length)
+      throw new Error(
+        editing
+          ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
+          : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
+      )
+    return {
+      ...s,
+      ...analysis,
+      id,
+      date: editing?.date ?? Date.now(),
+      recorded: editing ? editing.recorded : demo ? undefined : fileDate(recording),
+      name: editing?.name ?? recording.name,
+      demo,
+      reviewOnly,
+    } satisfies Session
   }
+
   async function submit(form: HTMLFormElement, demo = false) {
     const values = new FormData(form)
-    const s: Settings = {
+    let s: Settings = {
       dpi: Number(values.get('dpi')),
       sensitivity: Number(values.get('sensitivity')),
       width: Number(values.get('width')),
       height: Number(values.get('height')),
       polling: Number(values.get('polling')),
-      color: values.get('color') as Settings['color'],
+      color,
       mode: values.get('mode') as Settings['mode'],
       quality: values.get('quality') as Settings['quality'],
+      ...(areas.length > 0 && { ignore: areas }),
     }
     warn('')
     if (!demo && s.width < s.height) return warn('Use a landscape resolution.')
@@ -119,10 +239,15 @@ export function Setup({
       return
     }
     const reviewOnly = !demo && values.has('reviewOnly')
-    if (editing && !rerun && !needsScan(values)) {
+    const day = values.get('recorded')
+    const recorded =
+      editing && typeof day === 'string' && day && day !== toDay(playedAt(editing))
+        ? { recorded: fromDay(day) }
+        : {}
+    if (editing && !rescan) {
       setSaving(true)
       try {
-        await finish({ ...editing, ...s, reviewOnly })
+        await finish({ ...editing, ...s, ...recorded, reviewOnly })
         close()
       } catch (e) {
         warn(e instanceof Error ? e.message : 'Could not save changes.')
@@ -131,66 +256,67 @@ export function Setup({
       }
       return
     }
-    let recording = file
-    if (demo) {
-      const bytes = Uint8Array.from(atob(sampleClip.split(',')[1]), (char) => char.charCodeAt(0))
-      recording = new File([bytes], 'Practice sample.mp4', { type: 'video/mp4' })
-      Object.assign(s, defaults, {
-        quality: 'balanced',
-        mode: 'Practice range',
-        width: 960,
-        height: 540,
-      })
-    }
-    if (!recording)
+    if (demo) s = { ...defaults, quality: 'balanced', mode: 'Practice range', width: 960, height: 540 }
+    else if (!file)
       return warn(
         editing
           ? 'Choose the original recording to run analysis again.'
           : 'Choose a finished recording first.',
       )
-    setFilename(recording.name)
+    stopped.current = false
+    const total = demo ? 1 : files.length
+    setPlace({ index: 0, total, name: demo ? 'Practice sample.mp4' : files[0].name })
     setBusy(true)
     setProgress(0)
     pause(false)
+    // A sleeping computer would stop a long queue. Not every browser allows this.
+    const awake = await navigator.wakeLock?.request('screen').catch(() => undefined)
     try {
-      const id = await fingerprint(recording)
-      if (editing && id !== editing.id) return warn('That file does not match this session.')
-      const match = existing.find((r) => r.id === id)
-      if (match && !editing) {
-        setDuplicate(match)
-        return warn(
-          'This recording is in History. Edit the existing session to correct settings or run analysis again.',
-        )
+      if (total === 1) {
+        const recording = demo ? await loadSample() : files[0]
+        const session = await scan(recording, s, demo, reviewOnly, existing)
+        await finish({ ...session, ...recorded }, recording)
+        if (!demo && !reviewOnly && !editing) save(s)
+        close()
+        return
       }
-      const job = (task.current = analyze(recording, s, setProgress))
-      const analysis = await job.result
-      task.current = null
-      if (!analysis.events.length)
-        return warn(
-          editing
-            ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
-            : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
-        )
-      await finish(
-        {
-          ...s,
-          ...analysis,
-          id,
-          date: editing?.date ?? Date.now(),
-          name: editing?.name ?? recording.name,
-          demo,
-          reviewOnly,
-        },
-        recording,
-      )
-      if (!demo && !reviewOnly && !editing) save(s)
-      close()
+      const results: Result[] = []
+      const seen = [...existing]
+      for (const [index, recording] of files.entries()) {
+        if (stopped.current) break
+        setPlace({ index, total, name: recording.name })
+        setProgress(0)
+        pause(false)
+        try {
+          const session = await scan(recording, s, false, reviewOnly, seen)
+          await keep(session, recording)
+          seen.push(session)
+          results.push({ name: recording.name, note: session.events.length + ' flicks', session })
+        } catch (e) {
+          if (stopped.current) break
+          results.push({
+            name: recording.name,
+            note:
+              e instanceof Duplicate
+                ? 'Already in History'
+                : e instanceof DOMException && e.name === 'AbortError'
+                  ? 'Skipped'
+                  : e instanceof Error
+                    ? e.message
+                    : 'This recording could not be analyzed.',
+          })
+        }
+      }
+      for (const { name } of files.slice(results.length)) results.push({ name, note: 'Not analyzed' })
+      if (!reviewOnly && results.some((r) => r.session)) save(s)
+      setReport(results)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
+      if (e instanceof Duplicate) setDuplicate(e.session)
       warn(e instanceof Error ? e.message : 'This recording could not be analyzed.')
     } finally {
       setBusy(false)
-      task.current = null
+      void awake?.release().catch(() => {})
     }
   }
   const title = editing ? 'Edit session' : importing ? 'Analyze recording' : 'Settings'
@@ -198,14 +324,43 @@ export function Setup({
     ? rescan
       ? 'Reanalyze recording'
       : 'Save changes'
-    : importing
-      ? 'Start analysis'
-      : 'Save settings'
-  const form = (
+    : !importing
+      ? 'Save settings'
+      : files.length > 1
+        ? `Analyze ${files.length} recordings`
+        : 'Start analysis'
+  const updateAim = (form: HTMLFormElement) => {
+    const values = new FormData(form)
+    const next = { dpi: Number(values.get('dpi')), sensitivity: Number(values.get('sensitivity')) }
+    if (next.dpi > 0 && next.sensitivity > 0) setAim(reach(next))
+  }
+  const saved = report?.filter((r) => r.session) ?? []
+  const form = report ? (
+    <div className="report">
+      <p>
+        {saved.length} of {report.length} recordings saved.
+      </p>
+      <ul>
+        {report.map((r, i) => (
+          <li key={i}>
+            {r.session ? <Check className="lime" size={16} /> : <X size={16} />}
+            <div>
+              <b>{r.name}</b>
+              <small>{r.note}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <button className="btn primary wide" type="button" onClick={() => done(saved[0]?.session)}>
+        {saved.length ? 'View results' : 'Close'}
+      </button>
+    </div>
+  ) : (
     <form
       onChange={(e) => {
+        updateAim(e.currentTarget)
         if (!editing) return
-        setChangedDetector(needsScan(new FormData(e.currentTarget)))
+        setQuality(new FormData(e.currentTarget).get('quality') as Settings['quality'])
         warn('')
       }}
       onSubmit={(e) => {
@@ -215,23 +370,29 @@ export function Setup({
     >
       <div hidden={busy}>
         {editing && <p className="editing">{editing.name} · Changes apply to this session only.</p>}
+        {note && <p className="runNote">{note}</p>}
+        {problem && <p role="alert">{problem}</p>}
         {importing && (!editing || rescan) && (
           <label
             className="drop"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
-              selectFile(e.dataTransfer.files[0])
+              selectFiles(e.dataTransfer.files)
             }}
           >
             {file ? <FileVideo /> : <Upload />}
             <b>
-              {file?.name ??
-                (editing ? 'Choose the original recording' : 'Choose a video or drop it here')}
+              {files.length > 1
+                ? `${files.length} recordings`
+                : (file?.name ??
+                  (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
             </b>
             {!editing && (
               <small>
-                {file ? 'Choose a different recording' : 'MP4, WebM, MOV or MKV · H.264 MP4 recommended'}
+                {file
+                  ? 'Choose something else'
+                  : 'MP4, WebM, MOV or MKV · Select several to analyze them in a row'}
               </small>
             )}
             <input
@@ -239,18 +400,39 @@ export function Setup({
               className="hidden"
               type="file"
               accept={recordingTypes}
+              multiple={!editing}
               onChange={(e) => {
-                selectFile(e.target.files?.[0])
+                selectFiles(e.target.files)
                 e.target.value = ''
               }}
             />
           </label>
         )}
+        {files.length > 1 && (
+          <ul className="queue">
+            {files.map((f, i) => (
+              <li key={i}>
+                <span>{f.name}</span>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={'Remove ' + f.name}
+                  onClick={() => setFiles(files.filter((_, k) => k !== i))}
+                >
+                  <X size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {importing && file && !busy && !problem && (!editing || rescan) && (
+          <Preview file={file} color={color} setColor={setColor} areas={areas} setAreas={setAreas} />
+        )}
         {!importing && (
           <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
         )}
         {/* Refresh defaults after Settings saves without losing the selected video. */}
-        <div className="fields" key={editing?.id ?? JSON.stringify(settings)}>
+        <div className="fields" key={settingsKey}>
           <label>
             Mouse DPI
             <input required name="dpi" type="number" min={1} max={100000} defaultValue={initial.dpi} />
@@ -312,13 +494,19 @@ export function Setup({
           </label>
           <label>
             Enemy outline
-            <select name="color" defaultValue={initial.color}>
+            <select name="color" value={color} onChange={(e) => setColor(e.target.value as Color)}>
               <option value="red">Red</option>
               <option value="purple">Purple</option>
               <option value="yellow">Yellow</option>
             </select>
           </label>
-          <label className="wide">
+          {editing && (
+            <label>
+              Recorded on
+              <input name="recorded" type="date" defaultValue={toDay(playedAt(editing))} />
+            </label>
+          )}
+          <label className={editing ? undefined : 'wide'}>
             Analysis quality
             <select name="quality" defaultValue={initial.quality}>
               <option value="eco">Eco · Up to 20 fps, lower CPU use</option>
@@ -327,6 +515,15 @@ export function Setup({
             </select>
           </label>
         </div>
+        <p className="reach">{aim}</p>
+        {areas.length > 0 && (!importing || !file) && (
+          <p className="editing">
+            {areas.length === 1 ? '1 area' : areas.length + ' areas'} of the screen ignored.{' '}
+            <button type="button" className="link" onClick={() => setAreas([])}>
+              Stop ignoring
+            </button>
+          </p>
+        )}
         {importing && (
           <label className="skip">
             <input type="checkbox" name="reviewOnly" defaultChecked={editing?.reviewOnly} /> Review only
@@ -339,15 +536,15 @@ export function Setup({
               <input
                 type="checkbox"
                 checked={rescan}
-                disabled={changedDetector}
+                disabled={outdated}
                 onChange={(e) => setRerun(e.target.checked)}
               />
               Run analysis again
             </label>
             <p className="editing">
               {rescan
-                ? 'A successful scan replaces flicks and clears exclusions. If you cancel or the scan fails, the saved results stay unchanged.'
-                : 'Your flicks and exclusions stay saved. Changing the outline color or analysis quality requires another scan.'}
+                ? 'A successful scan replaces flicks and clears exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
+                : 'Your flicks, exclusions and manual fixes stay saved. Changing the outline color, ignored areas or analysis quality requires another scan.'}
             </p>
           </>
         )}
@@ -360,24 +557,43 @@ export function Setup({
             Edit session
           </button>
         ) : (
-          <button className="btn primary wide" type="submit" disabled={saving}>
+          <button className="btn primary wide" type="submit" disabled={saving || !!problem}>
             {saving ? 'Saving…' : submitLabel}
           </button>
         )}
       </div>
       {busy && (
         <div className="busy">
-          <p>{filename}</p>
+          <p>
+            {place.total > 1 && `${place.index + 1} of ${place.total} · `}
+            {place.name}
+          </p>
           <div className="cardtitle">
             {paused ? 'Paused' : 'Scanning for flicks…'}
             <b>{Math.floor(progress * 100)}%</b>
           </div>
           <progress max={1} value={progress} />
-          <p>Pause before you start another match. Eco pauses when you minimize the window.</p>
+          <p>
+            {__WEB__
+              ? 'Keep this tab open. Eco pauses while the tab is hidden. Pause before you start another match.'
+              : 'Pause before you start another match. Eco pauses when you minimize the window.'}
+          </p>
           <div className="actions">
-            <button type="button" className="btn" onClick={() => task.current?.cancel()}>
-              Cancel
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                stopped.current = true
+                task.current?.cancel()
+              }}
+            >
+              {place.total > 1 ? 'Stop' : 'Cancel'}
             </button>
+            {place.total > 1 && (
+              <button type="button" className="btn" onClick={() => task.current?.cancel()}>
+                Skip this one
+              </button>
+            )}
             <button
               type="button"
               className="btn primary"
@@ -406,12 +622,14 @@ export function Setup({
         <button
           className="sampleLink"
           type="button"
+          disabled={!!problem}
           onClick={(e) => submit(e.currentTarget.form!, true)}
         >
           <Play size={14} />
           Try a sample recording
         </button>
       )}
+      {inline && !busy && children}
     </form>
   )
   if (inline)
@@ -451,13 +669,16 @@ export function Setup({
           </div>
         </section>
         <section className="entry">
-          <h2>{busy ? 'Analyzing recording' : 'New session'}</h2>
+          <h2>{busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : 'New session'}</h2>
           {form}
         </section>
       </div>
     )
   return (
-    <Modal title={busy ? 'Analyzing recording' : title} close={busy || saving ? undefined : close}>
+    <Modal
+      title={busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : title}
+      close={busy || saving ? undefined : report ? () => done(saved[0]?.session) : close}
+    >
       {form}
     </Modal>
   )
@@ -479,6 +700,11 @@ export function Guide({ close }: { close: () => void }) {
           highlights. Eco pauses when minimized and samples up to 20 frames per second. Try Full for fast
           flicks. Video decoding can still use CPU and GPU resources.
         </p>
+        <p>
+          The preview checks frames across the recording before the full scan. If no rings appear, try
+          another outline color. Drag over a facecam, weapon or overlay to ignore that part of the
+          screen. You can select several recordings to analyze them in a row.
+        </p>
         <h3>Reading a replay</h3>
         <p>
           A flick ends at the first stop or reversal near an outlined target. Accurate means landing near
@@ -498,23 +724,39 @@ export function Guide({ close }: { close: () => void }) {
           hits or separate enemy motion from mouse input. A late decline in score and control can suggest
           fatigue.
         </p>
+        <h3>Fixing mistakes</h3>
+        <p>
+          In Replays, use Move ring to put a landing on the head, or choose another outcome. Add a missed
+          flick by marking the head at its start and its landing. Flicks added by hand have no smoothness
+          or shakiness. Exclude anything that isn’t a flick. You can undo each of these.
+        </p>
+        <p>
+          Use Edit in History to correct a session without reimporting it. Changing the outline color,
+          ignored areas or analysis quality requires the original video. A new scan replaces the previous
+          detections and clears exclusions and manual fixes.
+        </p>
         <h3>Comparing settings</h3>
         <p>
-          Use Edit in History to correct a session without reimporting it. Changing the outline color or
-          analysis quality requires the original video. A new scan replaces the previous detections and
-          clears exclusions. You can exclude and restore saved flicks in Replays even without the video.
+          The guided test in Optimizer alternates two sensitivities over four recordings and tells you
+          what to play next. Use the same drill each time and rest between runs.
         </p>
         <p>
           The optimizer groups sessions with matching setups. Scores weight accuracy at 50%, control at
-          20%, speed at 15% and timing consistency at 15%. Compare repeated drills and take breaks.
-          Suggestions never change your game settings.
+          20%, speed at 15% and timing consistency at 15%. Suggestions never change your game settings.
+          eDPI is DPI × sensitivity. The cm/360 value is how far the mouse moves for a full turn in
+          Valorant.
         </p>
         <h3>Privacy and compatibility</h3>
         <p>
-          The app stores settings, filenames and derived metrics locally. Reselect the source file to
-          replay after restarting. History lets you delete individual sessions. Optisense does not
-          connect to your game or provide live assistance. Riot approval and Vanguard compatibility are
-          unverified.
+          Videos are analyzed on this computer and never uploaded. Settings, filenames and results are
+          saved {__WEB__ ? 'in this browser' : 'on this device'}. Reselect the source file to replay
+          after restarting. History lets you delete sessions and save a backup.
+          {hasAccounts &&
+            ' If you sign in, your settings, filenames and results are also stored in your account with Google Firebase. Signing out removes them from this browser, and deleting your account removes them everywhere.'}
+        </p>
+        <p>
+          Optisense does not connect to your game or provide live assistance. Riot approval and Vanguard
+          compatibility are unverified.
         </p>
         <details className="licenses">
           <summary>Third-party notices</summary>
