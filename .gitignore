@@ -9,3 +9,5 @@ dist/
 __pycache__/
 !downloads/range-test.mp4
 !src/sample.mp4
+dist-web/
+dist-test/

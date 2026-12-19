@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
 import { checkHistory } from './history.mjs'
 import { checkReplayTiming } from './timing.mjs'
 
@@ -51,7 +52,7 @@ try {
   })
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const text = (value) => page.getByText(value, { exact: true }).first().waitFor()
-  const input = page.locator('input[type=file]')
+  const input = page.locator('input[type=file]:not([data-restore])')
   const select = (label, option) => page.getByLabel(label, { exact: true }).selectOption(option)
   await page.goto('http://127.0.0.1:' + server.address().port + '/')
   const firstRun = () => page.getByRole('button', { name: 'Try a sample recording' }).waitFor()
@@ -85,7 +86,7 @@ try {
   const filtered = await page.locator('.point').count()
   assert.ok(filtered > 0 && filtered < count)
   await click('Open optimizer')
-  await text('Controlled test')
+  await text('Guided test')
   await click('Close sample')
   await firstRun()
   await input.setInputFiles(clip)
@@ -268,9 +269,21 @@ try {
   await click('Replays')
   await marker.waitFor()
   await checkReplayTiming(browser, page.url(), clip, scratch)
+  // The Windows launcher opens the page from disk, where browsers are stricter.
+  const local = await browser.newPage()
+  local.setDefaultTimeout(35000)
+  local.on('pageerror', (e) => problems.push(e.message))
+  await local.goto(pathToFileURL('dist/index.html').href)
+  await local.locator('input[type=file]:not([data-restore])').setInputFiles(clip)
+  await local.getByText(/Found red outlines/).waitFor()
+  await local.locator('[name=quality]').selectOption('balanced')
+  await local.getByRole('button', { name: 'Start analysis' }).click()
+  await local.getByText('6 flicks', { exact: true }).waitFor()
+  await local.reload()
+  await local.getByText('6 flicks', { exact: true }).waitFor()
   assert.deepEqual(problems, [])
   console.log(
-    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, storage errors, shifted timestamps, deletion, local processing.',
+    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, storage errors, shifted timestamps, deletion, local processing, opening from disk.',
   )
 } finally {
   await browser?.close()

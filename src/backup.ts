@@ -1,0 +1,240 @@
+import { cm360, defaults, edpi } from './data'
+import { flickDistance } from './fixes'
+import type { AimEvent, Area, HeadSample, Session, Settings, Trial } from './types'
+
+// Saved data can come from an edited file or another device. Rebuild every
+// record from known fields, so nothing unexpected reaches the dashboard.
+type Raw = Record<string, unknown>
+class Invalid extends Error {}
+
+const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+function num(v: unknown, min = -1e9, max = 1e15): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new Invalid()
+  return v
+}
+const maybe = (v: unknown, min?: number, max?: number) =>
+  v === null || v === undefined ? null : num(v, min, max)
+function one<T extends string>(v: unknown, options: readonly T[]): T {
+  if (!options.includes(v as T)) throw new Invalid()
+  return v as T
+}
+function rows(v: unknown, limit: number): Raw[] {
+  if (!Array.isArray(v) || v.length > limit || !v.every(isObject)) throw new Invalid()
+  return v
+}
+const outcomes = ['accurate', 'over', 'under'] as const
+
+const cleanSample = (p: Raw): HeadSample => ({
+  time: num(p.time, 0),
+  x: num(p.x, -1, 2),
+  y: num(p.y, -1, 2),
+  radius: num(p.radius, 0, 1),
+})
+
+function cleanEvent(e: Raw): AimEvent {
+  const detected = isObject(e.detected) ? e.detected : undefined
+  return {
+    time: num(e.time, 0),
+    outcome: one(e.outcome, outcomes),
+    direction: one(e.direction, ['left', 'right'] as const),
+    x: num(e.x, -1, 1),
+    y: num(e.y, -1, 1),
+    reactionMs: maybe(e.reactionMs, 0),
+    flickMs: num(e.flickMs, 0, 10000),
+    smoothness: maybe(e.smoothness, 0, 100),
+    tracking: maybe(e.tracking, 0, 100),
+    corrections: maybe(e.corrections, 0),
+    jitter: maybe(e.jitter, 0, 100),
+    placement: num(e.placement, 0, 100),
+    ...(e.trace !== undefined && { trace: rows(e.trace, 128).map(cleanSample) }),
+    ...(e.ignored === true && { ignored: true }),
+    ...(e.added === true && { added: true }),
+    ...(detected && {
+      detected: {
+        x: num(detected.x, -1, 1),
+        y: num(detected.y, -1, 1),
+        outcome: one(detected.outcome, outcomes),
+      },
+    }),
+  }
+}
+
+export const MAX_AREAS = 6
+const cleanAreas = (v: unknown): Area[] =>
+  rows(v, MAX_AREAS).map((a) => ({
+    x: num(a.x, 0, 1),
+    y: num(a.y, 0, 1),
+    width: num(a.width, 0, 1),
+    height: num(a.height, 0, 1),
+  }))
+
+function settingsOf(v: Raw): Settings {
+  return {
+    dpi: num(v.dpi, 1, 100000),
+    sensitivity: num(v.sensitivity, 0.001, 10),
+    width: num(v.width, 320, 16384),
+    height: num(v.height, 180, 16384),
+    polling: num(v.polling, 1, 16000),
+    color: one(v.color, ['red', 'yellow', 'purple'] as const),
+    mode: one(v.mode, ['Deathmatch', 'Competitive', 'Practice range'] as const),
+    quality: one(v.quality, ['eco', 'balanced', 'full'] as const),
+    ...(Array.isArray(v.ignore) && v.ignore.length > 0 && { ignore: cleanAreas(v.ignore) }),
+  }
+}
+
+function attempt<T>(read: () => T): T | undefined {
+  try {
+    return read()
+  } catch (error) {
+    if (error instanceof Invalid) return
+    throw error
+  }
+}
+
+/** IDs combine the file size and a SHA-256 hash. They also name the online copy. */
+const ID = /^\d{1,16}-[0-9a-f]{64}$/
+
+export function cleanSession(v: unknown): Session | undefined {
+  return attempt(() => {
+    if (!isObject(v) || typeof v.id !== 'string' || !ID.test(v.id)) throw new Invalid()
+    if (typeof v.name !== 'string') throw new Invalid()
+    const events = rows(v.events, 50000).map(cleanEvent)
+    if (!events.length) throw new Invalid()
+    return {
+      ...settingsOf(v),
+      id: v.id,
+      name: v.name.slice(0, 300),
+      date: num(v.date, 0, 8.64e15),
+      duration: num(v.duration, 0),
+      events: events.sort((a, b) => a.time - b.time),
+      ...(v.recorded !== undefined && { recorded: num(v.recorded, 0, 8.64e15) }),
+      ...(v.updated !== undefined && { updated: num(v.updated, 0, 8.64e15) }),
+      ...(v.timeOrigin !== undefined && { timeOrigin: num(v.timeOrigin, 0) }),
+      ...(v.reviewOnly === true && { reviewOnly: true }),
+    }
+  })
+}
+
+/** Settings from an older version may lack newer fields, so fill those in. */
+export const cleanSettings = (v: unknown): Settings | undefined =>
+  attempt(() => settingsOf({ ...defaults, ...(isObject(v) ? v : {}) }))
+
+export function cleanTrial(v: unknown): Trial | undefined {
+  if (!isObject(v)) return
+  return attempt(() => {
+    if (!isObject(v.settings) || !Array.isArray(v.include)) throw new Invalid()
+    return {
+      created: num(v.created, 0, 8.64e15),
+      first: num(v.first, 0.001, 10),
+      second: num(v.second, 0.001, 10),
+      include: v.include.filter((id): id is string => typeof id === 'string').slice(0, 4),
+      settings: settingsOf(v.settings),
+    }
+  })
+}
+
+export function makeBackup(sessions: Session[], settings: Settings) {
+  return JSON.stringify({
+    app: 'optisense',
+    version: 1,
+    exported: new Date().toISOString(),
+    settings,
+    sessions: sessions.filter((s) => !s.demo),
+  })
+}
+
+export function readBackup(text: string) {
+  let file: unknown
+  try {
+    file = JSON.parse(text)
+  } catch {
+    throw new Error('This file is not an Optisense backup.')
+  }
+  if (!isObject(file) || file.app !== 'optisense' || !Array.isArray(file.sessions))
+    throw new Error('This file is not an Optisense backup.')
+  if (file.version !== 1)
+    throw new Error('This backup comes from a newer version. Reload Optisense to update it.')
+  const sessions = file.sessions.map(cleanSession)
+  return {
+    sessions: sessions.filter((s) => s !== undefined),
+    invalid: sessions.filter((s) => s === undefined).length,
+    settings: isObject(file.settings) ? cleanSettings(file.settings) : undefined,
+  }
+}
+
+export const changedAt = (s: Session) => s.updated ?? s.date
+
+/** Add missing sessions and replace only those the backup has a newer copy of. */
+export function mergeBackup(current: Session[], incoming: Session[]) {
+  const saved = new Map(current.map((s) => [s.id, s]))
+  const added: Session[] = []
+  const newer: Session[] = []
+  for (const session of new Map(incoming.map((s) => [s.id, s])).values()) {
+    const match = saved.get(session.id)
+    if (!match) added.push(session)
+    else if (changedAt(session) > changedAt(match)) newer.push(session)
+  }
+  return { added, newer }
+}
+
+// Spreadsheets run text that starts with these characters as a formula.
+function cell(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'number') return String(value)
+  const safe = /^[=+\-@\t\r]/.test(value) ? "'" + value : value
+  return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe
+}
+const round = (n: number | undefined, digits: number) =>
+  n === undefined ? undefined : Number(n.toFixed(digits))
+
+/** One row per flick, with its session settings repeated for filtering. */
+export function makeCsv(sessions: Session[]) {
+  const columns: [string, (s: Session, e: AimEvent) => string | number | null | undefined][] = [
+    ['recording', (s) => s.name],
+    ['analyzed', (s) => new Date(s.date).toISOString()],
+    ['recorded', (s) => (s.recorded === undefined ? null : new Date(s.recorded).toISOString())],
+    ['mode', (s) => s.mode],
+    ['dpi', (s) => s.dpi],
+    ['sensitivity', (s) => s.sensitivity],
+    ['edpi', (s) => round(edpi(s), 2)],
+    ['cm_per_360', (s) => round(cm360(s), 2)],
+    ['review_only', (s) => (s.reviewOnly ? 'yes' : 'no')],
+    ['time_seconds', (_, e) => round(e.time, 3)],
+    ['outcome', (_, e) => e.outcome],
+    ['direction', (_, e) => e.direction],
+    ['included', (_, e) => (e.ignored ? 'no' : 'yes')],
+    ['source', (_, e) => (e.added ? 'added by hand' : e.detected ? 'corrected' : 'detected')],
+    ['distance_percent', (s, e) => round((flickDistance(e, s.width / s.height) ?? NaN) * 100, 2)],
+    ['offset_x_percent', (_, e) => round(e.x * 100, 3)],
+    ['offset_y_percent', (_, e) => round(e.y * 100, 3)],
+    ['flick_ms', (_, e) => e.flickMs],
+    ['reaction_ms', (_, e) => e.reactionMs],
+    ['smoothness', (_, e) => e.smoothness],
+    ['tracking', (_, e) => e.tracking],
+    ['corrections', (_, e) => e.corrections],
+    ['shakiness', (_, e) => e.jitter],
+    ['height_error_percent', (_, e) => round(e.placement, 2)],
+  ]
+  const lines = [columns.map(([name]) => name).join(',')]
+  for (const s of sessions)
+    for (const e of s.events)
+      lines.push(
+        columns
+          .map(([, read]) => {
+            const value = read(s, e)
+            return cell(Number.isNaN(value) ? null : value)
+          })
+          .join(','),
+      )
+  return lines.join('\r\n') + '\r\n'
+}
+
+/** Save generated text as a file without contacting a server. */
+export function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}

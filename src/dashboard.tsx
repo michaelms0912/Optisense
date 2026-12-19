@@ -1,8 +1,20 @@
-import { ArrowRight, Play, Trash2, ChevronRight } from 'lucide-react'
+import { useState } from 'react'
+import {
+  ArrowRight,
+  Check,
+  Download,
+  FileSpreadsheet,
+  Play,
+  Trash2,
+  ChevronRight,
+  Upload,
+} from 'lucide-react'
 import { Heatmap, Hint, Performance } from './charts'
-import { clock, colors, sens, shortDate } from './data'
+import { clock, colors, playedAt, reach, sens, shortDate } from './data'
+import { byDistance } from './fixes'
 import { compare, summarize, type Recommendation } from './optimizer'
-import type { AimEvent, Session } from './types'
+import { RUN_FLICKS, startTrial, trackTrial, trialResult } from './trial'
+import type { AimEvent, Session, Trial } from './types'
 
 export function Advice({
   session,
@@ -30,11 +42,13 @@ export function Advice({
         <div>
           <span>Current</span>
           <strong>{sens(session.sensitivity)}</strong>
+          <small>{reach(session)}</small>
         </div>
         <ArrowRight className="muted" size={24} />
         <div>
           <span>{r.adjustment ? 'Try next' : 'Keep current'}</span>
           <strong className="lime">{sens(r.sensitivity)}</strong>
+          <small>{reach({ ...session, sensitivity: r.sensitivity })}</small>
         </div>
         {r.adjustment !== 0 && (
           <b className="change">
@@ -58,6 +72,44 @@ export function Advice({
         <button className="btn coachBtn" onClick={open}>
           Open optimizer <ArrowRight size={16} />
         </button>
+      )}
+    </section>
+  )
+}
+
+/** Show whether accuracy drops for far targets. */
+function Distances({ session }: { session: Session }) {
+  const { groups, unknown } = byDistance(session)
+  return (
+    <section className="card notes distances">
+      <h2>
+        Accuracy by distance{' '}
+        <Hint text="How far the target was from your crosshair when the flick started, as a share of screen width." />
+      </h2>
+      {groups.map(({ label, hint, events }) => {
+        const { accurate, over, under } = summarize(events)
+        return (
+          <div className="distance" key={label}>
+            <div>
+              {label} <small>{hint}</small>
+              <b>{events.length ? accurate + '%' : '—'}</b>
+            </div>
+            <div className="track">
+              <i style={{ width: (events.length ? accurate : 0) + '%' }} />
+            </div>
+            <small>
+              {events.length
+                ? `${events.length} ${events.length === 1 ? 'flick' : 'flicks'} · ${over}% over · ${under}% under`
+                : 'No flicks'}
+            </small>
+          </div>
+        )
+      })}
+      {unknown > 0 && (
+        <p>
+          {unknown} {unknown === 1 ? 'flick has' : 'flicks have'} no recorded start. Analyze an older
+          recording again to include them.
+        </p>
       )}
     </section>
   )
@@ -98,7 +150,7 @@ export function Overview({
             </div>
           ))}
           <div className="reading">
-            <strong>{m.smoothness}</strong>
+            <strong>{m.measured ? m.smoothness : '—'}</strong>
             <div>
               Smoothness<small>out of 100</small>
             </div>
@@ -126,9 +178,9 @@ export function Overview({
             [
               ['Reaction time', m.reactionMs === null ? '—' : m.reactionMs + ' ms'],
               ['Flick time', m.flickMs + ' ms'],
-              ['Tracking accuracy', m.tracking + '%'],
-              ['Shakiness', m.jitter + '/100'],
-              ['Micro-adjustments', m.corrections + ' / flick'],
+              ['Tracking accuracy', m.measured ? m.tracking + '%' : '—'],
+              ['Shakiness', m.measured ? m.jitter + '/100' : '—'],
+              ['Micro-adjustments', m.measured ? m.corrections + ' / flick' : '—'],
               ['Head height error', m.placement + '%'],
               [
                 'Left / right accuracy',
@@ -143,21 +195,154 @@ export function Overview({
           ))}
         </section>
       </div>
-      <section className="card notes">
-        <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
-        {advice.coaching.map((tip) => (
-          <p key={tip}>{tip}</p>
-        ))}
-        <button
-          className="link"
-          onClick={() =>
-            replay(session.events.find((e) => e.outcome !== 'accurate') ?? session.events[0])
-          }
-        >
-          <Play size={15} /> Review flicks
-        </button>
-      </section>
+      <div className="halves">
+        <Distances session={session} />
+        <section className="card notes">
+          <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
+          {advice.coaching.map((tip) => (
+            <p key={tip}>{tip}</p>
+          ))}
+          <button
+            className="link"
+            onClick={() =>
+              replay(session.events.find((e) => e.outcome !== 'accurate') ?? session.events[0])
+            }
+          >
+            <Play size={15} /> Review flicks
+          </button>
+        </section>
+      </div>
     </>
+  )
+}
+
+/** Walk through a fair comparison of two settings, one recording at a time. */
+function GuidedTest({
+  session,
+  advice,
+  history,
+  trial,
+  setTrial,
+  start,
+}: {
+  session: Session
+  advice: Recommendation
+  history: Session[]
+  trial?: Trial
+  setTrial: (trial?: Trial) => void
+  start: () => void
+}) {
+  const [second, setSecond] = useState(
+    sens(advice.adjustment ? advice.sensitivity : session.sensitivity * 0.95),
+  )
+  const [problem, setProblem] = useState('')
+  if (!trial)
+    return (
+      <section className="card notes guided">
+        <h2>Guided test</h2>
+        <p>
+          Compare {sens(session.sensitivity)} with one other setting over four recordings. Optisense
+          tells you what to play next and tracks which runs are done. You change the value in your game
+          yourself.
+        </p>
+        {session.demo ? (
+          <p>Analyze your own recording to start a test.</p>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const value = Number(Number(second).toFixed(3))
+              if (!(value >= 0.001 && value <= 10)) return setProblem('Enter a sensitivity up to 10.')
+              if (value === Number(session.sensitivity.toFixed(3)))
+                return setProblem('Choose a setting that differs from your current one.')
+              setProblem('')
+              setTrial(startTrial(session, value))
+            }}
+          >
+            <label>
+              Compare with
+              <input
+                name="second"
+                type="number"
+                step="0.001"
+                min="0.001"
+                max="10"
+                required
+                value={second}
+                onChange={(e) => setSecond(e.target.value)}
+              />
+            </label>
+            <button className="btn">Start test</button>
+            {problem && <p role="alert">{problem}</p>}
+          </form>
+        )}
+      </section>
+    )
+  const { steps, next, short } = trackTrial(trial, history)
+  const result = trialResult(steps)
+  const { settings } = trial
+  return (
+    <section className="card notes guided">
+      <h2>
+        Guided test{' '}
+        <small>{next === undefined ? 'Finished' : `Run ${next + 1} of ${steps.length}`}</small>
+      </h2>
+      <p>
+        {next === undefined
+          ? 'All four runs are in.'
+          : `Play at ${sens(steps[next].sensitivity)}, then analyze the recording. Use the same drill each time, record at least ${RUN_FLICKS} flicks and rest between runs.`}
+      </p>
+      <ol>
+        {steps.map((step, i) => (
+          <li key={i} aria-current={i === next ? 'step' : undefined}>
+            <span>{step.session ? <Check size={14} aria-label="Done" /> : i + 1}</span>
+            <b>{sens(step.sensitivity)}</b>
+            <small className="truncate">
+              {step.session
+                ? `${step.session.events.length} flicks · ${summarize(step.session.events).accurate}% accurate`
+                : i === next
+                  ? 'Up next'
+                  : 'Waiting'}
+            </small>
+          </li>
+        ))}
+      </ol>
+      <p>
+        {settings.mode} at {settings.dpi} DPI, {settings.width} × {settings.height}, {settings.polling}{' '}
+        Hz, {settings.color} outlines, {settings.quality} analysis. Runs with other settings do not
+        count.
+      </p>
+      {next !== undefined && short.length > 0 && (
+        <p role="status">
+          {short.length === 1 ? '1 matching run has' : short.length + ' matching runs have'} fewer than{' '}
+          {RUN_FLICKS} flicks and cannot count.
+        </p>
+      )}
+      {result && (
+        <p className="result">
+          {result.adjustment ? (
+            <>
+              <b>{sens(result.sensitivity)} did better.</b>{' '}
+            </>
+          ) : (
+            <>
+              <b>Keep {sens(trial.first)}.</b>{' '}
+            </>
+          )}
+          {result.reason}
+        </p>
+      )}
+      <div className="actions">
+        <button className="smallBtn" onClick={() => setTrial(undefined)}>
+          {next === undefined ? 'Start another test' : 'End test'}
+        </button>
+        {next !== undefined && (
+          <button className="btn primary" onClick={start}>
+            Analyze run {next + 1} <ArrowRight size={16} />
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -165,12 +350,18 @@ export function Optimizer({
   session,
   advice,
   history,
+  trial,
+  setTrial,
   start,
+  startRun,
 }: {
   session: Session
   advice: Recommendation
   history: Session[]
+  trial?: Trial
+  setTrial: (trial?: Trial) => void
   start: () => void
+  startRun: () => void
 }) {
   if (session.reviewOnly)
     return (
@@ -188,21 +379,15 @@ export function Optimizer({
     <>
       <div className="halves">
         <Advice session={session} advice={advice} />
-        <section className="card notes">
-          <h2>Controlled test</h2>
-          <p>
-            Alternate between {sens(session.sensitivity)} and{' '}
-            {advice.adjustment ? sens(advice.sensitivity) : 'a nearby setting'} using the same drill and
-            setup. Enter each value in your game manually.
-          </p>
-          <p>
-            Record two sessions of 20 or more flicks per setting. Rest between runs and keep target
-            distance, weapon and movement consistent.
-          </p>
-          <button className="btn" onClick={start}>
-            Analyze a test run <ArrowRight size={16} />
-          </button>
-        </section>
+        <GuidedTest
+          key={session.id}
+          session={session}
+          advice={advice}
+          history={history}
+          trial={trial}
+          setTrial={setTrial}
+          start={startRun}
+        />
       </div>
       <section className="card notes">
         <h2>Test results</h2>
@@ -232,7 +417,10 @@ export function Optimizer({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.sensitivity}>
-                  <td>{sens(row.sensitivity)}</td>
+                  <td>
+                    {sens(row.sensitivity)}
+                    <small>{reach({ dpi: session.dpi, sensitivity: row.sensitivity })}</small>
+                  </td>
                   <td>{row.sessions}</td>
                   <td>{row.count}</td>
                   <td>{row.accurate}%</td>
@@ -264,20 +452,60 @@ export function Optimizer({
   )
 }
 
+export function Restore({ restore, className }: { restore: (file: File) => void; className: string }) {
+  return (
+    <label className={className}>
+      <Upload size={14} /> Restore backup
+      <input
+        type="file"
+        className="hidden"
+        accept=".json,application/json"
+        data-restore
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) restore(file)
+        }}
+      />
+    </label>
+  )
+}
+
 export function History({
   list,
   choose,
   edit,
   remove,
+  backup,
+  restore,
+  exportCsv,
 }: {
   list: Session[]
   choose: (session: Session) => void
   edit: (session: Session) => void
   remove: (session: Session) => void
+  backup: () => void
+  restore: (file: File) => void
+  exportCsv: () => void
 }) {
   return (
     <section className="card notes">
-      <h2>Recordings</h2>
+      <div className="cardtitle wrap">
+        <h2>Recordings</h2>
+        <div className="actions">
+          {!list[0].demo && (
+            <>
+              <button className="smallBtn" onClick={backup}>
+                <Download size={14} /> Back up
+              </button>
+              <button className="smallBtn" onClick={exportCsv}>
+                <FileSpreadsheet size={14} /> Export CSV
+              </button>
+            </>
+          )}
+          <Restore restore={restore} className="smallBtn" />
+        </div>
+      </div>
       <p>
         {list[0].demo
           ? 'This sample stays out of your history.'
@@ -289,7 +517,7 @@ export function History({
             <tr>
               {[
                 'Recording',
-                'Analyzed',
+                'Recorded',
                 'Duration',
                 'Sensitivity',
                 'Flicks',
@@ -316,9 +544,12 @@ export function History({
                       {!s.reviewOnly && ' · ' + s.dpi + ' DPI'}
                     </small>
                   </td>
-                  <td>{shortDate(s.date)}</td>
+                  <td title={'Analyzed ' + shortDate(s.date)}>{shortDate(playedAt(s))}</td>
                   <td>{clock(s.duration)}</td>
-                  <td>{s.reviewOnly ? 'Review only' : sens(s.sensitivity)}</td>
+                  <td>
+                    {s.reviewOnly ? 'Review only' : sens(s.sensitivity)}
+                    {!s.reviewOnly && <small>{reach(s)}</small>}
+                  </td>
                   <td>{m.count}</td>
                   <td>{m.accurate}%</td>
                   <td>{m.score}</td>

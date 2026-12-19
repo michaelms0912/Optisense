@@ -19,7 +19,7 @@ export async function checkReplayTiming(browser, url, clip, scratch) {
   ])
   const page = await browser.newPage()
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
-  const input = page.locator('input[type=file]')
+  const input = page.locator('input[type=file]:not([data-restore])')
   try {
     await page.goto(url)
     await input.setInputFiles(shifted)

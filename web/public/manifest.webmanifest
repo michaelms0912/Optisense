@@ -1,0 +1,11 @@
+{
+  "name": "Optisense",
+  "short_name": "Optisense",
+  "description": "Review your Valorant flicks from a recording.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c0e11",
+  "theme_color": "#0c0e11",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 export async function checkHistory(page, clip, wrongClip) {
   const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const text = (value) => page.getByText(value, { exact: true }).first().waitFor()
-  const input = page.locator('input[type=file]')
+  const input = page.locator('input[type=file]:not([data-restore])')
   const flicks = page.locator('.flicklist button')
   const dialog = page.getByRole('dialog')
   const field = (name) => dialog.locator('[name=' + name + ']')

@@ -29,11 +29,13 @@ Fewer candidates can mean fewer distractions or missed enemies. These examples h
 
 ## Repeatable checks
 
-Run `npm test`, `npm run build` and `npm run test:browser` from the repository root. [Setup instructions](../README.md#development) list the dependencies.
+Run the commands in [Development](../README.md#development) from the repository root. It also lists the dependencies.
 
 - The unit tests cover motion, color, false targets, timing gaps, bounded traces and optimizer decisions. They include a filled silhouette and a thin outline following identical paths.
 - The included 30 fps practice video has 36 scripted flicks. The browser test compares their outcomes in sequence.
 - The [720p60 fixture](../downloads/range-test.mp4) has two overflicks, two underflicks and two accurate landings. The browser test verifies each rendered ring center within two pixels on the 640 × 360 analysis grid. It also checks a moving frame, zoom, playback, exclusions and persistence.
 - The timing test remuxes the fixture with a 3.25-second start offset, reloads the saved session and reads pixels from the first and last landing frames. It checks that slow playback stays on the relative session timeline.
 - History tests cover restoring flicks without a recording, editing settings, duplicate imports, failed writes and replacement scans. Tracker tests fill all eight slots and check that a new target can appear while an old outline drops out.
-- Browser checks run against the production dashboard in Chromium on Linux over loopback. The packaging script checks the Windows GUI header and compares the embedded dashboard byte for byte. Native Windows launch, real-game CPU impact and Vanguard compatibility still require separate testing.
+- Website tests check the preview ring and ignored areas, the import queue with a damaged file, keyboard shortcuts, moving and adding flicks by hand, backup and restore, CSV export, the progress chart, the guided test, phone-sized layouts and use without a connection.
+- Account tests run against Firebase's local emulators. They cover sign-up, Google sign-in, password reset, changes from two devices, offline changes, sign-out, account deletion and the database rules. They do not prove that a real Firebase project is set up correctly.
+- Browser checks run against the production files in Chromium or Chrome over loopback. The packaging script checks the Windows GUI header and compares the embedded dashboard byte for byte. Native Windows launch, real-game CPU impact and Vanguard compatibility still require separate testing.

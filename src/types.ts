@@ -1,20 +1,42 @@
 export type Color = 'red' | 'yellow' | 'purple'
+export type Outcome = 'over' | 'under' | 'accurate'
+
+// Part of the frame the detector should skip, as fractions of the frame size.
+export interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface AimEvent {
   trace?: HeadSample[]
   ignored?: boolean
   time: number // seconds at first landing
-  outcome: 'over' | 'under' | 'accurate'
+  outcome: Outcome
   direction: 'left' | 'right'
   x: number // crosshair minus estimated head at landing, fraction of frame width
   y: number // fraction of frame height, positive down
   reactionMs: number | null
   flickMs: number
-  smoothness: number // 0-100
-  tracking: number // 0-100
-  corrections: number
-  jitter: number // 0-100, higher = shakier
+  // Path measurements need a full track. Flicks marked by hand don't have one.
+  smoothness: number | null // 0-100
+  tracking: number | null // 0-100
+  corrections: number | null
+  jitter: number | null // 0-100, higher = shakier
   placement: number // abs vertical error before flick in % of frame height (0-100)
+  added?: boolean // marked by hand instead of detected
+  detected?: { x: number; y: number; outcome: Outcome } // values before a manual fix
 }
+
+/** A flick measured from video always has path measurements. */
+export interface DetectedEvent extends AimEvent {
+  smoothness: number
+  tracking: number
+  corrections: number
+  jitter: number
+}
+
 export interface Settings {
   dpi: number
   sensitivity: number
@@ -24,11 +46,14 @@ export interface Settings {
   color: Color
   mode: 'Deathmatch' | 'Competitive' | 'Practice range'
   quality: 'eco' | 'balanced' | 'full'
+  ignore?: Area[]
 }
 export interface Session extends Settings {
   id: string
   name: string
-  date: number // Unix ms
+  date: number // Unix ms, when the analysis was saved
+  recorded?: number // Unix ms, when the video file was last written
+  updated?: number // Unix ms, last change. Decides which copy wins when syncing.
   duration: number // seconds
   timeOrigin?: number // Add to session-relative event and trace times for media playback.
   events: AimEvent[]
@@ -43,4 +68,13 @@ export interface HeadSample {
   x: number
   y: number
   radius: number
+}
+
+/** A guided comparison of two sensitivities on otherwise identical settings. */
+export interface Trial {
+  created: number
+  first: number // sensitivity already in use
+  second: number // sensitivity to compare
+  include: string[] // sessions recorded before the test that still count
+  settings: Settings
 }
