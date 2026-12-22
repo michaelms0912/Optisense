@@ -56,6 +56,7 @@ export async function checkHistory(page, clip, wrongClip) {
   await field('polling').fill('500')
   await field('width').fill('1280')
   await field('height').fill('720')
+  await page.getByRole('radio', { name: '7 out of 10', exact: true }).check()
   await click('Save changes')
   await text('1200 DPI')
   await text('500 Hz')
@@ -67,6 +68,7 @@ export async function checkHistory(page, clip, wrongClip) {
   assert.equal(corrected.sensitivity, 0.273)
   assert.equal(corrected.mode, 'Competitive')
   assert.equal(corrected.width, 1280)
+  assert.equal(corrected.warmup, 7)
   assert.equal(corrected.height, 720)
   assert.equal(corrected.events.filter((e) => e.ignored).length, 5)
   assert.equal(corrected.events.length, 6)
@@ -119,6 +121,7 @@ export async function checkHistory(page, clip, wrongClip) {
   assert.equal(rescanned.id, original.id)
   assert.equal(rescanned.date, original.date)
   assert.equal(rescanned.quality, 'balanced')
+  assert.equal(rescanned.warmup, 7)
   assert.equal(
     rescanned.events.some((e) => e.ignored),
     false,

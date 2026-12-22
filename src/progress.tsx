@@ -7,9 +7,9 @@ import type { Session } from './types'
 // Colors stay apart for common kinds of color blindness on this background.
 // Lines are also labeled at their ends.
 const series = [
-  { key: 'accurate', label: 'Accuracy', unit: '%', color: '#74a832' },
-  { key: 'smoothness', label: 'Smoothness', unit: '', color: '#9b7bf0' },
-  { key: 'score', label: 'Score', unit: '', color: '#cd8124' },
+  { key: 'accurate', label: 'Accuracy', unit: '%', color: '#b7f769' },
+  { key: 'smoothness', label: 'Smoothness', unit: '', color: '#6dc9ec' },
+  { key: 'score', label: 'Score', unit: '', color: '#ff9b79' },
 ] as const
 type Key = (typeof series)[number]['key']
 
@@ -45,6 +45,28 @@ export function progressRows(history: Session[]): Row[] {
     })
 }
 
+/** Pool the included flicks at each rating so short clips don't carry extra weight. */
+export function warmupGroups(rows: Row[]) {
+  const groups = new Map<number, { clips: number; flicks: number; accurate: number }>()
+  for (const { session, count } of rows) {
+    const { warmup, events } = session
+    if (warmup === undefined) continue
+    const group = groups.get(warmup) ?? { clips: 0, flicks: 0, accurate: 0 }
+    group.clips++
+    group.flicks += count
+    for (const event of events) if (event.outcome === 'accurate') group.accurate++
+    groups.set(warmup, group)
+  }
+  return [...groups]
+    .sort(([a], [b]) => a - b)
+    .map(([rating, { clips, flicks, accurate }]) => ({
+      rating,
+      clips,
+      flicks,
+      accuracy: Math.round((100 * accurate) / flicks),
+    }))
+}
+
 /** Push labels apart that would overlap, keeping their order. Values are percentages of the height. */
 function spread(labels: { key: Key; at: number }[], gap: number) {
   const sorted = [...labels].sort((a, b) => a.at - b.at)
@@ -67,7 +89,11 @@ export function Progress({
   const all = useMemo(() => progressRows(history), [history])
   const modes = ['All modes', ...new Set(all.map((r) => r.session.mode))]
   const picked = modes.includes(mode) ? mode : 'All modes'
-  const rows = all.filter((r) => picked === 'All modes' || r.session.mode === picked)
+  const rows = useMemo(
+    () => all.filter((r) => picked === 'All modes' || r.session.mode === picked),
+    [all, picked],
+  )
+  const warmups = useMemo(() => warmupGroups(rows), [rows])
   const n = rows.length
   const left = (i: number) => (n < 2 ? 50 : (i / (n - 1)) * 100)
   const at = index === undefined ? undefined : rows[index]
@@ -274,6 +300,7 @@ export function Progress({
                     </div>
                   ))}
                   <small>{sens(at.session.sensitivity)} sens</small>
+                  {at.session.warmup && <small>Warm-up {at.session.warmup}/10</small>}
                 </div>
               </div>
             )}
@@ -289,6 +316,7 @@ export function Progress({
                     'Recorded',
                     'Recording',
                     'Sensitivity',
+                    'Warm-up',
                     'Flicks',
                     'Accuracy',
                     'Smoothness',
@@ -312,6 +340,7 @@ export function Progress({
                       {sens(session.sensitivity)}
                       <small>{reach(session)}</small>
                     </td>
+                    <td>{session.warmup ? session.warmup + '/10' : '—'}</td>
                     <td>{count}</td>
                     <td>{values.accurate}%</td>
                     <td>{values.smoothness ?? '—'}</td>
@@ -322,6 +351,28 @@ export function Progress({
             </table>
           </div>
         </details>
+      </section>
+      <section className="notes" aria-labelledby="warmup-heading">
+        <h2 id="warmup-heading">Accuracy by warm-up rating</h2>
+        <p>
+          {warmups.length
+            ? 'Each flick in a rated clip counts once. Compare similar drills and settings to see how your aim varies.'
+            : 'Rate how warmed up you felt when you import a recording, or choose Edit in History to rate an earlier clip.'}
+        </p>
+        {warmups.map(({ rating, clips, flicks, accuracy }) => (
+          <div className="distance" key={rating}>
+            <div>
+              <span>{rating}/10</span>
+              <small>
+                {clips} {clips === 1 ? 'clip' : 'clips'} · {flicks} {flicks === 1 ? 'flick' : 'flicks'}
+              </small>
+              <b>{accuracy}%</b>
+            </div>
+            <div className="track" aria-hidden>
+              <i style={{ width: accuracy + '%' }} />
+            </div>
+          </div>
+        ))}
       </section>
     </>
   )

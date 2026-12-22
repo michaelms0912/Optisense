@@ -527,6 +527,7 @@ export function History({
                 'Recorded',
                 'Duration',
                 'Sensitivity',
+                'Warm-up',
                 'Flicks',
                 'Accuracy',
                 'Score',
@@ -558,6 +559,7 @@ export function History({
                     {s.reviewOnly ? 'Review only' : sens(s.sensitivity)}
                     {!s.reviewOnly && <small>{reach(s)}</small>}
                   </td>
+                  <td>{s.warmup ? s.warmup + '/10' : '—'}</td>
                   <td>{m.count}</td>
                   <td>{m.count ? m.accurate + '%' : '—'}</td>
                   <td>{m.count ? m.score : '—'}</td>

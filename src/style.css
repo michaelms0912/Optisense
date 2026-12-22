@@ -20,12 +20,12 @@
   font-family: Public, sans-serif;
   color-scheme: dark;
   color: #f4f5f7;
-  --base: #0c0e11;
+  --base: #0c0d0e;
   --sub: #999fa9;
   --hint: #b4b9c3;
-  --line: #282c33;
-  --card: #15181d;
-  --lime: #b7f769;
+  --line: #2c2e30;
+  --card: #151617;
+  --lime: #bafa62;
 
   --gap: clamp(24px, 3vw, 46px);
   --pad: 6px;
@@ -103,13 +103,17 @@ footer,
   align-items: center;
 }
 h1 {
-  font: 600 clamp(32px, 3vw, 43px)/1.05 Barlow;
-  letter-spacing: -0.45px;
+  font:
+    650 clamp(29px, 2.7vw, 39px)/1.1 Public,
+    sans-serif;
+  letter-spacing: -0.045em;
   gap: 14px;
 }
 h2 {
-  font: 600 25px/1.15 Barlow;
-  letter-spacing: 0;
+  font:
+    610 21px/1.2 Public,
+    sans-serif;
+  letter-spacing: -0.035em;
   gap: 10px;
 }
 p {
@@ -201,9 +205,11 @@ small {
   border-bottom: 1px solid var(--line);
 }
 .brand {
-  font: 600 30px/1 Barlow;
+  font:
+    690 24px/1 Public,
+    sans-serif;
   gap: 9px;
-  letter-spacing: -0.35px;
+  letter-spacing: -1.15px;
 }
 .brand img {
   width: 32px;
@@ -240,67 +246,6 @@ main {
   display: grid;
   gap: var(--gap);
   grid-template-columns: minmax(0, 1fr);
-}
-.firstRun {
-  margin: clamp(0px, calc((100vh - 790px) / 2), 105px) auto 0;
-  display: grid;
-  grid-template-columns: 1.22fr 1fr;
-  align-items: center;
-  max-width: 1170px;
-  width: 100%;
-}
-.intro {
-  position: relative;
-  padding: 0 12% 0 0;
-}
-.intro h1 {
-  font: 600 clamp(45px, 5vw, 72px)/1.1 Barlow;
-  letter-spacing: -1.3px;
-}
-.intro p {
-  max-width: 400px;
-  font-size: 16px;
-  margin: 16px 0 36px;
-}
-.scopeArt {
-  background-image:
-    linear-gradient(#91a6b00c 1px, transparent 1px),
-    linear-gradient(90deg, #91a6b00c 1px, transparent 1px);
-  background-size: 32px 32px;
-  background-position: center;
-  position: relative;
-}
-.scopeArt svg {
-  display: block;
-  width: 100%;
-  max-height: 42vh;
-  mask-image: linear-gradient(to top, transparent, #000 14%);
-}
-.entry {
-  border-left: 1px solid var(--line);
-  padding-left: clamp(34px, 5vw, 80px);
-  min-width: 0;
-}
-.entry h2 {
-  font: 600 30px/1.2 Barlow;
-  margin: 0 0 23px;
-}
-.entry .btn {
-  height: 45px;
-  font-size: 15px;
-}
-.sampleLink {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  gap: 9px;
-  padding: 17px 0 0;
-  font-size: 13px;
-  color: var(--hint);
-}
-.sampleLink:hover {
-  color: var(--lime);
 }
 header {
   display: flex;
@@ -450,6 +395,9 @@ td small {
 .pair + .notes,
 .notes + .notes {
   border-top: 1px solid var(--line);
+}
+.notes + .notes {
+  padding-top: 24px;
 }
 .pair > section + section,
 .halves > section + section {
@@ -731,8 +679,7 @@ td small {
   color: #eceef3;
 }
 .notes > * + *,
-.dialogContent > * + *,
-.guide h3 {
+.dialogContent > * + * {
   margin-top: 18px;
 }
 .notes h2 svg {
@@ -800,9 +747,7 @@ dialog:not(:has(.busy))::backdrop {
   font-size: 15px;
   margin-bottom: 8px;
 }
-.guide p + p {
-  margin-top: 10px;
-}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1109,9 +1054,6 @@ progress {
     gap: 12px;
     font-size: 13px;
   }
-  .firstRun {
-    grid-template-columns: 1fr 1fr;
-  }
   .comparison {
     gap: 15px;
   }
@@ -1133,34 +1075,10 @@ progress {
     max-width: 475px;
   }
   .brand {
-    font-size: 26px;
+    font-size: 22px;
   }
   .brand img {
     width: 26px;
-  }
-  .firstRun {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    max-width: 560px;
-  }
-  .intro {
-    padding: 0 0 16px;
-  }
-  .intro h1 {
-    font-size: 36px;
-  }
-  .intro p {
-    font-size: 14px;
-    margin: 8px 0 0;
-  }
-  .entry {
-    padding: 0;
-    border: none;
-  }
-  .entry h2,
-  .scopeArt {
-    display: none;
   }
   .pair,
   .halves,
@@ -1206,7 +1124,7 @@ progress {
     font-size: 13px;
   }
   .brand {
-    font-size: 23px;
+    font-size: 19px;
     gap: 5px;
   }
   .utility {
@@ -1218,7 +1136,7 @@ progress {
     font-size: 12px;
   }
   h2 {
-    font-size: 22px;
+    font-size: 18px;
   }
   .kpis {
     grid-template-columns: repeat(2, 1fr);
@@ -1304,22 +1222,9 @@ progress {
 .skip input {
   margin: 0;
 }
-.entry .busy {
-  min-height: 300px;
-}
 @media (max-height: 810px) and (min-width: 861px) {
   main {
     padding-top: 20px;
-  }
-  .firstRun .fields {
-    margin-block: 14px;
-    gap: 11px 15px;
-  }
-  .firstRun .drop {
-    padding-block: 13px;
-  }
-  .firstRun .entry h2 {
-    margin-bottom: 12px;
   }
 }
 
@@ -1897,9 +1802,6 @@ label.link:focus-within {
   .halves > .notes + .notes {
     border-top: none;
   }
-}
-.firstRun:has(.preview) {
-  align-items: start;
 }
 .pair + .halves {
   border-top: 1px solid var(--line);

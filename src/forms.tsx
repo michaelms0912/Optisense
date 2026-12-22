@@ -1,10 +1,9 @@
-import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
 import { defaults, fingerprint, playedAt, reach, recordingTypes } from './data'
 import sampleClip from './sample.mp4'
-import { Head } from './charts'
-import { hasAccounts } from './library'
+import { Landing, jumpTo } from './landing'
+import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
 import type { Area, Color, Session, Settings } from './types'
 import { analyze, unsupported } from './video'
@@ -55,6 +54,8 @@ type Props = {
   initial: Settings
   existing: Session[]
   inline?: boolean
+  showSettings?: () => void
+  showGuide?: () => void
   importing: boolean
   editing?: Session
   source?: File
@@ -117,6 +118,8 @@ const sameAreas = (a: Area[] = [], b: Area[] = []) => JSON.stringify(a) === JSON
 export function Setup({
   initial: settings,
   inline,
+  showSettings,
+  showGuide,
   existing,
   importing,
   editing,
@@ -133,6 +136,10 @@ export function Setup({
 }: Props) {
   const initial = editing ?? settings
   const [files, setFiles] = useState<File[]>(source ? [source] : [])
+  const formElement = useRef<HTMLFormElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  // Parallel to the queue. Replacing the queue must never carry ratings to new clips.
+  const [warmups, setWarmups] = useState<(number | undefined)[]>([editing?.warmup])
   const file = files[0] as File | undefined
   const [color, setColor] = useState(initial.color)
   const [areas, setAreas] = useState(initial.ignore ?? [])
@@ -194,7 +201,9 @@ export function Setup({
   function selectFiles(next: Iterable<File> | null | undefined) {
     const chosen = [...(next ?? [])]
     if (!chosen.length) return
+    if (!editing && (file || chosen.length > 1)) setWarmups([])
     setFiles(editing ? chosen.slice(0, 1) : chosen)
+    if (inline) jumpTo('session')
     setDuplicate(undefined)
     warn('')
   }
@@ -206,6 +215,7 @@ export function Setup({
     demo: boolean,
     reviewOnly: boolean,
     seen: Session[],
+    warmup?: number,
   ) {
     // File reads and Web Crypto don't support AbortSignal. Let the user leave
     // immediately, even if the underlying device takes a long time to respond.
@@ -241,6 +251,7 @@ export function Setup({
       name: editing?.name ?? recording.name,
       demo,
       reviewOnly,
+      ...(warmup && { warmup }),
     } satisfies Session
   }
 
@@ -273,7 +284,7 @@ export function Setup({
     if (editing && !rescan) {
       setSaving(true)
       try {
-        await finish({ ...editing, ...s, ...recorded, reviewOnly })
+        await finish({ ...editing, ...s, ...recorded, reviewOnly, warmup: warmups[0] })
         close()
       } catch (e) {
         warn(e instanceof Error ? e.message : 'Could not save changes.')
@@ -303,7 +314,14 @@ export function Setup({
           ? await loadSample((check.current = new AbortController()).signal)
           : files[0]
         if (stopped.current) return
-        const session = await scan(recording, s, demo, reviewOnly, existing)
+        const session = await scan(
+          recording,
+          s,
+          demo,
+          reviewOnly,
+          existing,
+          demo ? undefined : warmups[0],
+        )
         await finish({ ...session, ...recorded }, recording)
         if (!demo && !reviewOnly && !editing) save(s)
         close()
@@ -317,7 +335,7 @@ export function Setup({
         setProgress(0)
         pause(false)
         try {
-          const session = await scan(recording, s, false, reviewOnly, seen)
+          const session = await scan(recording, s, false, reviewOnly, seen, warmups[index])
           await keep(session, recording)
           seen.push(session)
           results.push({ name: recording.name, note: session.events.length + ' flicks', session })
@@ -393,6 +411,7 @@ export function Setup({
   )
   const form = (
     <form
+      ref={formElement}
       hidden={!!report}
       onChange={(e) => {
         updateAim(e.currentTarget)
@@ -405,199 +424,228 @@ export function Setup({
         void submit(e.currentTarget)
       }}
     >
-      <div hidden={busy}>
-        {editing && <p className="editing">{editing.name} · Changes apply to this session only.</p>}
-        {note && <p className="runNote">{note}</p>}
-        {problem && <p role="alert">{problem}</p>}
-        {importing && (!editing || rescan) && (
-          <label
-            className="drop"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              selectFiles(e.dataTransfer.files)
-            }}
-          >
-            {file ? <FileVideo /> : <Upload />}
-            <b>
-              {files.length > 1
-                ? `${files.length} recordings`
-                : (file?.name ??
-                  (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
-            </b>
-            {!editing && (
-              <small>
-                {file
-                  ? 'Choose something else'
-                  : 'MP4, WebM, MOV or MKV · Select several to analyze them in a row'}
-              </small>
-            )}
-            <input
-              aria-label="Recording"
-              className="hidden"
-              type="file"
-              accept={recordingTypes}
-              multiple={!editing}
-              onChange={(e) => {
-                selectFiles(e.target.files)
-                e.target.value = ''
+      <div hidden={busy} className={inline ? 'sessionSetup' : undefined}>
+        <div className="recordingSetup">
+          {editing && <p className="editing">{editing.name} · Changes apply to this session only.</p>}
+          {note && <p className="runNote">{note}</p>}
+          {problem && <p role="alert">{problem}</p>}
+          {importing && (!editing || rescan) && (
+            <label
+              className="drop"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                selectFiles(e.dataTransfer.files)
               }}
-            />
-          </label>
-        )}
-        {files.length > 1 && (
-          <ul className="queue">
-            {files.map((f, i) => (
-              <li key={i}>
-                <span>{f.name}</span>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={'Remove ' + f.name}
-                  onClick={() => setFiles(files.filter((_, k) => k !== i))}
-                >
-                  <X size={15} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {importing && file && !active && !problem && (!editing || rescan) && (
-          <Preview file={file} color={color} setColor={setColor} areas={areas} setAreas={setAreas} />
-        )}
-        {!importing && (
-          <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
-        )}
-        {/* Refresh defaults after Settings saves without losing the selected video. */}
-        <div className="fields" key={settingsKey}>
-          <label>
-            Mouse DPI
-            <input required name="dpi" type="number" min={1} max={100000} defaultValue={initial.dpi} />
-          </label>
-          <label>
-            In-game sensitivity
-            <input
-              required
-              name="sensitivity"
-              type="number"
-              step=".001"
-              min=".001"
-              max="10"
-              defaultValue={initial.sensitivity.toFixed(3)}
-            />
-          </label>
-          <label>
-            Resolution
-            <div className="resolution">
+            >
+              {file ? <FileVideo /> : <Upload />}
+              <b>
+                {files.length > 1
+                  ? `${files.length} recordings`
+                  : (file?.name ??
+                    (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
+              </b>
+              {!editing && (
+                <small>
+                  {file
+                    ? 'Choose something else'
+                    : 'MP4, WebM, MOV or MKV · Select several to analyze them in a row'}
+                </small>
+              )}
               <input
-                required
-                aria-label="Width"
-                type="number"
-                name="width"
-                min={320}
-                max={16384}
-                defaultValue={initial.width}
+                ref={picker}
+                aria-label="Recording"
+                className="hidden"
+                type="file"
+                accept={recordingTypes}
+                multiple={!editing}
+                onChange={(e) => {
+                  selectFiles(e.target.files)
+                  e.target.value = ''
+                }}
               />
-              ×
-              <input
-                required
-                aria-label="Height"
-                type="number"
-                name="height"
-                min={180}
-                max={16384}
-                defaultValue={initial.height}
-              />
-            </div>
-          </label>
-          <label>
-            Polling rate (Hz)
-            <input
-              required
-              name="polling"
-              type="number"
-              min={1}
-              max={16000}
-              defaultValue={initial.polling}
-            />
-          </label>
-          <label>
-            Mode
-            <select name="mode" defaultValue={initial.mode}>
-              <option>Deathmatch</option>
-              <option>Competitive</option>
-              <option>Practice range</option>
-            </select>
-          </label>
-          <label>
-            Enemy outline
-            <select name="color" value={color} onChange={(e) => setColor(e.target.value as Color)}>
-              <option value="red">Red</option>
-              <option value="purple">Purple</option>
-              <option value="yellow">Yellow</option>
-            </select>
-          </label>
-          {editing && (
-            <label>
-              Recorded on
-              <input name="recorded" type="date" defaultValue={toDay(playedAt(editing))} />
             </label>
           )}
-          <label className={editing ? undefined : 'wide'}>
-            Analysis quality
-            <select name="quality" defaultValue={initial.quality}>
-              <option value="eco">Eco · Up to 20 fps, lower CPU use</option>
-              <option value="balanced">Balanced · Up to 30 fps</option>
-              <option value="full">Full · Every frame, higher CPU use</option>
-            </select>
-          </label>
-        </div>
-        <p className="reach">{aim}</p>
-        {areas.length > 0 && (!importing || !file) && (
-          <p className="editing">
-            {areas.length === 1 ? '1 area' : areas.length + ' areas'} of the screen ignored.{' '}
-            <button type="button" className="link" onClick={() => setAreas([])}>
-              Stop ignoring
-            </button>
-          </p>
-        )}
-        {importing && (
-          <label className="skip">
-            <input type="checkbox" name="reviewOnly" defaultChecked={editing?.reviewOnly} /> Review only
-            · Keep this clip out of my optimizer
-          </label>
-        )}
-        {editing && (
-          <>
-            <label className="skip">
-              <input
-                type="checkbox"
-                checked={rescan}
-                disabled={outdated}
-                onChange={(e) => setRerun(e.target.checked)}
-              />
-              Run analysis again
-            </label>
-            <p className="editing">
-              {rescan
-                ? 'A successful scan replaces flicks and clears exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
-                : 'Your flicks, exclusions and manual fixes stay saved. Changing the outline color, ignored areas or analysis quality requires another scan.'}
+          {files.length > 1 && (
+            <>
+              <p className="queueIntro">Warm-up per clip · 1 cold, 10 fully warmed up</p>
+              <ul className="queue">
+                {files.map((f, i) => (
+                  <li key={i}>
+                    <span title={f.name}>{f.name}</span>
+                    <QueueWarmup
+                      file={f.name}
+                      value={warmups[i]}
+                      change={(rating) =>
+                        setWarmups(files.map((_, k) => (k === i ? rating : warmups[k])))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="icon"
+                      aria-label={'Remove ' + f.name}
+                      onClick={() => {
+                        setWarmups(warmups.filter((_, k) => k !== i))
+                        setFiles(files.filter((_, k) => k !== i))
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {importing && file && !active && !problem && (!editing || rescan) && (
+            <Preview file={file} color={color} setColor={setColor} areas={areas} setAreas={setAreas} />
+          )}
+          {!importing && (
+            <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
+          )}
+          {inline && !file && (
+            <p className="sessionTipText">
+              Use a full-screen recording from your perspective at 30 fps or higher. A short practice
+              range drill with stationary bots works well.
             </p>
-          </>
-        )}
-        <p className="info">
-          <LockKeyhole size={16} /> Your recording stays on this device.
-        </p>
-        {error && <p role="alert">{error}</p>}
-        {duplicate && edit && file ? (
-          <button className="btn primary wide" type="button" onClick={() => edit(duplicate, file)}>
-            Edit session
-          </button>
-        ) : (
-          <button className="btn primary wide" type="submit" disabled={saving || !!problem}>
-            {saving ? 'Saving…' : submitLabel}
-          </button>
-        )}
+          )}
+          {inline && children}
+        </div>
+        <div className="clipSetup">
+          {inline && <h3>Recording settings</h3>}
+          {/* Refresh defaults after Settings saves without losing the selected video. */}
+          <div className="fields" key={settingsKey}>
+            <label>
+              Mouse DPI
+              <input required name="dpi" type="number" min={1} max={100000} defaultValue={initial.dpi} />
+            </label>
+            <label>
+              In-game sensitivity
+              <input
+                required
+                name="sensitivity"
+                type="number"
+                step=".001"
+                min=".001"
+                max="10"
+                defaultValue={initial.sensitivity.toFixed(3)}
+              />
+            </label>
+            <label>
+              Resolution
+              <div className="resolution">
+                <input
+                  required
+                  aria-label="Width"
+                  type="number"
+                  name="width"
+                  min={320}
+                  max={16384}
+                  defaultValue={initial.width}
+                />
+                ×
+                <input
+                  required
+                  aria-label="Height"
+                  type="number"
+                  name="height"
+                  min={180}
+                  max={16384}
+                  defaultValue={initial.height}
+                />
+              </div>
+            </label>
+            <label>
+              Polling rate (Hz)
+              <input
+                required
+                name="polling"
+                type="number"
+                min={1}
+                max={16000}
+                defaultValue={initial.polling}
+              />
+            </label>
+            <label>
+              Mode
+              <select name="mode" defaultValue={initial.mode}>
+                <option>Deathmatch</option>
+                <option>Competitive</option>
+                <option>Practice range</option>
+              </select>
+            </label>
+            <label>
+              Enemy outline
+              <select name="color" value={color} onChange={(e) => setColor(e.target.value as Color)}>
+                <option value="red">Red</option>
+                <option value="purple">Purple</option>
+                <option value="yellow">Yellow</option>
+              </select>
+            </label>
+            {editing && (
+              <label>
+                Recorded on
+                <input name="recorded" type="date" defaultValue={toDay(playedAt(editing))} />
+              </label>
+            )}
+            <label className={editing ? undefined : 'wide'}>
+              Analysis quality
+              <select name="quality" defaultValue={initial.quality}>
+                <option value="eco">Eco · Up to 20 fps, lower CPU use</option>
+                <option value="balanced">Balanced · Up to 30 fps</option>
+                <option value="full">Full · Every frame, higher CPU use</option>
+              </select>
+            </label>
+          </div>
+          <p className="reach">{aim}</p>
+          {importing && files.length <= 1 && (
+            <Warmup value={warmups[0]} change={(rating) => setWarmups([rating])} />
+          )}
+          {areas.length > 0 && (!importing || !file) && (
+            <p className="editing">
+              {areas.length === 1 ? '1 area' : areas.length + ' areas'} of the screen ignored.{' '}
+              <button type="button" className="link" onClick={() => setAreas([])}>
+                Stop ignoring
+              </button>
+            </p>
+          )}
+          {importing && (
+            <label className="skip">
+              <input type="checkbox" name="reviewOnly" defaultChecked={editing?.reviewOnly} /> Review
+              only · Keep this clip out of my optimizer
+            </label>
+          )}
+          {editing && (
+            <>
+              <label className="skip">
+                <input
+                  type="checkbox"
+                  checked={rescan}
+                  disabled={outdated}
+                  onChange={(e) => setRerun(e.target.checked)}
+                />
+                Run analysis again
+              </label>
+              <p className="editing">
+                {rescan
+                  ? 'A successful scan replaces flicks and clears exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
+                  : 'Your flicks, exclusions and manual fixes stay saved. Changing the outline color, ignored areas or analysis quality requires another scan.'}
+              </p>
+            </>
+          )}
+          <p className="info">
+            <LockKeyhole size={16} /> Your recording stays on this device.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          {duplicate && edit && file ? (
+            <button className="btn primary wide" type="button" onClick={() => edit(duplicate, file)}>
+              Edit session
+            </button>
+          ) : (
+            <button className="btn primary wide" type="submit" disabled={saving || !!problem}>
+              {saving ? 'Saving…' : submitLabel}
+            </button>
+          )}
+        </div>
       </div>
       {busy && (
         <div className="busy">
@@ -665,62 +713,24 @@ export function Setup({
           </div>
         </div>
       )}
-      {inline && !busy && (
-        <button
-          className="sampleLink"
-          type="button"
-          disabled={!!problem}
-          onClick={(e) => submit(e.currentTarget.form!, true)}
-        >
-          <Play size={14} />
-          Try a sample recording
-        </button>
-      )}
-      {inline && !busy && children}
     </form>
   )
   if (inline)
     return (
-      <div className="firstRun">
-        <section className="intro">
-          <h1>Review your aim</h1>
-          <p>Open a finished recording to check your flicks against the detected head position.</p>
-          <div className="scopeArt">
-            <svg viewBox="-240 -180 480 360" aria-hidden>
-              <g stroke="#435054" strokeWidth=".8" fill="none">
-                <circle r="159" />
-                <circle r="133" strokeDasharray="2 7" />
-                <path d="M-240 0H240 M0 -180V180" strokeDasharray="3 6" />
-                {Array.from({ length: 72 }, (_, i) => (
-                  <path
-                    key={i}
-                    transform={'rotate(' + 5 * i + ')'}
-                    d={i % 9 ? 'M0 -159v6' : 'M0 -159v15'}
-                  />
-                ))}
-              </g>
-              <g transform="translate(0 12)">
-                <Head />
-              </g>
-              <path
-                stroke="var(--lime)"
-                fill="none"
-                strokeWidth="2"
-                d="M-92 -64V-108H-52M92 -64V-108H52M-92 44V88H-52M92 44V88H52"
-              />
-              <g stroke="var(--lime)" strokeWidth="1.5" fill="none">
-                <path d="M-35 0H-7M35 0H7M0 -35V-7M0 35V7" />
-                <circle r="20" />
-              </g>
-            </svg>
-          </div>
-        </section>
-        <section className="entry">
-          <h2>{busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : 'New session'}</h2>
-          {results}
-          {form}
-        </section>
-      </div>
+      <Landing
+        settings={settings}
+        showSettings={showSettings!}
+        showGuide={showGuide!}
+        problem={problem}
+        active={active}
+        choose={() => picker.current?.click()}
+        drop={selectFiles}
+        sample={() => void submit(formElement.current!, true)}
+      >
+        <h2>{busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : 'New session'}</h2>
+        {results}
+        {form}
+      </Landing>
     )
   return (
     <Modal
@@ -729,90 +739,6 @@ export function Setup({
     >
       {results}
       {form}
-    </Modal>
-  )
-}
-
-export function Guide({ close }: { close: () => void }) {
-  return (
-    <Modal close={close} title="How to use Optisense">
-      <div className="guide">
-        <h3>Recording a session</h3>
-        <p>
-          Record your own view while you play. Use the full game window in landscape with a centered
-          crosshair and clear enemy outlines. Start with stationary targets in the practice range.
-          Spectator and replay modes can show players behind walls and skew the results.
-        </p>
-        <h3>Analysis quality</h3>
-        <p>
-          Enter the settings used in the clip. Choose Review only for streamer footage or edited
-          highlights. Eco pauses when minimized and samples up to 20 frames per second. Try Full for fast
-          flicks. Video decoding can still use CPU and GPU resources.
-        </p>
-        <p>
-          The preview checks frames across the recording before the full scan. If no rings appear, try
-          another outline color. Drag over a facecam, weapon or overlay to ignore that part of the
-          screen. You can select several recordings to analyze them in a row.
-        </p>
-        <h3>Reading a replay</h3>
-        <p>
-          A flick ends at the first stop or reversal near an outlined target. Accurate means landing near
-          its estimated head center. Overflicks go past it and underflicks fall short. Open Replays and
-          compare the marked head with the video. Step through detected frames with the arrows. A dashed
-          ring estimates motion between samples. During a gap the ring disappears. You can hide both
-          markers or zoom in. Older sessions only have the landing position. Analyze the recording again
-          to track the full flick.
-        </p>
-        <p>
-          Reaction time estimates the delay between a visible target and movement. Smoothness measures
-          path efficiency. Tracking, shakiness and corrections summarize up to 350 ms after landing. Head
-          height error measures the initial vertical gap as a percentage of the screen.
-        </p>
-        <p>
-          The detector checks the body shape around each outline. It can miss a player behind cover or
-          mistake a decoy, an ability or part of the map for a target. Press X in Replays to exclude a
-          false detection. Video alone can’t confirm hits or separate enemy motion from mouse input. A
-          late decline in score and control can suggest fatigue.
-        </p>
-        <h3>Fixing mistakes</h3>
-        <p>
-          In Replays, use Move ring to put a landing on the head, or choose another outcome. Add a missed
-          flick by marking the head at its start and its landing. Flicks added by hand have no smoothness
-          or shakiness. Exclude anything that isn’t a flick. You can undo each of these.
-        </p>
-        <p>
-          Use Edit in History to correct a session without reimporting it. Changing the outline color,
-          ignored areas or analysis quality requires the original video. A new scan replaces the previous
-          detections and clears exclusions and manual fixes.
-        </p>
-        <h3>Comparing settings</h3>
-        <p>
-          The guided test in Optimizer alternates two sensitivities over four recordings and tells you
-          what to play next. Use the same drill each time and rest between runs.
-        </p>
-        <p>
-          The optimizer groups sessions with matching setups. Scores weight accuracy at 50%, control at
-          20%, speed at 15% and timing consistency at 15%. Suggestions never change your game settings.
-          eDPI is DPI × sensitivity. The cm/360 value is how far the mouse moves for a full turn in
-          Valorant.
-        </p>
-        <h3>Privacy and compatibility</h3>
-        <p>
-          Videos are analyzed on this computer and never uploaded. Settings, filenames and results are
-          saved {__WEB__ ? 'in this browser' : 'on this device'}. Reselect the source file to replay
-          after restarting. History lets you delete sessions and save a backup.
-          {hasAccounts &&
-            ' If you sign in, your settings, filenames and results are also stored in your account with Google Firebase. Signing out removes them from this browser, and deleting your account removes them everywhere.'}
-        </p>
-        <p>
-          Optisense does not connect to your game or provide live assistance. Riot approval and Vanguard
-          compatibility are unverified.
-        </p>
-        <details className="licenses">
-          <summary>Third-party notices</summary>
-          <pre>{licenses}</pre>
-        </details>
-      </div>
     </Modal>
   )
 }

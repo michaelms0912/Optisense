@@ -20,7 +20,9 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 ## Check a replay
 
-On first launch, select **Try a sample recording** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history. You can also import your own video straight away.
+Select **Try a sample recording** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history. **Flick breakdown** on the homepage lets you inspect their measured paths without running the full scan. Choose an outcome or step through the flicks with the arrows. The reticle marks the first stop, and the dashed ring shows the estimated head area.
+
+Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. If you already have recordings, Optisense opens your dashboard. Select the Optisense logo to return to the homepage.
 
 Open **Replays** or select a point on the heatmap. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
@@ -62,6 +64,10 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 ## Follow your progress
 
+**How warmed up were you?** Give a recording a rating from 1 (cold) to 10 (fully warmed up), or leave it blank. In a batch, set the rating beside each filename. To change or clear it later, choose **History → Edit**. You don't need to reattach the recording.
+
+In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating has no effect on your score or sensitivity recommendation.
+
 **Progress** shows accuracy, smoothness and score across your recordings in the order you played them. Review-only clips and the sample are left out.
 
 **History** can save a backup file with all sessions, restore one on another computer, and export every flick as CSV for a spreadsheet. Restoring adds missing sessions and keeps the newest copy of those you already have.
@@ -88,7 +94,7 @@ Initial sensitivity adjustments require at least 30 comparable flicks, evidence 
 
 ## Privacy and game boundaries
 
-Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
+Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional warm-up ratings, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
 
 If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website contacts Google when you open the sign-in window or return while signed in. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
 
@@ -110,6 +116,6 @@ npm run test:web
 
 Pushing to `main` tests and publishes the website with [GitHub Actions](.github/workflows/deploy.yml). In the repository's **Settings → Pages**, the source must be **GitHub Actions**. [Set up accounts](docs/accounts.md) to turn on sign-in and to test it locally.
 
-The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The bundled practice video is synthetic. You can regenerate it with Pillow and `python3 tests/sample.py src/sample.mp4`.
+The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The bundled practice video is synthetic. You can regenerate it with Pillow and `python3 tests/sample.py src/sample.mp4`. After changing the sample or detector, run `node tools/sample-events.mjs` to refresh the homepage measurements from that video.
 
 `npm run build` produces a self-contained `dist/index.html` that cannot use the network and has no accounts. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.

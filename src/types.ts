@@ -52,6 +52,7 @@ export interface Session extends Settings {
   id: string
   name: string
   date: number // Unix ms, when the analysis was saved
+  warmup?: number // Self-reported for this clip, from 1 (cold) to 10 (fully warmed up).
   recorded?: number // Unix ms, when the video file was last written
   updated?: number // Unix ms, last change. Decides which copy wins when syncing.
   duration: number // seconds

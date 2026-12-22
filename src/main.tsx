@@ -6,7 +6,9 @@ import { clock, playedAt, sens, shortDate } from './data'
 import { download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
 import { included, recommend } from './optimizer'
 import { History, Overview, Optimizer, Restore } from './dashboard'
-import { Guide, Modal, Setup } from './forms'
+import { Modal, Setup } from './forms'
+import { Guide } from './guide'
+import { SiteNav } from './landing'
 import { hasAccounts, useAccount, useLibrary } from './library'
 import { Progress } from './progress'
 import { Replays } from './replays'
@@ -14,6 +16,7 @@ import { StatusIcon } from './status'
 import { trackTrial } from './trial'
 import type { Session, AimEvent } from './types'
 import './style.css'
+import './landing.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -93,6 +96,7 @@ function App() {
   const [scanning, setScanning] = useState(false)
   // The first import may save several recordings. Stay on it until it is done.
   const [welcome, setWelcome] = useState(false)
+  const [home, setHome] = useState(false)
   const [, refresh] = useState(0)
   const videos = useRef(new Map<string, File>())
   const notify = (text: string, good = false) => setNotice({ text, good })
@@ -109,6 +113,7 @@ function App() {
     ask(undefined)
     show((dialog) => (dialog === 'account' ? dialog : undefined))
     setNotice(undefined)
+    setHome(false)
     open(undefined)
     setDemo(undefined)
     setWelcome(false)
@@ -132,6 +137,7 @@ function App() {
   }, [trial, past])
   const close = () => show(undefined)
   function navigate(p: Page) {
+    setHome(false)
     go(p)
     window.scrollTo(0, 0)
   }
@@ -209,6 +215,7 @@ function App() {
       const { added, newer } = mergeBackup(past, backup.sessions)
       if (added.length + newer.length) await library.put([...added, ...newer], { touch: false })
       if (!past.length && backup.settings) library.saveSettings(backup.settings)
+      if (home && (added.length || newer.length)) navigate('History')
       const parts = [
         added.length && `${added.length} added`,
         newer.length && `${newer.length} updated`,
@@ -272,6 +279,7 @@ function App() {
     },
     close,
   }
+  const onLanding = home || welcome || !raw || !s || !advice
   if (!ready || library.loading)
     return (
       <>
@@ -281,12 +289,21 @@ function App() {
     )
   return (
     <>
-      <div className="topbar">
-        <button className="brand" onClick={() => navigate('Overview')}>
+      <div id="home" tabIndex={-1} className={onLanding ? 'topbar front' : 'topbar'}>
+        <button
+          className="brand"
+          disabled={scanning}
+          onClick={() => {
+            setHome(!!raw)
+            window.scrollTo(0, 0)
+          }}
+        >
           <img alt="" src={mark} />
           Optisense
         </button>
-        {s && !welcome && (
+        {onLanding ? (
+          <SiteNav active={scanning} showGuide={() => show('guide')} />
+        ) : (
           <nav>
             {pages.map((p) => (
               <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => navigate(p)}>
@@ -296,7 +313,12 @@ function App() {
           </nav>
         )}
         <div className="utility">
-          {s?.demo && (
+          {home && raw && (
+            <button className="lime" disabled={scanning} onClick={() => navigate('Overview')}>
+              Dashboard
+            </button>
+          )}
+          {!onLanding && s?.demo && (
             <button
               className="lime"
               onClick={() => {
@@ -309,8 +331,23 @@ function App() {
               Close sample
             </button>
           )}
-          <button onClick={() => show('setup')}>Settings</button>
-          <button onClick={() => show('guide')}>Guide</button>
+          <button className="openSettings" onClick={() => show('setup')} aria-label="Settings">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            >
+              <path d="M1 6h4m5 0h9M1 14h10m5 0h3" />
+              <circle cx="7.5" cy="6" r="2.5" />
+              <circle cx="13.5" cy="14" r="2.5" />
+            </svg>
+            <span>Settings</span>
+          </button>
+          {!onLanding && <button onClick={() => show('guide')}>Guide</button>}
           {hasAccounts && (
             <button
               className="accountButton"
@@ -329,7 +366,7 @@ function App() {
           )}
         </div>
       </div>
-      <main>
+      <main className={onLanding ? 'startPage' : undefined}>
         {notice && (
           <div
             className={'notice' + (notice.good ? ' good' : '')}
@@ -341,8 +378,16 @@ function App() {
             </button>
           </div>
         )}
-        {welcome || !raw || !s || !advice ? (
-          <Setup {...setup} inline importing initial={settings}>
+        {onLanding ? (
+          <Setup
+            {...setup}
+            inline
+            importing
+            initial={settings}
+            showSettings={() => show('setup')}
+            showGuide={() => show('guide')}
+            edit={edit}
+          >
             <div className="starts">
               <Restore restore={restore} className="link quiet" />
               {hasAccounts && !account && (
@@ -369,6 +414,12 @@ function App() {
                     <>
                       <span>{s.mode}</span>
                       <i />
+                      {s.warmup && (
+                        <>
+                          <span>Warm-up {s.warmup}/10</span>
+                          <i />
+                        </>
+                      )}
                       <span>{clock(s.duration)}</span>
                       <i />
                       <span>

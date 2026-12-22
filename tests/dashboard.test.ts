@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { History, Optimizer } from '../src/dashboard'
 import { markFlick } from '../src/fixes'
 import { included, recommend } from '../src/optimizer'
-import { progressRows } from '../src/progress'
+import { Progress, progressRows, warmupGroups } from '../src/progress'
 import { startTrial } from '../src/trial'
 import type { Session, Trial } from '../src/types'
 import { flick, session } from './helpers'
@@ -47,11 +47,34 @@ test('progress respects exclusions and missing path data after a manual correcti
   assert.equal(rows[1].values.smoothness, null)
 })
 
-test('history leaves accuracy and score blank when every flick is excluded', () => {
+test('warm-up comparisons count eligible flicks at each rating in the selected mode', () => {
+  const miss = flick(2, { outcome: 'over' })
+  const ignored = flick(3, { ignored: true })
+  const history = [
+    session(1, { warmup: 8, events: [flick(1), miss, ignored] }),
+    session(2, { warmup: 8, events: [miss] }),
+    session(3, { warmup: 2, mode: 'Competitive', events: [flick(1)] }),
+    session(4, { warmup: 8, reviewOnly: true }),
+    session(5, { warmup: 8, demo: true }),
+    session(6, { warmup: 3, events: [ignored] }),
+    session(7),
+  ]
+  const rows = progressRows(history)
+  const range = { rating: 8, clips: 2, flicks: 3, accuracy: 33 }
+  assert.deepEqual(warmupGroups(rows), [{ rating: 2, clips: 1, flicks: 1, accuracy: 100 }, range])
+  assert.deepEqual(warmupGroups(rows.filter((row) => row.session.mode === 'Practice range')), [range])
+  const html = renderToStaticMarkup(createElement(Progress, { history, choose: ignore }))
+  assert.match(html, /<th>Warm-up<\/th>/)
+  assert.match(html, /<td>8\/10<\/td>/)
+  assert.match(html, /2 clips · 3 flicks/)
+  assert.match(html, /<b>33%<\/b>/)
+})
+
+test('history keeps the rating and leaves accuracy and score blank when every flick is excluded', () => {
   const html = renderToStaticMarkup(
     createElement(History, {
       temporary: new Set<string>(),
-      list: [included(session(1, { events: [flick(1, { ignored: true })] }))],
+      list: [included(session(1, { warmup: 7, events: [flick(1, { ignored: true })] }))],
       choose: ignore,
       edit: ignore,
       remove: ignore,
@@ -60,7 +83,7 @@ test('history leaves accuracy and score blank when every flick is excluded', () 
       exportCsv: ignore,
     }),
   )
-  assert.ok(html.includes('<td>0</td><td>—</td><td>—</td>'))
+  assert.ok(html.includes('<td>7/10</td><td>0</td><td>—</td><td>—</td>'))
 })
 
 test('optimizer distinguishes mixed trials from too little data and marks missing smoothness', () => {

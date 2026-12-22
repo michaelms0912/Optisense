@@ -1,0 +1,308 @@
+import { useState, type KeyboardEvent } from 'react'
+import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
+import { Modal } from './forms'
+import { hasAccounts } from './library'
+import { RUN_FLICKS } from './trial'
+import './guide.css'
+
+const topics = [
+  {
+    label: 'First recording',
+    title: 'Start in the practice range',
+    body: (
+      <>
+        <p>
+          Pick two stationary targets and flick between their heads in both directions. Record your full
+          view in landscape at 30 fps or higher. Keep the crosshair centered and the enemy outlines
+          visible. A continuous H.264 MP4 is a good first clip.
+        </p>
+        <h4>After you play</h4>
+        <p>
+          Choose your recording and enter the mouse DPI, in-game sensitivity, resolution and polling rate
+          you used. Match the game mode and enemy outline color. If you select several clips, they share
+          these settings.
+        </p>
+        <p>
+          Check the rings in the preview, then start the scan. Once it finishes, select a dot on the
+          flick heatmap to see that moment in Replays.
+        </p>
+        <h4>Watching someone else?</h4>
+        <p>
+          Choose <b>Review only</b> for a streamer’s footage or edited highlights. That keeps the clip
+          out of your progress and sensitivity comparisons. Spectator outlines can reveal players behind
+          walls and distort the results.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Scan settings',
+    title: 'Check the outline first',
+    body: (
+      <>
+        <p>
+          The preview samples up to 32 frames. Look for rings around enemy heads. If they land on a
+          facecam or weapon, drag over that part of the picture to ignore it. Keep the area small because
+          targets inside it will disappear too.
+        </p>
+        <h4>Choose an analysis quality</h4>
+        <dl>
+          <dt>Eco</dt>
+          <dd>
+            Up to 20 fps. Uses less CPU and pauses when{' '}
+            {__WEB__ ? 'the tab is hidden' : 'you minimize the window'}.
+          </dd>
+          <dt>Balanced</dt>
+          <dd>Up to 30 fps. Try this if Eco skips a quick flick.</dd>
+          <dt>Full</dt>
+          <dd>Checks every decoded frame. Use it for quick movements in high frame rate video.</dd>
+        </dl>
+        <p>
+          Video decoding still uses CPU or GPU time. Pause the scan before you play again. Changing
+          quality between sessions can affect which flicks the optimizer compares.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Replay controls',
+    title: 'Check a landing in slow motion',
+    body: (
+      <>
+        <p>
+          Choose 0.25× speed and press play. The white cross marks screen center. A solid ring marks a
+          head estimate from that frame. A dashed ring estimates a position between frames. The ring
+          disappears across long gaps.
+        </p>
+        <dl className="manualKeys">
+          {[
+            ['Space', 'Play or pause'],
+            ['← →', 'Step between detected frames'],
+            ['L', 'Return to the landing'],
+            ['P N', 'Previous or next flick'],
+            ['X', 'Exclude or restore a flick'],
+            ['M', 'Show or hide markers'],
+            ['Z', 'Toggle 3× zoom'],
+          ].map(([keys, action]) => (
+            <div key={keys}>
+              <dt>
+                {keys.split(' ').map((key) => (
+                  <kbd key={key}>{key}</kbd>
+                ))}
+              </dt>
+              <dd>{action}</dd>
+            </div>
+          ))}
+        </dl>
+        <h4>Correct a detection</h4>
+        <p>
+          Choose <b>Move ring</b> to drag the marker onto the head at landing, or change the outcome
+          directly. <b>Undo manual fix</b> restores the estimate. If the ring follows an ability, decoy
+          or piece of scenery, exclude that flick.
+        </p>
+        <p>
+          Choose <b>Add a missed flick</b> and mark the head at the start and landing. These two points
+          give you timing and accuracy. Smoothness and shakiness need a longer track.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Aim metrics',
+    title: 'What the numbers measure',
+    body: (
+      <>
+        <p>
+          A flick ends at the first stop or reversal near a target. Landing near the estimated head
+          counts as accurate. Passing it is an overflick. Stopping short is an underflick.
+        </p>
+        <h4>Timing and motion</h4>
+        <p>
+          Reaction time estimates the delay between a target appearing and movement starting, when both
+          are visible. Flick time runs from the start of that movement to landing. Smoothness measures
+          how directly you got there.
+        </p>
+        <p>
+          Head height error is the initial vertical gap as a percentage of screen height. Tracking,
+          shakiness and corrections describe the next 350 ms after landing, or less if the target
+          disappears.
+        </p>
+        <h4>Where estimates can go wrong</h4>
+        <p>
+          Moving targets, recoil and cover can shift the ring. Video alone can’t separate your mouse
+          movement from enemy movement or confirm that a shot hit.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Warm-up and progress',
+    title: 'How warmed up did you feel?',
+    body: (
+      <>
+        <p>
+          Give each clip an optional rating from 1 to 10. Use 1 for a cold start and 10 for fully warmed
+          up. Rate how ready you felt when you played, even if the score surprises you. You can rate each
+          recording separately in a batch.
+        </p>
+        <p>
+          To change a rating later, open <b>History</b> and choose <b>Edit</b> beside the recording. Your
+          rating has no effect on your score or the optimizer’s recommendations.
+        </p>
+        <h4>Compare similar sessions</h4>
+        <p>
+          In <b>Progress</b>, compare accuracy by warm-up rating. Try the same drill on several days
+          before drawing conclusions. One good run at 8/10 tells you little about how a longer warm-up
+          will affect your next match.
+        </p>
+        <p>
+          The chart follows your recordings in play order. Hollow points have fewer than ten flicks. A
+          late drop in both score and control can be a sign of fatigue. Take a break before testing a
+          different sensitivity.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Sensitivity tests',
+    title: 'When to try a different setting',
+    body: (
+      <>
+        <p>
+          Collect at least 30 comparable flicks, including both left and right movements. If you
+          repeatedly go past the target, the optimizer may suggest a lower sensitivity to test.
+          Confidence reflects the evidence in your recordings. You change the setting in Valorant
+          yourself.
+        </p>
+        <h4>Run a guided test</h4>
+        <p>
+          In <b>Optimizer</b>, enter a second sensitivity and choose <b>Start test</b>. Follow the
+          suggested order over four runs with at least {RUN_FLICKS} included flicks each. Repeat the same
+          drill and rest between runs.
+        </p>
+        <p>
+          Keep mode, DPI, resolution, polling rate, outline color and scan quality the same. Accuracy
+          contributes 50% of the score, control 20%, speed 15% and timing consistency 15%.
+        </p>
+        <h4>Reading your settings</h4>
+        <p>
+          Multiply mouse DPI by sensitivity to get eDPI. For example, 800 DPI at 0.320 gives 256 eDPI.
+          The cm/360 value tells you how far to move your mouse for one full turn in Valorant.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Troubleshooting',
+    title: 'If the scan needs another try',
+    body: (
+      <>
+        <h4>The file won’t open</h4>
+        <p>
+          Use a current desktop version of Chrome or Edge. Wait for your recorder to finish saving. If
+          the codec is unsupported, export an H.264 MP4 or VP9 WebM.
+        </p>
+        <h4>No flicks found</h4>
+        <p>
+          Check your enemy outline color and ignored areas. Try Balanced or Full on a short, uncut
+          recording with clear targets. If frames are too far apart, record again at 30 fps or higher. A
+          higher scan quality can’t recover missing video frames.
+        </p>
+        <h4>The recording is already in History</h4>
+        <p>
+          Use <b>Edit</b> to correct the saved settings. To change the outline color, ignored areas or
+          scan quality, choose the original file and run analysis again. Back up first. A successful
+          rescan clears your manual fixes and exclusions.
+        </p>
+        <h4>Replays asks for the file again</h4>
+        <p>
+          Reselect the original video after restarting. You can still exclude or restore a flick without
+          the file. Rescan older clips that only show a marker at landing.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Privacy and notices',
+    title: 'What stays on your device',
+    body: (
+      <>
+        <p>
+          Optisense analyzes recordings locally and never uploads them. Settings, filenames, partial file
+          fingerprints, ratings and results are saved {__WEB__ ? 'in this browser' : 'on this device'}.
+        </p>
+        {hasAccounts && (
+          <p>
+            When you sign in, Google Firebase also stores this history for your account. Signing out
+            removes the account’s history from this browser. Deleting the account removes it everywhere.
+          </p>
+        )}
+        <h4>Save a copy</h4>
+        <p>
+          In <b>History</b>, choose <b>Back up</b> before clearing browser data or moving to another
+          computer. Keep the original recordings separately. Deleting an analysis leaves your video
+          untouched.
+        </p>
+        <h4>Game compatibility</h4>
+        <p>
+          Optisense works after a match. It never connects to your game or provides live assistance. Riot
+          approval and Vanguard compatibility are unverified.
+        </p>
+        <details className="licenses">
+          <summary>Third-party notices</summary>
+          <pre>{licenses}</pre>
+        </details>
+      </>
+    ),
+  },
+]
+
+export function Guide({ close }: { close: () => void }) {
+  const [index, select] = useState(0)
+  const topic = topics[index]
+  function move(e: KeyboardEvent<HTMLButtonElement>) {
+    const last = topics.length - 1
+    const next = {
+      ArrowUp: index === 0 ? last : index - 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    select(next)
+    e.currentTarget.parentElement!.querySelectorAll('button')[next].focus()
+  }
+  return (
+    <Modal title="How to use Optisense" close={close}>
+      <div className="manual">
+        <div role="tablist" aria-label="Guide topics" aria-orientation="vertical">
+          {topics.map(({ label }, i) => (
+            <button
+              key={label}
+              role="tab"
+              aria-selected={i === index}
+              aria-controls="manual-topic"
+              tabIndex={i === index ? 0 : -1}
+              onKeyDown={move}
+              onClick={() => select(i)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <select aria-label="Guide topic" value={index} onChange={(e) => select(Number(e.target.value))}>
+          {topics.map(({ label }, i) => (
+            <option key={label} value={i}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <div role="tabpanel" aria-label={topic.label} id="manual-topic" tabIndex={0} key={index}>
+          <h3>{topic.title}</h3>
+          {topic.body}
+        </div>
+      </div>
+    </Modal>
+  )
+}

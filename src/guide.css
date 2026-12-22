@@ -1,0 +1,137 @@
+dialog:has(.manual) {
+  width: min(812px, 94vw);
+  background: #111213;
+  border: 1px solid #333537;
+  border-radius: 0;
+}
+.dialogContent:has(.manual) {
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: min(574px, 94dvh - 2px);
+}
+.dialogContent:has(.manual) > .cardtitle {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.dialogContent:has(.manual) h2 {
+  font:
+    600 19px/1.25 Public,
+    sans-serif;
+  letter-spacing: -0.5px;
+}
+.dialogContent > .manual {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.manual [role='tablist'] {
+  padding: 18px 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.manual [role='tab'] {
+  display: block;
+  width: 100%;
+  padding: 13px 12px 13px 22px;
+  color: #b4b6b9;
+  border-left: 2px solid transparent;
+}
+.manual [role='tab']:hover {
+  color: white;
+}
+.manual [role='tab'][aria-selected='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+  font-weight: 550;
+}
+.manual select {
+  display: none;
+}
+.manual [role='tabpanel'] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 32px;
+  scrollbar-gutter: stable;
+}
+.manual [role]:focus-visible {
+  outline-offset: -3px;
+}
+.manual [role='tabpanel'] h3 {
+  font:
+    630 24px/1.2 Public,
+    sans-serif;
+  letter-spacing: -0.75px;
+  margin: 0 0 16px;
+}
+.manual h4 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 5px;
+}
+.manual p,
+.manual dd {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #c0c2c5;
+}
+.manual p + p {
+  margin-top: 12px;
+}
+.manual b {
+  color: #f5f6f7;
+  font-weight: 580;
+}
+.manual dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  margin: 12px 0 18px;
+  gap: 10px 18px;
+  line-height: 1.55;
+}
+.manual dd {
+  margin: 0;
+}
+.manual .manualKeys {
+  display: block;
+}
+.manualKeys div {
+  display: grid;
+  grid-template-columns: 72px auto;
+  align-items: center;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.manual kbd {
+  border-radius: 2px;
+  background: transparent;
+}
+@media (max-width: 700px), (max-height: 450px) {
+  .dialogContent:has(.manual) > .cardtitle {
+    padding: 12px 16px;
+  }
+  .dialogContent > .manual {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .manual [role='tablist'] {
+    display: none;
+  }
+  .manual select {
+    display: block;
+    border: none;
+    border-radius: 0;
+    padding: 10px 12px;
+    font-size: 16px;
+    background: #212224;
+    color: var(--lime);
+    outline-offset: -3px;
+  }
+  .manual [role='tabpanel'] {
+    padding: 20px 16px;
+  }
+  .manual [role='tabpanel'] h3 {
+    font-size: 21px;
+  }
+}

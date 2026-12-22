@@ -100,6 +100,8 @@ export function cleanSession(v: unknown): Session | undefined {
     if (typeof v.name !== 'string') throw new Invalid()
     const events = rows(v.events, 50000).map(cleanEvent)
     if (!events.length) throw new Invalid()
+    // A damaged optional rating shouldn't discard an otherwise usable recording.
+    const warmup = v.warmup
     return {
       ...settingsOf(v),
       id: v.id,
@@ -107,6 +109,10 @@ export function cleanSession(v: unknown): Session | undefined {
       date: num(v.date, 0, 8.64e15),
       duration: num(v.duration, 0),
       events: events.sort((a, b) => a.time - b.time),
+      ...(typeof warmup === 'number' &&
+        Number.isInteger(warmup) &&
+        warmup >= 1 &&
+        warmup <= 10 && { warmup }),
       ...(v.recorded !== undefined && { recorded: num(v.recorded, 0, 8.64e15) }),
       ...(v.updated !== undefined && { updated: num(v.updated, 0, 8.64e15) }),
       ...(v.timeOrigin !== undefined && { timeOrigin: num(v.timeOrigin, 0) }),
@@ -234,6 +240,7 @@ export function makeCsv(sessions: Session[]) {
     ['corrections', (_, e) => e.corrections],
     ['shakiness', (_, e) => e.jitter],
     ['height_error_percent', (_, e) => round(e.placement, 2)],
+    ['warmup', (s) => s.warmup],
   ]
   const lines = [columns.map(([name]) => name).join(',')]
   for (const s of sessions)

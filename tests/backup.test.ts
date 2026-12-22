@@ -10,6 +10,7 @@ test('a backup restores every saved field', () => {
   const full = session(1, {
     recorded: 900,
     updated: 1200,
+    warmup: 8,
     timeOrigin: 3.25,
     reviewOnly: true,
     ignore: [{ x: 0, y: 0.7, width: 0.2, height: 0.3 }],
@@ -28,6 +29,29 @@ test('a backup restores every saved field', () => {
   assert.equal(restored.invalid, 0)
   assert.deepEqual(restored.settings, defaults)
   assert.deepEqual(restored.sessions, [full, session(2)])
+})
+
+test('warm-up ratings belong to individual clips and survive sync and CSV export', async () => {
+  const clips = [1, 10, undefined].map((warmup, i) => session(i, { warmup, events: [flick(1)] }))
+  for (const clip of clips) {
+    const copy = await unpack(await pack(clip))
+    assert.ok(copy)
+    assert.equal(copy.warmup, clip.warmup)
+  }
+  const [header, ...rows] = makeCsv(clips).trimEnd().split('\r\n')
+  const column = header.split(',').indexOf('warmup')
+  assert.deepEqual(
+    rows.map((row) => row.split(',')[column]),
+    ['1', '10', ''],
+  )
+  assert.deepEqual(cleanSettings({ ...defaults, warmup: 5 }), defaults)
+})
+
+test('a malformed warm-up rating is dropped without losing a session', () => {
+  const original = session(1)
+  for (const warmup of [null, false, '8', 0, -1, 11, 4.5, NaN, Infinity]) {
+    assert.deepEqual(cleanSession({ ...original, warmup }), original)
+  }
 })
 
 test('damaged or foreign files are rejected without losing the valid sessions', () => {

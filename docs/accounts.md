@@ -42,7 +42,7 @@ These four values identify the project and are visible to every visitor of the w
 | Data | Where |
 | --- | --- |
 | Email address, sign-in method and password hash | Firebase Authentication |
-| Session settings, file names, file fingerprints and flick results, including manual fixes | Firestore, under the player's own ID |
+| Session settings, optional warm-up ratings, file names, file fingerprints and flick results, including manual fixes | Firestore, under the player's own ID |
 | Default settings and the current guided test | Firestore, under the player's own ID |
 
 Videos are never uploaded. People can delete their account and all of its data from the **Account** window. As the project owner, you can also see this data in the Firebase console, so tell your players that.
