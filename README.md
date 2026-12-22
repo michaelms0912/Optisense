@@ -6,7 +6,7 @@ Review your aim after a Valorant session. Optisense reads a finished recording o
 
 There is nothing to install. Open the website in a current version of Chrome or Edge on a computer. Your videos are never uploaded.
 
-Sign in with Google or an email address to keep your history on every computer you use. Without an account, it stays in that browser.
+History stays in this browser by default. On sites with [accounts enabled](docs/accounts.md), you can sign in with Google or an email address to sync your results across computers.
 
 ## Optional Windows download
 
@@ -55,7 +55,7 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 1. Record with your usual screen recorder. Leave Optisense closed while playing. Capture the full game view with a centered crosshair. Try a short range drill with stationary targets first. Use H.264 MP4 at 30 fps or higher. WebM, MKV and MOV support depends on installed codecs.
 2. After playing, open the recording in Optisense. Enter the DPI, sensitivity, resolution and mouse polling rate you used. Match the game mode and enemy outline color. For streamer footage or edited highlights, select **Review only** to keep the session out of your optimizer.
 3. Look at the preview before the full scan. It checks 32 frames across the recording and draws a ring on every head it finds. If the rings are missing, try another outline color. If they sit on a facecam, weapon or overlay, drag over that part of the picture to ignore it.
-4. Start analysis. You can select several recordings at once and they are analyzed one after another. Check several detections, including misses in both directions. Camera cuts, weapons and overlays can look like targets. Small or partly hidden enemies may go undetected. [See the validation notes](docs/validation.md) for examples and test coverage.
+4. Start analysis. You can select several recordings at once and they are analyzed one after another. The detector checks the outline and body shape against a local model fitted with player images and frames from 120 ability demos. A decoy can still look like a player. Small or partly hidden enemies may go undetected. In Replays, press **X** to exclude a bad detection from your results. [See the validation notes](docs/validation.md) for measurements and limitations.
 5. Test any suggested change with the **Guided test** in Optimizer. It alternates two settings over four recordings, tells you what to play next and compares the results at the end. Each run needs at least 20 flicks. Keep weapon, movement, recording quality and target distance consistent. Optisense never changes your game settings.
 
 ![The overview after analyzing the included practice recording](docs/overview.png)
@@ -90,7 +90,7 @@ Initial sensitivity adjustments require at least 30 comparable flicks, evidence 
 
 Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
 
-If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website only contacts Google after you open the sign-in window. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
+If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website contacts Google when you open the sign-in window or return while signed in. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
 
 Reselect the original recording to replay after restarting. Deleting a session removes its analysis and leaves the recording alone. For the Windows download, see [desktop storage and removal](desktop/README.md). Edge's own policies and services still apply.
 

@@ -133,6 +133,21 @@ export function cleanTrial(v: unknown): Trial | undefined {
   })
 }
 
+/** A damaged profile must not overwrite a valid copy on another device. */
+export function cleanProfile(v: unknown, updated: unknown) {
+  return attempt(() => {
+    if (!isObject(v)) throw new Invalid()
+    const settings = isObject(v.settings) ? cleanSettings(v.settings) : undefined
+    const trial = cleanTrial(v.trial)
+    if ((v.settings !== undefined && !settings) || (v.trial !== undefined && !trial)) throw new Invalid()
+    return {
+      updated: num(updated, 0, 8.64e15),
+      ...(settings && { settings }),
+      ...(trial && { trial }),
+    }
+  })
+}
+
 export function makeBackup(sessions: Session[], settings: Settings) {
   return JSON.stringify({
     app: 'optisense',
@@ -167,9 +182,14 @@ export const changedAt = (s: Session) => s.updated ?? s.date
 /** Add missing sessions and replace only those the backup has a newer copy of. */
 export function mergeBackup(current: Session[], incoming: Session[]) {
   const saved = new Map(current.map((s) => [s.id, s]))
+  const latest = new Map<string, Session>()
+  for (const session of incoming) {
+    const previous = latest.get(session.id)
+    if (!previous || changedAt(session) > changedAt(previous)) latest.set(session.id, session)
+  }
   const added: Session[] = []
   const newer: Session[] = []
-  for (const session of new Map(incoming.map((s) => [s.id, s])).values()) {
+  for (const session of latest.values()) {
     const match = saved.get(session.id)
     if (!match) added.push(session)
     else if (changedAt(session) > changedAt(match)) newer.push(session)

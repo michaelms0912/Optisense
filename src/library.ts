@@ -78,6 +78,9 @@ export function useLibrary(
   notify: (message: string) => void,
 ) {
   const uid = account?.uid
+  const owner = storeName(uid)
+  // Loading the sign-in dialog alone should not reset the guest library.
+  const accountCloud = uid ? cloud : undefined
   const [past, setPast] = useState<Session[]>([])
   const [settings, setSettings] = useState<Settings>(defaults)
   const [trial, setTrial] = useState<Trial>()
@@ -85,11 +88,23 @@ export function useLibrary(
   const [status, setStatus] = useState<Status>('saved')
   const [large, setLarge] = useState(0)
   // Long scans outlive a render, so saving always reads the latest of these.
-  const live = useRef<{ store: string; sync?: Sync; past: Session[]; timer?: number; last: number }>({
+  const live = useRef<{
+    store: string
+    sync?: Sync
+    past: Session[]
+    temporary: Set<string>
+    timer?: number
+    last: number
+  }>({
     store: storeName(),
     past: [],
+    temporary: new Set(),
     last: 0,
   })
+  const currentOwner = () => live.current.store === owner
+  const ensureOwner = () => {
+    if (!currentOwner()) throw new DOMException('The active account changed.', 'AbortError')
+  }
   const show = (rows: Session[]) => {
     live.current.past = rows
     setPast(rows)
@@ -98,10 +113,15 @@ export function useLibrary(
   // A quick second edit can be on screen before the first one is stored.
   const latest = (rows: Session[]) => {
     const shown = new Map(live.current.past.map((s) => [s.id, s]))
-    return rows.map((row) => {
+    const saved = rows.map((row) => {
       const match = shown.get(row.id)
+      shown.delete(row.id)
       return match && changedAt(match) > changedAt(row) ? match : row
     })
+    // A successful write or sync returns only the rows present on disk.
+    // Keep other unsaved analyses available for review and export.
+    const extra = [...shown.values()].filter((s) => live.current.temporary.has(s.id))
+    return extra.length ? [...saved, ...extra].sort((a, b) => b.date - a.date) : saved
   }
 
   async function syncNow() {
@@ -113,7 +133,7 @@ export function useLibrary(
     let next: Status = 'saved'
     try {
       await sync.run()
-      live.current.last = performance.now()
+      if (current()) live.current.last = performance.now()
     } catch (error) {
       console.warn('Sync failed', error)
       next = navigator.onLine ? 'error' : 'offline'
@@ -139,14 +159,14 @@ export function useLibrary(
   }
 
   useEffect(() => {
-    if (!ready || (uid && !cloud)) return
+    if (!ready || (uid && !accountCloud)) return
     let current = true
     const store = storeName(uid)
     const sync =
-      uid && cloud
+      uid && accountCloud
         ? new Sync(
             uid,
-            cloud.remote(uid),
+            accountCloud.remote(uid),
             {
               read: () => sessions(undefined, store),
               put: (rows) => sessions(rows, store),
@@ -155,7 +175,10 @@ export function useLibrary(
             localStorage,
           )
         : undefined
-    live.current = { store, sync, past: [], last: 0 }
+    live.current = { store, sync, past: [], temporary: new Set(), last: 0 }
+    setPast([])
+    setStatus('saved')
+    setLarge(0)
     setLoading(true)
     void (async () => {
       const guest = cleanSettings(read('settings')) ?? defaults
@@ -187,14 +210,15 @@ export function useLibrary(
       window.removeEventListener('online', online)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [ready, uid, cloud])
+  }, [ready, uid, accountCloud])
 
   /**
    * Save sessions here first, then to the account. Rejects if this device can't
    * store them. Eager changes show at once and stay on screen even then.
    */
-  async function put(rows: Session[], { touch = true, eager = false } = {}) {
-    const { store, sync, past } = live.current
+  async function put(rows: Session[], { touch = true, eager = false, insertOnly = false } = {}) {
+    ensureOwner()
+    const { store, sync, past, temporary } = live.current
     const stamped = rows.map((s) => {
       const before = past.find((p) => p.id === s.id)
       // Never go backwards, even if the computer's clock did.
@@ -202,19 +226,28 @@ export function useLibrary(
       return { ...s, updated }
     })
     if (eager) show(past.map((row) => stamped.find((s) => s.id === row.id) ?? row))
-    const undo = stamped.map((s) => sync?.mark(s.id, s.updated))
+    const undo: (() => void)[] = []
     try {
-      const saved = await sessions(stamped, store)
-      if (live.current.store === store) show(latest(saved))
+      if (sync) for (const s of stamped) undo.push(sync.mark(s.id, s.updated, 'put'))
+      const fresh = insertOnly || (stamped.length === 1 && temporary.has(stamped[0].id))
+      const saved = await sessions(stamped, store, fresh)
+      for (const s of stamped) temporary.delete(s.id)
+      if (currentOwner()) show(latest(saved))
     } catch (error) {
       undo.forEach((run) => run?.())
       throw error
     }
+    ensureOwner()
     schedule()
     return stamped
   }
   async function remove(id: string) {
-    const { store, sync, past } = live.current
+    ensureOwner()
+    const { store, sync, past, temporary } = live.current
+    if (temporary.delete(id)) {
+      show(past.filter((row) => row.id !== id))
+      return
+    }
     const before = past.find((p) => p.id === id)
     const undo = sync?.mark(id, Math.max(Date.now(), before ? changedAt(before) + 1 : 0))
     try {
@@ -223,12 +256,16 @@ export function useLibrary(
       undo?.()
       throw error
     }
+    ensureOwner()
     show(live.current.past.filter((row) => row.id !== id))
     schedule()
   }
   /** Keep a session in memory when this device refuses to store it. */
-  const hold = (session: Session) =>
+  const hold = (session: Session) => {
+    ensureOwner()
+    live.current.temporary.add(session.id)
     show([session, ...live.current.past.filter((s) => s.id !== session.id)])
+  }
 
   function saveProfile(next: { settings?: Settings; trial?: Trial }) {
     const { sync } = live.current
@@ -247,9 +284,10 @@ export function useLibrary(
   }
   return {
     past,
+    temporary: live.current.temporary,
     settings,
     trial,
-    loading,
+    loading: loading || !currentOwner(),
     status,
     large,
     put,
@@ -257,10 +295,12 @@ export function useLibrary(
     hold,
     syncNow,
     saveSettings(next: Settings) {
+      if (!currentOwner()) return
       setSettings(next)
       saveProfile({ settings: next, trial })
     },
     saveTrial(next?: Trial) {
+      if (!currentOwner()) return
       setTrial(next)
       saveProfile({ settings, trial: next })
     },
@@ -270,6 +310,8 @@ export function useLibrary(
     /** Move those into the account. The newest copy of each wins. */
     async adopt() {
       const rows = await sessions()
+      ensureOwner()
+      if (!uid || loading) throw new Error('Account history is still loading.')
       const { added, newer } = mergeBackup(live.current.past, rows)
       if (added.length + newer.length) await put([...added, ...newer], { touch: false })
       // They now belong to the account, so don't show them to the next person here.

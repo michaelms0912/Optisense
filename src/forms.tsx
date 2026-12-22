@@ -87,13 +87,14 @@ class Duplicate extends Error {
 }
 
 /** The desktop page carries the sample inside it. The website loads it on request. */
-async function loadSample() {
+async function loadSample(signal: AbortSignal) {
   const type = 'video/mp4'
   if (sampleClip.startsWith('data:')) {
     const bytes = Uint8Array.from(atob(sampleClip.split(',')[1]), (char) => char.charCodeAt(0))
     return new File([bytes], 'Practice sample.mp4', { type })
   }
-  const response = await fetch(sampleClip).catch(() => undefined)
+  const response = await fetch(sampleClip, { signal }).catch(() => undefined)
+  signal.throwIfAborted()
   if (!response?.ok) throw new Error('Could not load the sample. Check your connection and try again.')
   return new File([await response.blob()], 'Practice sample.mp4', { type })
 }
@@ -145,33 +146,47 @@ export function Setup({
   const rescan = outdated || rerun
   const [saving, setSaving] = useState(false)
   const [place, setPlace] = useState({ index: 0, total: 1, name: '' })
-  const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState<'checking' | 'scanning' | 'saving'>()
+  const busy = stage !== undefined
   const [progress, setProgress] = useState(0)
   const [error, warn] = useState('')
   const [paused, pause] = useState(false)
   const [aim, setAim] = useState(reach(initial))
   const [report, setReport] = useState<Result[]>()
   const task = useRef<ReturnType<typeof analyze> | null>(null)
+  const check = useRef<AbortController | null>(null)
   const stopped = useRef(false)
-  const problem = importing ? unsupported() : undefined
+  const problem = importing && (!editing || rescan) ? unsupported() : undefined
   const settingsKey = editing?.id ?? JSON.stringify(settings)
-  useEffect(() => () => task.current?.cancel(), [])
+  function cancel(stopQueue: boolean) {
+    stopped.current = stopQueue
+    check.current?.abort()
+    task.current?.cancel()
+  }
+  useEffect(() => () => cancel(true), [])
   // Follow defaults saved in Settings while this form is open.
   const shownKey = useRef(settingsKey)
   useEffect(() => {
     if (shownKey.current === settingsKey) return
     shownKey.current = settingsKey
     setColor(initial.color)
+    setQuality(initial.quality)
     setAreas(initial.ignore ?? [])
     setAim(reach(initial))
   }, [settingsKey])
+  // Keep the initial import visible through its queue report, even once the
+  // first successful save gives the dashboard a session to display.
+  const active = busy || !!report
+  useEffect(() => {
+    if (!active) return
+    working(true)
+    return () => working(false)
+  }, [active])
   useEffect(() => {
     if (!busy) return
-    working(true)
     const warnBeforeLeaving = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warnBeforeLeaving)
     return () => {
-      working(false)
       window.removeEventListener('beforeunload', warnBeforeLeaving)
     }
   }, [busy])
@@ -192,12 +207,22 @@ export function Setup({
     reviewOnly: boolean,
     seen: Session[],
   ) {
-    const id = await fingerprint(recording)
+    // File reads and Web Crypto don't support AbortSignal. Let the user leave
+    // immediately, even if the underlying device takes a long time to respond.
+    const controller = (check.current = new AbortController())
+    setStage('checking')
+    const aborted = new Promise<never>((_, reject) => {
+      const { signal } = controller
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+    const id = await Promise.race([fingerprint(recording), aborted]).finally(() => {
+      check.current = null
+    })
     if (editing && id !== editing.id) throw new Error('That file does not match this session.')
     const match = seen.find((r) => r.id === id)
     if (match && !editing) throw new Duplicate(match)
-    // Cancelled while reading the file, before there was a scan to stop.
-    if (stopped.current) throw new DOMException('Analysis cancelled', 'AbortError')
+    controller.signal.throwIfAborted()
+    setStage('scanning')
     const job = (task.current = analyze(recording, s, setProgress))
     const analysis = await job.result.finally(() => (task.current = null))
     if (!analysis.events.length)
@@ -206,6 +231,7 @@ export function Setup({
           ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
           : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
       )
+    setStage('saving')
     return {
       ...s,
       ...analysis,
@@ -266,14 +292,17 @@ export function Setup({
     stopped.current = false
     const total = demo ? 1 : files.length
     setPlace({ index: 0, total, name: demo ? 'Practice sample.mp4' : files[0].name })
-    setBusy(true)
+    setStage('checking')
     setProgress(0)
     pause(false)
     // A sleeping computer would stop a long queue. Not every browser allows this.
-    const awake = await navigator.wakeLock?.request('screen').catch(() => undefined)
+    const awake = navigator.wakeLock?.request('screen').catch(() => undefined)
     try {
       if (total === 1) {
-        const recording = demo ? await loadSample() : files[0]
+        const recording = demo
+          ? await loadSample((check.current = new AbortController()).signal)
+          : files[0]
+        if (stopped.current) return
         const session = await scan(recording, s, demo, reviewOnly, existing)
         await finish({ ...session, ...recorded }, recording)
         if (!demo && !reviewOnly && !editing) save(s)
@@ -315,8 +344,9 @@ export function Setup({
       if (e instanceof Duplicate) setDuplicate(e.session)
       warn(e instanceof Error ? e.message : 'This recording could not be analyzed.')
     } finally {
-      setBusy(false)
-      void awake?.release().catch(() => {})
+      check.current = null
+      setStage(undefined)
+      void awake?.then((lock) => lock?.release()).catch(() => {})
     }
   }
   const title = editing ? 'Edit session' : importing ? 'Analyze recording' : 'Settings'
@@ -335,7 +365,12 @@ export function Setup({
     if (next.dpi > 0 && next.sensitivity > 0) setAim(reach(next))
   }
   const saved = report?.filter((r) => r.session) ?? []
-  const form = report ? (
+  const closeReport = () => {
+    // With zero saved sessions the inline form stays mounted.
+    setReport(undefined)
+    done(saved[0]?.session)
+  }
+  const results = report && (
     <div className="report">
       <p>
         {saved.length} of {report.length} recordings saved.
@@ -351,12 +386,14 @@ export function Setup({
           </li>
         ))}
       </ul>
-      <button className="btn primary wide" type="button" onClick={() => done(saved[0]?.session)}>
+      <button className="btn primary wide" type="button" onClick={closeReport}>
         {saved.length ? 'View results' : 'Close'}
       </button>
     </div>
-  ) : (
+  )
+  const form = (
     <form
+      hidden={!!report}
       onChange={(e) => {
         updateAim(e.currentTarget)
         if (!editing) return
@@ -425,7 +462,7 @@ export function Setup({
             ))}
           </ul>
         )}
-        {importing && file && !busy && !problem && (!editing || rescan) && (
+        {importing && file && !active && !problem && (!editing || rescan) && (
           <Preview file={file} color={color} setColor={setColor} areas={areas} setAreas={setAreas} />
         )}
         {!importing && (
@@ -569,7 +606,13 @@ export function Setup({
             {place.name}
           </p>
           <div className="cardtitle">
-            {paused ? 'Paused' : 'Scanning for flicks…'}
+            {stage === 'checking'
+              ? 'Checking recording…'
+              : stage === 'saving'
+                ? 'Saving…'
+                : paused
+                  ? 'Paused'
+                  : 'Scanning for flicks…'}
             <b>{Math.floor(progress * 100)}%</b>
           </div>
           <progress max={1} value={progress} />
@@ -582,21 +625,25 @@ export function Setup({
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                stopped.current = true
-                task.current?.cancel()
-              }}
+              disabled={stage === 'saving' && place.total === 1}
+              onClick={() => cancel(true)}
             >
               {place.total > 1 ? 'Stop' : 'Cancel'}
             </button>
             {place.total > 1 && (
-              <button type="button" className="btn" onClick={() => task.current?.cancel()}>
+              <button
+                type="button"
+                className="btn"
+                disabled={stage === 'saving'}
+                onClick={() => cancel(false)}
+              >
                 Skip this one
               </button>
             )}
             <button
               type="button"
               className="btn primary"
+              disabled={stage !== 'scanning'}
               onClick={() => {
                 if (!task.current) return
                 paused ? task.current.resume() : task.current.pause()
@@ -670,6 +717,7 @@ export function Setup({
         </section>
         <section className="entry">
           <h2>{busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : 'New session'}</h2>
+          {results}
           {form}
         </section>
       </div>
@@ -677,8 +725,9 @@ export function Setup({
   return (
     <Modal
       title={busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : title}
-      close={busy || saving ? undefined : report ? () => done(saved[0]?.session) : close}
+      close={busy || saving ? undefined : report ? closeReport : close}
     >
+      {results}
       {form}
     </Modal>
   )
@@ -720,9 +769,10 @@ export function Guide({ close }: { close: () => void }) {
           height error measures the initial vertical gap as a percentage of the screen.
         </p>
         <p>
-          Motion, scenery, cuts or missing outlines can fool the detector. It cannot see clicks, confirm
-          hits or separate enemy motion from mouse input. A late decline in score and control can suggest
-          fatigue.
+          The detector checks the body shape around each outline. It can miss a player behind cover or
+          mistake a decoy, an ability or part of the map for a target. Press X in Replays to exclude a
+          false detection. Video alone can’t confirm hits or separate enemy motion from mouse input. A
+          late decline in score and control can suggest fatigue.
         </p>
         <h3>Fixing mistakes</h3>
         <p>

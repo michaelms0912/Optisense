@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { defaults } from '../src/data'
 import { TooLarge } from '../src/pack'
 import { Sync, type Cursor, type Local, type Profile, type Remote, type Row } from '../src/sync'
+import { startTrial } from '../src/trial'
 import type { Session } from '../src/types'
 import { id, session } from './helpers'
 
@@ -84,7 +86,7 @@ function device(remote: Remote) {
     memory,
     names: () => [...saved.values()].map((s) => s.name).sort(),
     save(s: Session) {
-      sync.mark(s.id, s.updated!)
+      sync.mark(s.id, s.updated!, 'put')
       saved.set(s.id, s)
     },
     drop(id: string, updated: number) {
@@ -94,6 +96,26 @@ function device(remote: Remote) {
   }
 }
 const at = (n: number, updated: number, name = n + '.mp4') => session(n, { updated, name })
+
+test('a damaged sync queue does not block startup or lose valid edits', async () => {
+  const { remote, rows } = server()
+  const a = device(remote)
+  a.saved.set(id(1), at(1, 101))
+  a.memory.set(
+    'sync:me',
+    JSON.stringify({
+      pending: { [id(1)]: { put: 101 }, [id(2)]: null, [id(3)]: { put: 'broken' } },
+      cursor: [null, 4],
+      large: null,
+    }),
+  )
+  assert.equal(a.sync.large, 0)
+  assert.equal(a.sync.waiting, 1)
+  await a.sync.recover()
+  await a.sync.run()
+  assert.deepEqual([...rows.keys()], [id(1)])
+  assert.equal(a.sync.waiting, 0)
+})
 
 test('history, edits and deletions reach a second device', async () => {
   const { remote } = server()
@@ -181,6 +203,32 @@ test('undoing a failed save keeps an earlier unsent change', async () => {
   assert.equal(a.sync.waiting, 0)
 })
 
+test('sync during a first save waits for the session instead of sending a deletion', async () => {
+  const { remote, rows, state } = server()
+  const a = device(remote)
+  a.sync.mark(id(1), 100, 'put')
+  await a.sync.run()
+  assert.equal(state.writes, 0)
+  assert.equal(a.sync.waiting, 1)
+  a.saved.set(id(1), at(1, 100))
+  await a.sync.run()
+  assert.equal(rows.get(id(1))?.session?.updated, 100)
+  assert.equal(a.sync.waiting, 0)
+})
+
+test('recovery drops interrupted new saves but keeps offline deletions', async () => {
+  const { remote, rows } = server()
+  const a = device(remote)
+  a.sync.mark(id(1), 100, 'put')
+  a.drop(id(2), 101)
+  const restarted = a.open()
+  await restarted.recover()
+  await restarted.run()
+  assert.equal(rows.has(id(1)), false)
+  assert.equal(rows.get(id(2))?.deleted, true)
+  assert.equal(restarted.waiting, 0)
+})
+
 test('an oversized session stays on the device without blocking the others', async () => {
   const { remote, rows, state } = server()
   const a = device(remote)
@@ -194,14 +242,71 @@ test('an oversized session stays on the device without blocking the others', asy
   assert.deepEqual([...rows.keys()], [id(2)])
 })
 
+test('older remote copies and failed edits leave an oversized local change intact', async () => {
+  const { remote, state } = server()
+  const a = device(remote)
+  state.limit = 24
+  const large = { ...at(1, 200), events: [...session(1).events, ...session(1).events] }
+  a.save(large)
+  await a.sync.run()
+  a.sync.mark(id(1), 300, 'put')()
+  assert.equal(a.sync.large, 1)
+  await remote.put(at(1, 100), 100)
+  await a.sync.run()
+  await remote.remove(id(1), 150)
+  await a.sync.run()
+  assert.deepEqual(a.saved.get(id(1)), large)
+  assert.equal(a.sync.large, 1)
+  await remote.put(at(1, 400), 400)
+  await a.sync.run()
+  assert.equal(a.saved.get(id(1))?.updated, 400)
+  assert.equal(a.sync.large, 0)
+})
+
+test('invalid cached profiles cannot replace a valid account profile', async () => {
+  const { remote } = server()
+  const a = device(remote)
+  await remote.saveProfile({ updated: 5 })
+  a.memory.set('profile:me', JSON.stringify({ updated: 10, settings: { dpi: 'bad' }, trial: {} }))
+  await a.sync.run()
+  assert.deepEqual(a.sync.profile(), { updated: 5 })
+  assert.deepEqual(await remote.profile(), { updated: 5 })
+  a.memory.set('profile:me', JSON.stringify({ updated: 'yesterday' }))
+  assert.deepEqual(a.sync.profile(), { updated: 0 })
+})
+
+test('unsent defaults count toward the sign-out warning until the latest upload succeeds', async () => {
+  const { remote, state } = server()
+  const a = device(remote)
+  state.offline = true
+  a.sync.saveProfile({ updated: 100 })
+  await assert.rejects(a.sync.run(), /offline/)
+  const sync = a.open()
+  assert.equal(sync.waiting, 1)
+  state.offline = false
+  const save = remote.saveProfile
+  remote.saveProfile = async (profile) => {
+    await save(profile)
+    sync.saveProfile({ updated: 200 })
+  }
+  await sync.run()
+  assert.equal(sync.waiting, 1)
+  remote.saveProfile = save
+  await sync.run()
+  assert.equal(sync.waiting, 0)
+  assert.deepEqual(await remote.profile(), { updated: 200 })
+})
+
 test('the newest profile wins and signing out forgets local state', async () => {
   const { remote } = server()
   const a = device(remote)
   const b = device(remote)
-  a.sync.saveProfile({ updated: 10 })
+  const original = { updated: 10, settings: defaults, trial: startTrial(session(1), 0.3) }
+  a.sync.saveProfile(original)
   await a.sync.run()
   await b.sync.run()
-  assert.equal(b.sync.profile().updated, 10)
+  assert.deepEqual(b.sync.profile(), original)
+  assert.equal(b.sync.waiting, 0)
   b.sync.saveProfile({ updated: 20 })
   await b.sync.run()
   await a.sync.run()

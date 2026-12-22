@@ -55,3 +55,26 @@ test('unrelated, short, old or excluded runs do not advance the test', () => {
   )
   assert.equal(trackTrial(trial, [...history, session(8, later)]).next, 1)
 })
+
+test('guided runs follow recording order and cannot fill later slots ahead of a missing run', () => {
+  const base = session(1)
+  const trial = startTrial(base, 0.3, 5000)
+  const second = session(2, { sensitivity: 0.3, recorded: 5200, date: 6600 })
+  const third = session(3, { recorded: 5300, date: 6300 })
+  const fourth = session(4, { sensitivity: 0.3, recorded: 5400, date: 6200 })
+  const old = session(5, { sensitivity: 0.3, recorded: 4900, date: 6000 })
+  const history = [base, old, third, fourth]
+  const incomplete = trackTrial(trial, history)
+  assert.equal(incomplete.next, 2)
+  assert.equal(incomplete.steps[1].session?.id, fourth.id)
+  assert.equal(incomplete.steps[2].session, undefined)
+  assert.equal(trialResult(incomplete.steps), undefined)
+
+  const complete = trackTrial(trial, [...history, second])
+  assert.deepEqual(
+    complete.steps.map((step) => step.session?.id),
+    [base.id, second.id, third.id, fourth.id],
+  )
+  const excluded = { ...second, events: good.map((e) => ({ ...e, ignored: true })) }
+  assert.equal(trackTrial(trial, [...history, excluded]).next, 2)
+})

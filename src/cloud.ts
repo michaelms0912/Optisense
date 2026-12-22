@@ -21,6 +21,7 @@ import {
 } from 'firebase/auth'
 import {
   Bytes,
+  type QueryConstraint,
   Timestamp,
   collection,
   connectFirestoreEmulator,
@@ -34,11 +35,12 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   where,
 } from 'firebase/firestore/lite'
-import { cleanSettings, cleanTrial } from './backup'
+import { cleanProfile } from './backup'
 import { pack, unpack } from './pack'
-import type { Cursor, Profile, Remote, Row } from './sync'
+import type { Cursor, Remote, Row } from './sync'
 
 // Loaded only after someone opens the account window or has signed in before,
 // so visitors without an account never contact Google.
@@ -155,16 +157,11 @@ export function remote(uid: string): Remote {
   const profile = doc(db, 'users', uid)
   return {
     async *changes(after) {
-      let cursor: Cursor | undefined = after && [Math.max(0, after[0] - OVERLAP), 0]
+      let boundary: QueryConstraint[] = after
+        ? [where('synced', '>', new Timestamp(Math.max(0, after[0] - OVERLAP), 0))]
+        : []
       for (;;) {
-        const page = await getDocs(
-          query(
-            table,
-            orderBy('synced'),
-            ...(cursor ? [where('synced', '>', new Timestamp(...cursor))] : []),
-            limit(PAGE),
-          ),
-        )
+        const page = await getDocs(query(table, orderBy('synced'), ...boundary, limit(PAGE)))
         if (page.empty) return
         const rows = await Promise.all(
           page.docs.map(async (entry): Promise<Row> => {
@@ -174,10 +171,13 @@ export function remote(uid: string): Remote {
             return { id: entry.id, updated, session: session?.id === entry.id ? session : undefined }
           }),
         )
-        const last = page.docs[page.docs.length - 1].get('synced') as Timestamp
-        cursor = [last.seconds, last.nanoseconds] satisfies Cursor
-        yield { rows, cursor }
+        const end = page.docs[page.docs.length - 1]
+        const last = end.get('synced') as Timestamp
+        yield { rows, cursor: [last.seconds, last.nanoseconds] satisfies Cursor }
         if (page.size < PAGE) return
+        // The snapshot includes the document ID, so a timestamp shared by
+        // several sessions cannot skip rows across a page boundary.
+        boundary = [startAfter(end)]
       }
     },
     async put(session, updated) {
@@ -192,12 +192,7 @@ export function remote(uid: string): Remote {
       if (!row.exists()) return
       const { data, updated } = row.data()
       try {
-        const value = JSON.parse(data)
-        return {
-          settings: value.settings && cleanSettings(value.settings),
-          trial: cleanTrial(value.trial),
-          updated,
-        } satisfies Profile
+        return cleanProfile(JSON.parse(data), updated)
       } catch {
         return
       }

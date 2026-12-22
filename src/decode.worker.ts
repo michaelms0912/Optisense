@@ -1,6 +1,6 @@
 import { BlobSource, Input, MATROSKA, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny'
 import type { Command, PreviewFrame, Reply } from './video'
-import { Analyzer } from './vision'
+import { Analyzer, MAX_TRACK_GAP } from './vision'
 
 const send = (reply: Reply) => self.postMessage(reply)
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -107,16 +107,19 @@ const preview = (file: File) =>
     // keyframes are slow to seek, so a partial preview should still be spread out.
     scan: for (const pass of [0, 1]) {
       for await (const sample of sink.samplesAtTimestamps(times.filter((_, i) => i % 2 === pass))) {
-        if (!sample) continue
         try {
-          const time = sample.timestamp - origin
-          if (time < 0 || frames.has(time)) continue
-          sample.draw(context, 0, 0, width, height)
-          const pixels = context.getImageData(0, 0, width, height).data
-          frames.set(time, { time, width, height, pixels })
+          if (sample) {
+            const time = sample.timestamp - origin
+            if (time >= 0 && !frames.has(time)) {
+              sample.draw(context, 0, 0, width, height)
+              const pixels = context.getImageData(0, 0, width, height).data
+              frames.set(time, { time, width, height, pixels })
+            }
+          }
         } finally {
-          sample.close()
+          sample?.close()
         }
+        // Seeking can be expensive even when the frame is missing or repeated.
         if (performance.now() - started > PREVIEW_MS) break scan
       }
     }
@@ -146,7 +149,7 @@ const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'star
         // within the 120 ms tracking window. Check actual presentation times.
         if (previousTime !== undefined) {
           const dt = time - previousTime
-          if (dt > 0.12) gaps++
+          if (dt > MAX_TRACK_GAP) gaps++
           else if (dt > 0) fastIntervals++
         }
         previousTime = time

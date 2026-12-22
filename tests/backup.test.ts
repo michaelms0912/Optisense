@@ -67,6 +67,15 @@ test('restoring keeps the newest copy of each session', () => {
   )
 })
 
+test('duplicate rows in a backup cannot hide a newer edit', () => {
+  const existing = session(1, { updated: 5000 })
+  const edited = { ...existing, updated: 6000 }
+  const added = session(2, { updated: 5001 })
+  const incoming = [edited, existing, added, session(2)]
+  for (const rows of [incoming, [...incoming].reverse()])
+    assert.deepEqual(mergeBackup([existing], rows), { added: [added], newer: [edited] })
+})
+
 test('settings saved by older versions gain defaults, and broken ones are ignored', () => {
   assert.deepEqual(cleanSettings({ dpi: 1600 }), { ...defaults, dpi: 1600 })
   assert.deepEqual(cleanSettings(null), defaults)

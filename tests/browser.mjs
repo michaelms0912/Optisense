@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
+import { checkPausedReplay } from './replay.mjs'
+import { checkRecovery } from './recovery.mjs'
 import { checkHistory } from './history.mjs'
 import { checkReplayTiming } from './timing.mjs'
 
@@ -42,7 +44,8 @@ try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
-  const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 940 } })
+  const page = await context.newPage()
   page.setDefaultTimeout(35000)
   const problems = []
   page.on('pageerror', (e) => problems.push(e.message))
@@ -246,6 +249,7 @@ try {
     await text('6 flicks')
     await click('Replays')
     assert.deepEqual(await page.locator('.flicklist button span').allTextContents(), outcomes)
+    if (quality === 'full') await checkPausedReplay(page)
     if (quality === 'balanced') {
       await click('Optimizer')
       await page.getByText(/does not affect your sensitivity results/).waitFor()
@@ -255,20 +259,8 @@ try {
     await click('Delete analysis')
     await firstRun()
   }
-  // A failed save must release the analysis screen and keep the results usable.
-  await page.evaluate(() => {
-    IDBDatabase.prototype.transaction = () => {
-      throw new DOMException('Database closed', 'InvalidStateError')
-    }
-  })
-  await input.setInputFiles(clip)
-  await page.locator('[name=quality]').selectOption('balanced')
-  await click('Start analysis')
-  await text('Local storage unavailable. This analysis is temporary.')
-  await text('6 flicks')
-  await click('Replays')
-  await marker.waitFor()
   await checkReplayTiming(browser, page.url(), clip, scratch)
+  await checkRecovery(page, clip, join(scratch, 'shifted.mp4'))
   // The Windows launcher opens the page from disk, where browsers are stricter.
   const local = await browser.newPage()
   local.setDefaultTimeout(35000)
@@ -283,7 +275,7 @@ try {
   await local.getByText('6 flicks', { exact: true }).waitFor()
   assert.deepEqual(problems, [])
   console.log(
-    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, storage errors, shifted timestamps, deletion, local processing, opening from disk.',
+    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, manual corrections, paused seeking, queue cancellation, storage recovery, concurrent imports, shifted timestamps, deletion, local processing, opening from disk.',
   )
 } finally {
   await browser?.close()

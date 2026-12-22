@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Analyzer } from '../src/vision'
+import { Analyzer, Outlines } from '../src/vision'
 import type { Area, Color } from '../src/types'
 
 const rgb: Record<Color, number[]> = {
@@ -9,22 +9,24 @@ const rgb: Record<Color, number[]> = {
   yellow: [243, 221, 42, 255],
 }
 
-function recording(color: Color = 'red', hz = 20, width = 640, filled = false) {
-  const detector = new Analyzer(color)
+function recording(color: Color = 'red', hz = 20, width = 640, filled = false, ignore: Area[] = []) {
+  const detector = new Analyzer(color, ignore)
   const height = (width * 9) / 16
   const rgba = new Uint8ClampedArray(width * height * 4)
   let frame = 0
 
-  function feed(x?: number | number[], y = 0, outline = color) {
+  function feed(x?: number | number[], y: number | number[] = 0, outline = color) {
     rgba.fill(0)
-    for (const offset of x === undefined ? [] : [x].flat()) {
+    const positions = x === undefined ? [] : [x].flat()
+    for (const [index, offset] of positions.entries()) {
+      const vertical = Array.isArray(y) ? y[index] : y
       // An upright contour with a narrower crown, shoulders and torso.
       for (let j = 0; j < 54; j++) {
         const half = j < 10 ? 4 : 10
         for (let i = -half; i < half; i++) {
           if (!filled && j !== 0 && j !== 10 && j !== 53 && i > -half && i < half - 1) continue
           const X = Math.floor(((320 + offset + i) * width) / 640)
-          const Y = Math.floor(((180 + y - 5 + j) * width) / 640)
+          const Y = Math.floor(((180 + vertical - 5 + j) * width) / 640)
           rgba.set(rgb[outline], (X + Y * width) * 4)
         }
       }
@@ -128,6 +130,15 @@ test('ignores still and distant targets, cuts, slow tracking and the wrong color
   assert.deepEqual(detector.finish(), [])
 })
 
+test('a target turning across the crosshair at full speed has no landing', () => {
+  for (const turn of [0, 20]) {
+    const { detector, feed } = recording()
+    for (let x = 80; x >= turn; x -= 20) feed(x)
+    for (const y of [20, 40, 60]) feed(turn, y)
+    assert.deepEqual(detector.finish(), [])
+  }
+})
+
 test('follows moving outlines despite a distractor and counts a pan once', () => {
   const { detector, feed } = recording()
   for (const x of [80, 80, 80, 60, 40, 20, 0, 0, 0, 0]) feed([x, x + 24, -35])
@@ -135,6 +146,50 @@ test('follows moving outlines despite a distractor and counts a pan once', () =>
   assert.equal(events.length, 1)
   assert.equal(events[0].outcome, 'accurate')
   assert.equal(events[0].direction, 'right')
+})
+
+test('a pan across two targets uses pixel distance to pick the closer landing', () => {
+  const { detector, feed } = recording()
+  for (const x of [56, 56, 38, 20, 2, -16, -16, -16]) feed([x, x + 26], [0, 10])
+  const events = detector.finish()
+  // A 10 px horizontal and 10 px vertical error is closer than 16 px horizontally.
+  assert.equal(events.length, 1)
+  assert.equal(events[0].outcome, 'under')
+  assert.equal(events[0].x, -10 / 640)
+})
+
+test('the 120 ms tracking limit is independent of the clip start time', () => {
+  for (const hz of [25, 24]) {
+    for (const padding of [0, 1]) {
+      const { detector, feed } = recording('red', hz)
+      if (padding) feed()
+      // Two missing frames separate the detections by 120 ms at 25 Hz or 125 ms at 24 Hz.
+      for (const x of [80, 60, undefined, undefined, 20, 0, 0, 0]) feed(x)
+      assert.equal(detector.finish().length, hz === 25 ? 1 : 0)
+    }
+  }
+})
+
+test('a 450 ms flick keeps its full duration and never invents a reaction delay', () => {
+  for (const padding of [1, 2]) {
+    const { detector, feed } = recording()
+    for (let i = 0; i < padding; i++) feed()
+    for (const x of [90, 80, 70, 60, 50, 40, 30, 20, 10, 0, 0, 0]) feed(x)
+    const [event] = detector.finish()
+    assert.equal(event.flickMs, 450)
+    assert.equal(event.reactionMs, null)
+  }
+})
+
+test('corrections exactly 350 ms after landing count regardless of clip start time', () => {
+  for (const padding of [0, 1]) {
+    const { detector, feed } = recording()
+    if (padding) feed()
+    for (const x of [80, 60, 40, 20, 0, 0, 0, 0, 0, 0, 0, 14]) feed(x)
+    const [event] = detector.finish()
+    assert.equal(event.corrections, 1)
+    assert.equal(event.tracking, 88)
+  }
 })
 
 test('a full tracker admits a new target immediately and keeps the previous landing', () => {
@@ -237,8 +292,16 @@ test('red detection rejects muted scenery while retaining weak edges linked to r
     for (const x of [80, 80, 60, 40, 20, 0, 0, 0]) {
       const frame = new Uint8ClampedArray(640 * 360 * 4)
       for (let row = 175; row < 229; row++) {
-        for (let col = 310 + x; col < 330 + x; col++) {
-          if (row !== 175 && row !== 228 && col !== 310 + x && col !== 329 + x) continue
+        const half = row < 185 ? 4 : 10
+        for (let col = 320 + x - half; col < 320 + x + half; col++) {
+          if (
+            row !== 175 &&
+            row !== 185 &&
+            row !== 228 &&
+            col !== 320 + x - half &&
+            col !== 319 + x + half
+          )
+            continue
           const isSeed = strong && row === 175 && col >= 316 + x && col < 324 + x
           frame.set(isSeed ? rgb.red : [151, 90, 95, 255], 4 * (row * 640 + col))
         }
@@ -251,19 +314,42 @@ test('red detection rejects muted scenery while retaining weak edges linked to r
 
 test('ignored areas hide overlays without affecting the rest of the frame', () => {
   const run = (ignore: Area[]) => {
-    const detector = new Analyzer('red', ignore)
-    for (const [i, x] of [80, 80, 60, 40, 20, 0, 0, 0].entries()) {
-      const frame = new Uint8ClampedArray(640 * 360 * 4)
-      for (let row = 175; row < 229; row++)
-        for (let col = 310 + x; col < 330 + x; col++)
-          if (row === 175 || row === 228 || col === 310 + x || col === 329 + x)
-            frame.set(rgb.red, 4 * (row * 640 + col))
-      detector.push(i / 20, frame, 640, 360)
-    }
+    const { detector, flick } = recording('red', 20, 640, false, ignore)
+    flick(80, 0)
     return detector.finish().length
   }
   assert.equal(run([]), 1)
   assert.equal(run([{ x: 0.4, y: 0.4, width: 0.3, height: 0.3 }]), 0)
   assert.equal(run([{ x: 0, y: 0, width: 0.3, height: 1 }]), 1)
   assert.equal(run([{ x: 0.9, y: 0.9, width: 0.5, height: 0.5 }]), 1)
+})
+
+test('sweeping a glowing object across the sights produces no head ring or scored flick', () => {
+  // The old detector accepted even a 20 × 54 rectangular sign with no head.
+  const shapes: Record<string, (y: number) => number> = {
+    sign: () => 10,
+    post: () => 5,
+    shard: (y) => 1 + Math.min(y, 53 - y) * 0.45,
+    ring: (y) => 12 * Math.sqrt(1 - (y / 26.5 - 1) ** 2),
+    beacon: (y) => (y < 18 ? 9 : 3),
+  }
+  for (const color of ['red', 'purple', 'yellow'] as const) {
+    for (const [name, span] of Object.entries(shapes)) {
+      const analyzer = new Analyzer(color)
+      const preview = new Outlines()
+      for (const [i, offset] of [84, 84, 64, 42, 22, 0, 0, 0].entries()) {
+        const pixels = new Uint8ClampedArray(640 * 360 * 4)
+        for (let y = 0; y < 54; y++) {
+          const half = Math.max(1, Math.round(span(y)))
+          for (let x = -half; x < half; x++) {
+            if (y !== 0 && y !== 53 && x !== -half && x !== half - 1) continue
+            pixels.set(rgb[color], ((y + 175) * 640 + 320 + offset + x) * 4)
+          }
+        }
+        assert.deepEqual(preview.detect(i / 20, pixels, 640, 360, color), [], color + ' ' + name)
+        analyzer.push(i / 20, pixels, 640, 360)
+      }
+      assert.deepEqual(analyzer.finish(), [], color + ' ' + name)
+    }
+  }
 })

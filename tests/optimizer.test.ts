@@ -84,6 +84,23 @@ test('illustrative 347-flick profile suggests a 7.5% reduction', () => {
   assert.equal(advice.adjustment, -7.5)
 })
 
+test('an exact 15-point imbalance is evaluated consistently in both directions', () => {
+  for (const [over, under, expected] of [
+    [11, 2, 0.304],
+    [2, 11, 0.336],
+  ] as const) {
+    const clip = trial('threshold', flicks(47, over, under))
+    assert.equal(recommend(clip, []).sensitivity, expected)
+  }
+})
+
+test('an adjustment of one sensitivity unit cannot display as zero percent', () => {
+  const clip = trial('near-ceiling', flicks(0, 0, 50), { sensitivity: 9.999 })
+  const advice = recommend(clip, [])
+  assert.equal(advice.sensitivity, 10)
+  assert.equal(advice.adjustment, 0.01)
+})
+
 test('sensitivity step stays within the available range and cap after rounding', () => {
   for (const sensitivity of [0.001, 0.007, 0.025, 0.317, 9.999, 10]) {
     for (const events of [flicks(0, 30), flicks(0, 0, 30)]) {
@@ -158,7 +175,20 @@ test('mixed trial results do not warrant switching to the group with highest mea
     trial('test1', flicks(20), { sensitivity: 0.3 }),
     trial('test2', flicks(8, 12), { sensitivity: 0.3 }),
   ]
-  assert.equal(recommend(baseline, history).adjustment, 0)
+  const advice = recommend(baseline, history)
+  assert.equal(advice.adjustment, 0)
+  assert.equal(advice.range, null)
+})
+
+test('a repeat matching the baseline cannot count as a win because of score rounding', () => {
+  const baseline = trial('base', flicks(11, 9))
+  const advice = recommend(baseline, [
+    { ...baseline, id: 'repeat' },
+    trial('top', flicks(20), { sensitivity: 0.3 }),
+    trial('tie', flicks(11, 9), { sensitivity: 0.3 }),
+  ])
+  assert.equal(advice.adjustment, 0)
+  assert.equal(advice.range, null)
 })
 
 test('a poor tested setting breaks a range and tiny clips cannot overturn a qualified result', () => {
@@ -168,6 +198,8 @@ test('a poor tested setting breaks a range and tiny clips cannot overturn a qual
   const history = [good, bad, better].flatMap((s) => [s, { ...s, id: s.id + '-repeat' }])
   history.push(trial('small', flicks(0, 1), { sensitivity: 0.31 }))
   assert.deepEqual(recommend(bad, history).range, [0.31, 0.31])
+  // A tie across a poor middle setting should still support the player's current setting.
+  assert.deepEqual(recommend(better, history).range, [0.33, 0.33])
 })
 
 test('late control loss requires enough time on task and pauses changes', () => {
@@ -180,6 +212,21 @@ test('late control loss requires enough time on task and pauses changes', () => 
   assert.equal(recommend(clip, [clip]).adjustment, 0)
 })
 
+test('hand-marked thirds provide no evidence of falling control', () => {
+  const noPath = { added: true, smoothness: null, jitter: null, corrections: null, tracking: null }
+  const events = flicks(18, 36)
+  for (const markFirst of [true, false]) {
+    const mixed = events.map((e, i) => ((markFirst ? i < 18 : i >= 36) ? { ...e, ...noPath } : e))
+    assert.equal(summarize(mixed).fatigue, false)
+  }
+  const handMarked = trial(
+    'manual',
+    events.map((e) => ({ ...e, ...noPath })),
+  )
+  assert.equal(compare(handMarked, [])[0].smoothness, null)
+  assert.equal(compare(handMarked, [trial('measured', events)])[0].smoothness, 80)
+})
+
 test('local coaching only reports learned patterns repeated on held-out events', () => {
   const events = flicks(30, 30).map((e) => ({ ...e, jitter: e.outcome === 'over' ? 35 : 5 }))
   const current = trial('now', events)
@@ -190,6 +237,9 @@ test('local coaching only reports learned patterns repeated on held-out events',
   assert.equal(learned(current, [current, previous]), true)
   assert.equal(learned(noSignal, [noSignal, previous]), false)
   assert.equal(learned(current, [current]), false)
+  // Import order can differ from the order in which the runs were played.
+  assert.equal(learned(current, [{ ...previous, recorded: 2000 }]), false)
+  assert.equal(learned(current, [{ ...previous, date: 2000, recorded: 500 }]), true)
 })
 
 test('a review-only stream clip cannot steer personal recommendations', () => {

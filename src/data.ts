@@ -53,7 +53,11 @@ export async function fingerprint(file: File) {
 export const storeName = (uid?: string) => (uid ? 'optisense-' + uid : 'optisense')
 
 /** Read the history, after saving sessions or deleting one by ID. */
-export function sessions(change?: Session | Session[] | string, store = storeName()) {
+export function sessions(
+  change?: Session | Session[] | string,
+  store = storeName(),
+  insertOnly = false,
+) {
   return new Promise<Session[]>((resolve, reject) => {
     const req = indexedDB.open(store, 1)
     req.onupgradeneeded = () => req.result.createObjectStore('sessions', { keyPath: 'id' })
@@ -69,10 +73,20 @@ export function sessions(change?: Session | Session[] | string, store = storeNam
       let tx: IDBTransaction | undefined
       try {
         tx = db.transaction('sessions', change ? 'readwrite' : 'readonly')
-        tx.onerror = tx.onabort = () => reject(tx?.error ?? new Error('History transaction failed.'))
+        tx.onerror = tx.onabort = (event) => {
+          // A failed request bubbles before the transaction gets its own error.
+          const request = event.target as IDBRequest | IDBTransaction | null
+          reject(request?.error ?? tx?.error ?? new Error('History transaction failed.'))
+        }
         const table = tx.objectStore('sessions')
         if (typeof change === 'string') table.delete(change)
-        else if (change) for (const row of [change].flat()) table.put(row)
+        else if (change) {
+          for (const row of [change].flat()) {
+            // A recording might have been saved in another tab during the scan.
+            if (insertOnly) table.add(row)
+            else table.put(row)
+          }
+        }
         const result = table.getAll()
         tx.oncomplete = () => resolve(result.result)
       } catch (error) {

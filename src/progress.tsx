@@ -1,7 +1,7 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Hint, Picker } from './charts'
 import { playedAt, reach, sens, shortDate } from './data'
-import { summarize } from './optimizer'
+import { included, summarize } from './optimizer'
 import type { Session } from './types'
 
 // Colors stay apart for common kinds of color blindness on this background.
@@ -28,6 +28,7 @@ const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / value
 /** Oldest first. Samples, clips of other players and empty sessions say nothing about progress. */
 export function progressRows(history: Session[]): Row[] {
   return history
+    .map(included)
     .filter((s) => !s.demo && !s.reviewOnly && s.events.length > 0)
     .sort((a, b) => playedAt(a) - playedAt(b) || a.date - b.date)
     .map((session) => {
@@ -63,7 +64,7 @@ export function Progress({
 }) {
   const [mode, setMode] = useState('All modes')
   const [index, setIndex] = useState<number>()
-  const all = progressRows(history)
+  const all = useMemo(() => progressRows(history), [history])
   const modes = ['All modes', ...new Set(all.map((r) => r.session.mode))]
   const picked = modes.includes(mode) ? mode : 'All modes'
   const rows = all.filter((r) => picked === 'All modes' || r.session.mode === picked)
@@ -112,6 +113,11 @@ export function Progress({
       e.preventDefault()
       setIndex(Math.max(0, Math.min(n - 1, (index ?? (move > 0 ? -1 : n)) + move)))
     } else if (e.key === 'Enter' && at) choose(at.session)
+  }
+  function pointIndex(e: MouseEvent<HTMLDivElement>) {
+    const box = e.currentTarget.getBoundingClientRect()
+    const i = Math.round(((n - 1) * (e.clientX - box.left)) / box.width)
+    return Math.max(0, Math.min(n - 1, i))
   }
   return (
     <>
@@ -174,13 +180,9 @@ export function Progress({
             aria-label={`Accuracy, smoothness and score across ${n} sessions. Use the left and right arrow keys to read each one, and Enter to open it.`}
             onKeyDown={keys}
             onBlur={() => setIndex(undefined)}
-            onPointerMove={(e) => {
-              const box = e.currentTarget.getBoundingClientRect()
-              const i = Math.round(((n - 1) * (e.clientX - box.left)) / box.width)
-              setIndex(Math.max(0, Math.min(n - 1, i)))
-            }}
+            onPointerMove={(e) => setIndex(pointIndex(e))}
             onPointerLeave={() => setIndex(undefined)}
-            onClick={() => at && choose(at.session)}
+            onClick={(e) => choose(rows[pointIndex(e)].session)}
           >
             {[0, 25, 50, 75, 100].map((x) => (
               <div key={x} className="gridLine" style={{ bottom: x + '%' }}>
@@ -218,8 +220,11 @@ export function Progress({
             {series.map((s) =>
               rows.map((r, i) => {
                 const value = r.values[s.key]
-                // Points would merge into a thick line in a long history.
-                if (value === null || (n > 40 && i !== index)) return
+                if (value === null) return
+                // Hide dense points only where a line still represents the measurement.
+                const connected =
+                  rows[i - 1]?.values[s.key] != null || rows[i + 1]?.values[s.key] != null
+                if (n > 40 && i !== index && connected) return
                 return (
                   <i
                     key={s.key + r.session.id}

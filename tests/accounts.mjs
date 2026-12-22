@@ -344,6 +344,29 @@ try {
   await a.text('That email and password do not match an account.')
   step('account deletion')
 
+  // If an account cannot read its local database, it still must not display
+  // the history that was open before sign-in.
+  const visitor = await device()
+  await visitor.open()
+  await load(visitor, 5)
+  await visitor.text('Backup restored: 1 added.')
+  await visitor.account()
+  await visitor.click('Create an account')
+  await visitor.page.evaluate(() => {
+    const original = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (...args) {
+      if (this.name.startsWith('optisense-'))
+        throw new DOMException('Database closed', 'InvalidStateError')
+      return original.apply(this, args)
+    }
+  })
+  await visitor.enter('newplayer@example.com', password)
+  await visitor.text('newplayer@example.com')
+  await visitor.click('Close')
+  await visitor.button('Try a sample recording').waitFor()
+  assert.equal(await visitor.button('History').count(), 0)
+  step('account isolation after storage failure')
+
   assert.deepEqual(problems, [])
   console.log('Account checks passed.')
 } catch (error) {

@@ -184,7 +184,8 @@ export function AccountDialog({
         <div className="account">
           <p className="who">{account.email}</p>
           <p className="syncLine" role="status">
-            <StatusIcon status={status} /> {statusText[status]}
+            <StatusIcon status={status} />{' '}
+            {status === 'saved' && large > 0 ? 'Account sync finished.' : statusText[status]}
             {(status === 'error' || status === 'offline') && (
               <button className="link" onClick={retry}>
                 Try again

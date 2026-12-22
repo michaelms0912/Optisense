@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Upload, ChevronDown, X, Check } from 'lucide-react'
 import mark from '../desktop/mark.svg'
-import { clock, sens, shortDate } from './data'
+import { clock, playedAt, sens, shortDate } from './data'
 import { download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
 import { included, recommend } from './optimizer'
 import { History, Overview, Optimizer, Restore } from './dashboard'
@@ -69,7 +69,7 @@ function SessionPicker({
             <span className="truncate">
               {s.name}
               <small>
-                {shortDate(s.date)} · {sens(s.sensitivity)} sens
+                {shortDate(playedAt(s))} · {s.reviewOnly ? 'Review only' : sens(s.sensitivity) + ' sens'}
               </small>
             </span>
             {s.id === session.id && <Check className="lime" size={17} />}
@@ -105,6 +105,10 @@ function App() {
   }, [failed])
   useEffect(() => {
     // Another player's recordings must not stay open after switching accounts.
+    videos.current.clear()
+    ask(undefined)
+    show((dialog) => (dialog === 'account' ? dialog : undefined))
+    setNotice(undefined)
     open(undefined)
     setDemo(undefined)
     setWelcome(false)
@@ -151,11 +155,13 @@ function App() {
   async function finish(session: Session, file?: File) {
     if (session.demo) setDemo(session)
     else {
+      const editing = past.some((row) => row.id === session.id)
       try {
-        await library.put([session])
-      } catch {
-        if (past.some((row) => row.id === session.id))
-          throw new Error('Could not save changes. Your previous analysis is unchanged.')
+        await library.put([session], { insertOnly: !editing })
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'ConstraintError')
+          throw new Error('This recording is already saved in another tab. Reload to see it in History.')
+        if (editing) throw new Error('Could not save changes. Your previous analysis is unchanged.')
         library.hold(session)
         notify('Local storage unavailable. This analysis is temporary.')
       }
@@ -168,7 +174,9 @@ function App() {
     navigate('Overview')
   }
   async function keep(session: Session, file: File) {
-    await library.put([session]).catch(() => {
+    await library.put([session], { insertOnly: true }).catch((error) => {
+      if (error instanceof DOMException && error.name === 'ConstraintError')
+        throw new Error('Already in History')
       throw new Error('Could not save this recording. Check storage permissions.')
     })
     videos.current.set(session.id, file)
@@ -250,7 +258,7 @@ function App() {
     save: library.saveSettings,
     working(busy: boolean) {
       setScanning(busy)
-      if (busy && !raw) setWelcome(true)
+      if (!raw) setWelcome(busy)
     },
     done(session?: Session) {
       close()
@@ -351,6 +359,7 @@ function App() {
                 <h1>
                   {page === 'Overview' ? 'Session overview' : page}
                   {s.demo && <span className="badge">Sample clip</span>}
+                  {library.temporary.has(s.id) && <span className="badge">Temporary</span>}
                   {s.reviewOnly && page !== 'Progress' && <span className="badge">Review only</span>}
                 </h1>
                 <div className="meta">
@@ -414,6 +423,7 @@ function App() {
             {page === 'History' && (
               <History
                 list={list}
+                temporary={library.temporary}
                 choose={choose}
                 edit={edit}
                 backup={() =>

@@ -74,7 +74,7 @@ function Player({
   const [first, setFirst] = useState<HeadSample>()
   const [problem, setProblem] = useState('')
   const scene = useRef<HTMLDivElement>(null)
-  const displayed = useRef(event.time)
+  const [frameTime, display] = useState<number>()
   const video = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [overlay, toggle] = useState(true)
@@ -87,7 +87,9 @@ function Player({
   const pendingSeek = useRef<{ target: number; deadline: number; timer?: number } | null>(null)
   const t = event.time
   // Missed flicks can be anywhere, so adding one opens the whole recording.
-  const start = adding ? 0 : Math.max(0, t - 0.6)
+  // A manually marked flick can last up to one second. Keep its start reachable.
+  const markedStart = event.added ? event.trace?.[0]?.time : undefined
+  const start = adding ? 0 : Math.max(0, Math.min(t - 0.6, markedStart ?? t))
   const end = adding ? session.duration : Math.min(session.duration, t + 0.45)
   const [ratio, setRatio] = useState(session.width / session.height)
   const [ready, setReady] = useState(false)
@@ -114,7 +116,9 @@ function Player({
     window.clearTimeout(pendingSeek.current?.timer)
     // Nudge into the intended frame to avoid rounding down to the previous timestamp.
     const target = timeOrigin + Math.min(next + 0.0002, session.duration)
-    player.currentTime = target
+    // An identical seek may complete without presenting another frame.
+    if (player.seeking || Math.abs(player.currentTime - target) > 0.000002) player.currentTime = target
+    if (player.seeking) display(undefined)
     pendingSeek.current =
       timeOrigin > 0 && player.seeking ? { target, deadline: performance.now() + 8000 } : null
     setSeeking(player.seeking)
@@ -132,6 +136,7 @@ function Player({
         pending.timer = window.setTimeout(() => {
           if (pendingSeek.current !== pending) return
           player.currentTime = pending.target
+          if (player.seeking) display(undefined)
           if (!player.seeking) finishSeek()
         }, 100)
         return
@@ -143,53 +148,45 @@ function Player({
     setSeeking(false)
   }
   useEffect(() => {
-    if (ready) scrub(t)
-  }, [ready, t])
-  useEffect(() => {
     setFirst(undefined)
     setProblem('')
     if (mode === 'watch') return
     setRing(landingHead(event))
-    if (ready && mode === 'move') scrub(t)
   }, [mode, event])
-  useEffect(() => {
-    // Marked times come from the frame on screen, not the requested position.
-    if (!ready || !adding) return
-    const player = video.current!
-    let cancel = () => {}
-    const watch = () => {
-      cancel = nextFrame(player, (mediaTime) => {
-        displayed.current = mediaTime - timeOrigin
-        watch()
-      })
-    }
-    watch()
-    return () => cancel()
-  }, [ready, adding, timeOrigin])
   useEffect(() => {
     const player = video.current!
     player.playbackRate = parseFloat(rate)
   }, [rate, ready])
+  // Frame callbacks also run on paused seeks. Keep the animation-frame
+  // fallback dormant while paused on older browsers.
+  const nativeFrames = typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function'
+  const followFrames = ready && (nativeFrames || playing)
   useEffect(() => {
-    if (!ready || !playing) return
+    if (!followFrames) return
     const player = video.current!
     let cancel = () => {}
-    // The playback clock can run ahead of the decoded frame on slow machines.
-    // Anchor overlays to the frame submitted to the compositor.
+    // Keep the slider at the requested time while paused, but anchor the
+    // ring, frame steps and manual marks to the frame actually shown.
     function frame(mediaTime: number) {
-      if (player.paused) return
+      cancel = nextFrame(player, frame)
       const relativeTime = mediaTime - timeOrigin
+      display(relativeTime)
+      if (player.paused || player.seeking) return
       if (relativeTime >= end) {
         if (adding) player.pause()
         else scrub(t)
         return
       }
       seek(relativeTime)
-      cancel = nextFrame(player, frame)
     }
     cancel = nextFrame(player, frame)
     return () => cancel()
-  }, [ready, playing, end, t, timeOrigin, adding])
+  }, [followFrames, end, t, timeOrigin, adding])
+  useEffect(() => {
+    if (!ready) return
+    if (mode === 'add') video.current!.pause()
+    else scrub(t)
+  }, [ready, t, mode])
   function play() {
     const player = video.current!
     if (!player.paused) {
@@ -201,8 +198,20 @@ function Player({
       if (e.name !== 'AbortError') fail(true)
     })
   }
+  const shown = seeking || !nativeFrames ? time : (frameTime ?? time)
+  const frameReady = ready && !seeking && (!nativeFrames || frameTime !== undefined)
   const step = (direction: 1 | -1) => {
-    if (!adding) return stepTime(event, time, direction)
+    if (!adding) {
+      const target = stepTime(event, shown, direction)
+      if (
+        target === undefined &&
+        direction === -1 &&
+        markedStart !== undefined &&
+        shown > markedStart + 0.001
+      )
+        return markedStart
+      return target
+    }
     const target = time + direction / 60
     return target < 0 || target > end ? undefined : target
   }
@@ -211,7 +220,8 @@ function Player({
   const go = (target?: number) => {
     if (ready && target !== undefined) scrub(target)
   }
-  const head = ready && !seeking ? estimateHead(event, time) : undefined
+  const estimate = frameReady ? estimateHead(event, shown) : undefined
+  const head = event.added && estimate?.interpolated ? undefined : estimate
   useShortcuts({
     ' ': () => ready && play(),
     ArrowLeft: () => go(previous),
@@ -234,7 +244,7 @@ function Player({
   function mark() {
     const player = video.current!
     player.pause()
-    const here = { ...ring, time: Math.abs(displayed.current - time) < 0.1 ? displayed.current : time }
+    const here = { ...ring, time: shown }
     if (!first) {
       setFirst(here)
       return
@@ -252,7 +262,8 @@ function Player({
       : head.interpolated
         ? 'Between samples'
         : 'Head estimate'
-  const offset = Math.round((time - t) * 1000)
+  const offset = Math.round((shown - t) * 1000)
+  const awayFromLanding = mode === 'move' && Math.abs(shown - t) > 0.001
   // Keep the screen center fixed at 3× so the viewer can judge motion.
   const origin = '50% 50%'
   const spot = (p: { x: number; y: number; radius: number }): CSSProperties => ({
@@ -329,7 +340,7 @@ function Player({
         </small>
         <small className="stamp">
           {adding
-            ? clock(time) + '.' + String(Math.floor((time % 1) * 100)).padStart(2, '0')
+            ? clock(shown) + '.' + String(Math.floor((shown % 1) * 100)).padStart(2, '0')
             : offset === 0
               ? 'Landing'
               : (offset > 0 ? '+' : '') + offset + ' ms'}
@@ -394,11 +405,13 @@ function Player({
           {mode !== 'watch' && (
             <div className="fixing">
               <p role="status">
-                {mode === 'move'
-                  ? 'Click the center of the head, or drag the ring onto it. The flick is scored again when you save.'
-                  : !first
-                    ? 'Step 1 of 2: find the frame where your aim starts moving. Click the head, then set the start.'
-                    : `Step 2 of 2: started at ${clock(first.time)}. Move to the frame where your aim stops, click the head again, then add the flick.`}
+                {awayFromLanding
+                  ? 'Jump to Landing to correct the head position on that frame.'
+                  : mode === 'move'
+                    ? 'Click the center of the head, or drag the ring onto it. The flick is scored again when you save.'
+                    : !first
+                      ? 'Step 1 of 2: find the frame where your aim starts moving. Click the head, then set the start.'
+                      : `Step 2 of 2: started at ${clock(first.time)}. Move to the frame where your aim stops, click the head again, then add the flick.`}
               </p>
               {adding && (
                 <label>
@@ -425,7 +438,7 @@ function Player({
                 )}
                 <button
                   className="btn primary"
-                  disabled={!ready || seeking}
+                  disabled={!frameReady || awayFromLanding}
                   onClick={() => (mode === 'move' ? move(ring, ratio) : mark())}
                 >
                   {mode === 'move' ? 'Save position' : first ? 'Add flick' : 'Set start'}
@@ -475,8 +488,10 @@ export function Replays({
   const [error, setError] = useState('')
   const [mode, setMode] = useState<Mode>('watch')
   const list = useRef<HTMLDivElement>(null)
-  const replace = (next: AimEvent) =>
+  const replace = (next: AimEvent) => {
+    if (filter !== 'All flicks' && filter !== labels[next.outcome]) setFilter('All flicks')
     revise({ ...session, events: session.events.map((e) => (e.time === event.time ? next : e)) })
+  }
   const exclude = () => {
     const { ignored, ...rest } = event
     replace(ignored ? rest : { ...rest, ignored: true })
@@ -496,7 +511,7 @@ export function Replays({
   useShortcuts({
     n: () => select(filtered[position + 1]),
     p: () => select(filtered[position - 1]),
-    x: exclude,
+    ...(mode !== 'add' && { x: exclude }),
   })
   return (
     <div className="pair replays">
@@ -565,20 +580,20 @@ export function Replays({
                     Move ring
                   </button>
                 )}
-                {event.added ? (
+                {event.added && session.events.length > 1 && (
                   <button
                     className="smallBtn"
-                    onClick={() =>
-                      revise({ ...session, events: session.events.filter((e) => e.time !== event.time) })
-                    }
+                    onClick={() => {
+                      setFilter('All flicks')
+                      revise({ ...session, events: session.events.filter((e) => e !== event) })
+                    }}
                   >
                     Remove flick
                   </button>
-                ) : (
-                  <button className="smallBtn" onClick={exclude}>
-                    {event.ignored ? 'Restore flick' : 'Exclude flick'}
-                  </button>
                 )}
+                <button className="smallBtn" onClick={exclude}>
+                  {event.ignored ? 'Restore flick' : 'Exclude flick'}
+                </button>
               </div>
             </div>
             <div className="metric">

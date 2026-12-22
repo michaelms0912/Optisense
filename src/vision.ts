@@ -1,4 +1,11 @@
+import { PersonFilter } from './person'
 import type { Area, Color, DetectedEvent, HeadSample } from './types'
+
+// Subtracting fractional frame timestamps can move an exact boundary by a
+// few ulps, e.g. 0.55 - 0.2 > 0.35. One nanosecond is below decoder precision.
+const TIME_EPSILON = 1e-9
+export const MAX_TRACK_GAP = 0.12 + TIME_EPSILON
+const FOLLOW_UP = 0.35
 
 // Distances in the detector are expressed in a 640-pixel-wide reference frame.
 export interface Head {
@@ -20,13 +27,16 @@ function offset(a: Head): number {
 // survive. A 2px cell also bridges small holes left by video compression.
 export class Outlines {
   private cells = new Uint8Array(0)
-  private redPixels = new Uint16Array(0)
+  private pixelCounts = new Uint16Array(0)
   private queue = new Uint32Array(0)
   private blocked = new Uint8Array(0)
   private size = ''
   private readonly ignore: readonly Area[]
 
-  constructor(ignore: readonly Area[] = []) {
+  constructor(
+    ignore: readonly Area[] = [],
+    private readonly person = new PersonFilter(),
+  ) {
     this.ignore = ignore
   }
 
@@ -49,16 +59,16 @@ export class Outlines {
     const rows = Math.ceil(h / step) + 2
     if (this.cells.length !== rows * cols) {
       this.cells = new Uint8Array(rows * cols)
-      this.redPixels = new Uint16Array(rows * cols)
+      this.pixelCounts = new Uint16Array(rows * cols)
       this.queue = new Uint32Array(rows * cols)
     }
     if (this.size !== w + 'x' + h) {
       this.size = w + 'x' + h
       this.block(w, h, step, cols, rows)
     }
-    const { cells, redPixels, queue, blocked } = this
+    const { cells, pixelCounts, queue, blocked } = this
     cells.fill(0)
-    if (color === 'red') redPixels.fill(0)
+    pixelCounts.fill(0)
     const x0 = Math.floor(0.08 * w),
       y0 = Math.floor(0.13 * h),
       y1 = Math.ceil(0.84 * h)
@@ -69,23 +79,28 @@ export class Outlines {
         const r = rgba[i],
           g = rgba[i + 1],
           b = rgba[i + 2]
-        if (r < 125 || rgba[i + 3] < 128) continue
+        if (r < 90 || rgba[i + 3] < 128) continue
         const matches =
           color === 'red'
-            ? r - g > 48 && r - b > 38 && Math.abs(g - b) < 75
+            ? r - g > 27 && r - b > 16 && Math.abs(g - b) < 85
             : color === 'purple'
-              ? b >= 150 && r - g > 35 && b - g > 54
-              : g >= 125 && r - b > 54 && g - b > 54 && Math.abs(r - g) < 68
+              ? b >= 130 && r - g > 32 && b - g > 50
+              : g >= 110 && r - b > 40 && g - b > 40 && Math.abs(r - g) < 68
         if (matches) {
           const index = row + Math.floor(x / step)
           if (blocked[index]) continue
           // Keep weak boundary pixels connected after compression, but require
-          // some distinctly red outline within each component. Raising the
+          // some distinctly colored outline within each component. Raising the
           // threshold on every pixel fragments large skins into small targets.
-          const strong = color !== 'red' || (r >= 165 && r - Math.max(g, b) >= 85)
+          const strong =
+            color === 'red'
+              ? r >= 155 && r - Math.max(g, b) >= 70
+              : color === 'yellow'
+                ? r >= 125 && g >= 125 && Math.min(r, g) - b > 54
+                : r >= 125 && b >= 150 && r - g > 35 && b - g > 54
           cells[index] |= strong ? 3 : 1
-          if (color === 'red') redPixels[index]++
-          count++
+          pixelCounts[index]++
+          if (strong) count++
         }
       }
     }
@@ -96,11 +111,19 @@ export class Outlines {
     const unit = step * scale
     const heads: Head[] = []
     const neighbors = [-cols - 1, -cols, -cols + 1, -1, 1, cols - 1, cols, cols + 1]
+    // A compressed outline can disappear briefly along an arm or shoulder.
+    // Only bridge narrow gaps so nearby targets stay separate.
+    const links = neighbors.slice()
+    for (let k = 2; k <= 3; k++) {
+      for (let dx = -1; dx <= 1; dx++) links.push(-k * cols + dx, k * cols + dx)
+    }
+    links.push(-2, 2)
     for (let index = 0; index < cells.length; index++) {
-      if (!cells[index]) continue
-      // The padded empty border makes these eight neighbors safe to read.
-      let strongCells = cells[index] >> 1
-      cells[index] = 0
+      // Only a strong pixel can start a search. Clear the unvisited bit
+      // while keeping the strength bit for center estimation below.
+      if (cells[index] !== 3) continue
+      let strongCells = 1
+      cells[index] = 2
       queue[0] = index
       let n = 1,
         left = cols,
@@ -115,11 +138,11 @@ export class Outlines {
         right = Math.max(right, x)
         top = Math.min(top, y)
         bottom = Math.max(bottom, y)
-        for (const delta of neighbors) {
+        for (const delta of links) {
           const next = cell + delta
-          if (cells[next]) {
+          if (cells[next] & 1) {
             strongCells += cells[next] >> 1
-            cells[next] = 0
+            cells[next] &= 2
             queue[n++] = next
           }
         }
@@ -139,33 +162,60 @@ export class Outlines {
       )
         continue
 
-      // Spectator X-rays can show filled red silhouettes behind walls. Count
-      // cells surrounded by solid red in all eight directions. Thin outlines
+      // Spectator X-rays can show filled silhouettes behind walls. Count
+      // cells surrounded by solid color in all eight directions. Thin outlines
       // have little or no such interior. Skip very small, unresolved shapes.
-      if (color === 'red' && n >= 40) {
+      if (n >= 40) {
         let interior = 0
         const full = step * step
         for (let j = 0; j < n && interior * 4 < n; j++) {
           const cell = queue[j]
-          if (redPixels[cell] !== full) continue
+          if (pixelCounts[cell] !== full) continue
           let k = 0
-          while (k < neighbors.length && redPixels[cell + neighbors[k]] === full) k++
+          while (k < neighbors.length && pixelCounts[cell + neighbors[k]] === full) k++
           if (k === neighbors.length) interior++
         }
         if (interior * 4 >= n) continue
       }
 
+      // Plain sign frames, poles and glowing rings can be tall and hollow.
+      // A person's head and legs rarely mirror each other this closely.
+      let unmatched = 0
+      for (let j = 0; j < n && unmatched * 12 <= n; j++) {
+        const cell = queue[j]
+        const reflected = cell + (top + bottom - 2 * Math.floor(cell / cols)) * cols
+        if (!pixelCounts[reflected]) unmatched++
+      }
+      if (unmatched * 12 <= n) continue
+
       // Locate the head from the top strip, so a weapon extending sideways
       // below the shoulders does not shift the estimate toward the weapon.
       let first = cols,
-        last = 0
+        last = 0,
+        strongLeft = cols,
+        strongRight = 0
       for (let j = 0; j < n; j++) {
-        if (Math.floor(queue[j] / cols) - top > (bottom - top) * 0.16) continue
-        first = Math.min(first, queue[j] % cols)
-        last = Math.max(last, queue[j] % cols)
+        const cell = queue[j]
+        if (Math.floor(cell / cols) - top > (bottom - top) * 0.16) continue
+        const x = cell % cols
+        first = Math.min(first, x)
+        last = Math.max(last, x)
+        if (cells[cell] & 2) {
+          strongLeft = Math.min(strongLeft, x)
+          strongRight = Math.max(strongRight, x)
+        }
       }
+      const center = ((first + last - 1) * step) / 2
+      const score = this.person.score(rgba, w, h, color, center, (top - 1) * step, height / scale)
+      if (score < 0) continue
+      // A halo on one side of a compressed outline can shift the ring.
+      // Refine only when the strong edge spans most of the head.
+      const headX =
+        strongRight > strongLeft && strongRight - strongLeft >= (last - first) * 0.6
+          ? ((strongLeft + strongRight - 1) * unit) / 2
+          : center * scale
       heads.push({
-        x: ((first + last - 1) * unit) / 2 - 320,
+        x: headX - 320,
         y: (top - 1) * unit + height * 0.1 - (h * scale) / 2,
         radius: height * 0.073,
         t,
@@ -185,7 +235,7 @@ function followUp(path: Head[], stop: number) {
     moving = false,
     dx = 0,
     dy = 0
-  for (let i = stop; i < path.length && path[i].t - land.t <= 0.35; i++) {
+  for (let i = stop; i < path.length && path[i].t - land.t <= FOLLOW_UP + TIME_EPSILON; i++) {
     const p = path[i]
     hits += Number(offset(p) <= p.radius)
     count++
@@ -204,7 +254,7 @@ function followUp(path: Head[], stop: number) {
       dx = sx
       dy = sy
       pivot = p
-    } else if (p.t - pivot.t > 0.07) {
+    } else if (p.t - pivot.t > 0.07 + TIME_EPSILON) {
       moving = false
     }
   }
@@ -225,8 +275,8 @@ function replayTrace(path: Head[], stop: number, frameHeight: number): HeadSampl
   const time = path[stop].t
   let first = stop,
     last = stop
-  while (first > 0 && time - path[first - 1].t <= TRACE_BEFORE + 1e-9) first--
-  while (last + 1 < path.length && path[last + 1].t - time <= TRACE_AFTER + 1e-9) last++
+  while (first > 0 && time - path[first - 1].t <= TRACE_BEFORE + TIME_EPSILON) first--
+  while (last + 1 < path.length && path[last + 1].t - time <= TRACE_AFTER + TIME_EPSILON) last++
 
   const trace: HeadSample[] = []
   function add(p: Head) {
@@ -258,7 +308,7 @@ function measure(
     const prev = path[i - 1],
       p = path[i],
       dt = p.t - a.t
-    if (dt > MAX_FLICK) return null
+    if (dt > MAX_FLICK + TIME_EPSILON) return null
     const step = distance(prev, p)
     travel += step
     largest = Math.max(largest, step)
@@ -266,12 +316,16 @@ function measure(
     // Look ahead at least 25ms when possible to tolerate pixel quantization
     // at high frame rates and avoid counting one identical frame as a stop.
     let j = i + 1
-    while (j < path.length - 1 && path[j].t - p.t < 0.025) j++
+    while (j < path.length - 1 && path[j].t - p.t < 0.025 - TIME_EPSILON) j++
     const ahead = path[j]
     const approach = ((p.x - ahead.x) * a.x + (p.y - ahead.y) * a.y) / initial
     const next = path[i + 1]
     const immediate = ((p.x - next.x) * a.x + (p.y - next.y) * a.y) / initial
+    // A sweep that turns across the crosshair can lose all forward speed
+    // without stopping. Allow a head radius of sideways noise.
+    const lateral = ((p.x - next.x) * a.y - (p.y - next.y) * a.x) / initial
     if (
+      Math.abs(lateral) > Math.max(p.radius, Math.abs(immediate), peak * (next.t - p.t) * 0.4) ||
       immediate > 2 ||
       approach / (ahead.t - p.t) > peak * 0.13 ||
       immediate / (next.t - p.t) > peak * 0.13
@@ -282,7 +336,7 @@ function measure(
     const along = (p.x * a.x + p.y * a.y) / initial
     const across = (p.x * a.y - p.y * a.x) / initial
     if (
-      dt < 0.035 ||
+      dt < 0.035 - TIME_EPSILON ||
       largest > 0.85 * displacement ||
       displacement < 18 ||
       displacement / dt < 90 ||
@@ -316,7 +370,6 @@ interface Track {
 }
 
 const MAX_TARGETS = 8
-const MAX_GAP = 0.12
 
 function matchCost(path: Head[], p: Head) {
   const last = path[path.length - 1]
@@ -339,7 +392,7 @@ function matchCost(path: Head[], p: Head) {
 export class Analyzer {
   private readonly color: Color
   private readonly outlines: Outlines
-  private readonly events: DetectedEvent[] = []
+  private readonly events: { event: DetectedEvent; distance: number }[] = []
   private tracks: Track[] = []
   private height = 0
   private lastTime = -Infinity
@@ -354,11 +407,12 @@ export class Analyzer {
       throw new Error('Expected a complete RGBA frame.')
     }
     if (!Number.isFinite(timeSeconds) || timeSeconds <= this.lastTime) return
-    const continuous = timeSeconds - this.lastTime <= MAX_GAP && this.height === (640 * height) / width
+    const continuous =
+      timeSeconds - this.lastTime <= MAX_TRACK_GAP && this.height === (640 * height) / width
     this.lastTime = timeSeconds
     this.tracks = this.tracks.filter((track) => {
       const last = track.path[track.path.length - 1]
-      if (continuous && timeSeconds - last.t <= MAX_GAP) return true
+      if (continuous && timeSeconds - last.t <= MAX_TRACK_GAP) return true
       this.flush(track)
       return false
     })
@@ -411,21 +465,24 @@ export class Analyzer {
   private flush(track: Track, before = Infinity) {
     const path = track.path
     let i = 0
-    for (; i < path.length - 2 && path[i].t < before; i++) {
+    for (; i < path.length - 2 && path[i].t < before - TIME_EPSILON; i++) {
       const a = path[i],
         b = path[i + 1]
-      if (a.t < track.nextStart || offset(a) - offset(b) < Math.max(1, (b.t - a.t) * 70)) continue
+      if (a.t < track.nextStart - TIME_EPSILON || offset(a) - offset(b) < Math.max(1, (b.t - a.t) * 70))
+        continue
       const event = measure(path, i, this.height, track.appeared && track.nextStart === -Infinity)
       if (event) {
-        this.events.push(event)
-        track.nextStart = event.time + 0.35
+        // Compare distances in reference pixels. Stored x and y offsets use
+        // different denominators, and the aspect ratio can change later.
+        this.events.push({ event, distance: Math.hypot(event.x * 640, event.y * this.height) })
+        track.nextStart = event.time + FOLLOW_UP
       }
     }
     if (before !== Infinity) {
       // The next event may need earlier observations for its replay. Retain
       // only that context, and never evaluate those starts a second time.
       track.nextStart = Math.max(track.nextStart, before)
-      while (i > 0 && before - path[i - 1].t <= TRACE_BEFORE + 1e-9) i--
+      while (i > 0 && before - path[i - 1].t <= TRACE_BEFORE + TIME_EPSILON) i--
       path.splice(0, i)
       track.appeared = false
     }
@@ -434,18 +491,18 @@ export class Analyzer {
   finish(): DetectedEvent[] {
     for (const track of this.tracks) this.flush(track)
     this.tracks = []
-    this.events.sort((a, b) => a.time - b.time)
+    this.events.sort((a, b) => a.event.time - b.event.time)
     // Several outlines can move toward center together during a camera pan.
     // Only retain the nearest landing for a single movement.
-    const result: DetectedEvent[] = []
-    for (const event of this.events) {
+    const result: typeof this.events = []
+    for (const landing of this.events) {
       const latest = result.at(-1)
-      if (!latest || event.time - latest.time > 0.18) {
-        result.push(event)
-      } else if (Math.hypot(event.x, event.y) < Math.hypot(latest.x, latest.y)) {
-        result[result.length - 1] = event
+      if (!latest || landing.event.time - latest.event.time > 0.18 + TIME_EPSILON) {
+        result.push(landing)
+      } else if (landing.distance < latest.distance) {
+        result[result.length - 1] = landing
       }
     }
-    return result
+    return result.map(({ event }) => event)
   }
 }

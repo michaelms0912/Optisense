@@ -176,10 +176,12 @@ export function Performance({ session }: { session: Session }) {
   const [metric, setMetric] = useState('Accuracy')
   const [index, setIndex] = useState<number>()
   const key = metric === 'Accuracy' ? 'accurate' : metric === 'Tracking' ? 'tracking' : 'smoothness'
-  const total = session.events.length
+  // A hand-marked landing has an outcome, but no measured path.
+  const events = key === 'accurate' ? session.events : session.events.filter((e) => e[key] != null)
+  const total = events.length
   const n = Math.min(22, Math.ceil(total / 7))
   const groups = Array.from({ length: n }, (_, i) =>
-    session.events.slice(Math.floor((i * total) / n), Math.floor(((i + 1) * total) / n)),
+    events.slice(Math.floor((i * total) / n), Math.floor(((i + 1) * total) / n)),
   )
   const data = groups.map((group) => summarize(group)[key])
   const line = path(data, 600, 140, 100, 0)
@@ -199,7 +201,11 @@ export function Performance({ session }: { session: Session }) {
         />
       </div>
       {n < 2 ? (
-        <p>Analyze at least 8 flicks to see a trend.</p>
+        <p>
+          {key === 'accurate'
+            ? 'Analyze at least 8 flicks to see a trend.'
+            : 'This trend needs at least 8 automatically detected flicks.'}
+        </p>
       ) : (
         <div
           className="graph"

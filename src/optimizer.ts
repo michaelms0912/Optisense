@@ -1,3 +1,4 @@
+import { playedAt } from './data'
 import type { AimEvent, Session, Settings } from './types'
 
 export interface Summary {
@@ -25,7 +26,7 @@ export interface Comparison {
   count: number
   accurate: number
   flickMs: number
-  smoothness: number
+  smoothness: number | null
   score: number // mean across full trials once qualified, otherwise provisional
   qualified: boolean // repeated trials with enough events
 }
@@ -79,6 +80,8 @@ export function summarize(events: Events): Summary {
     // A score drop alone can reflect harder targets. Require deteriorating control too.
     fatigue =
       ordered[ordered.length - 1]!.time - ordered[0]!.time >= 120 &&
+      first.some(measured) &&
+      last.some(measured) &&
       performanceScore(first) - performanceScore(last) >= 10 &&
       (mean(known(last, 'jitter')) - mean(known(first, 'jitter')) >= 8 ||
         mean(known(first, 'smoothness')) - mean(known(last, 'smoothness')) >= 8)
@@ -141,6 +144,7 @@ export function compare(current: Session, history: Session[]): Comparison[] {
       const repeats = group.filter((s) => s.events.length >= 15)
       const qualified = repeats.length >= 2 && repeats.reduce((n, s) => n + s.events.length, 0) >= 40
       const events = group.flatMap((s) => s.events)
+      const smoothness = known(events, 'smoothness')
       // Pool descriptive stats. Score full trials equally so neither one long match
       // nor a handful of short clips can determine the winner of a repeated test.
       const score = Math.round(
@@ -154,7 +158,7 @@ export function compare(current: Session, history: Session[]): Comparison[] {
         score,
         accurate: Math.round(rate(events, 'accurate')),
         flickMs: Math.round(mean(events.map((e) => e.flickMs))),
-        smoothness: Math.round(mean(known(events, 'smoothness'))),
+        smoothness: smoothness.length ? Math.round(mean(smoothness)) : null,
       }
     })
     .sort((a, b) => b.score - a.score || a.sensitivity - b.sensitivity)
@@ -246,7 +250,21 @@ function coach(current: Session, summary: Summary, previous: Events) {
 }
 
 function excess(events: Events) {
-  return rate(events, 'over') - rate(events, 'under')
+  // Subtract counts before dividing so exact 5- and 15-point cutoffs
+  // aren't lost to rounding when subtracting two fractional percentages.
+  let balance = 0
+  for (const event of events) {
+    if (event.outcome === 'over') balance++
+    if (event.outcome === 'under') balance--
+  }
+  return events.length ? (100 * balance) / events.length : 0
+}
+
+function changePercent(current: number, target: number) {
+  const change = 100 * (target / current - 1)
+  // The UI uses zero to mean "keep current". Even 9.999 → 10.000
+  // is a real adjustment, so preserve hundredths for small steps.
+  return Number(change.toFixed(Math.abs(change) < 0.1 ? 2 : 1))
 }
 
 // Evidence heuristic, not a calibrated probability. Cap single-session confidence.
@@ -269,7 +287,7 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     }
   const all = matched(current, history)
   const trials = all.filter((s) => s.sensitivity === current.sensitivity)
-  const previous = trials.filter((s) => s.date < current.date).flatMap((s) => s.events)
+  const previous = trials.filter((s) => playedAt(s) < playedAt(current)).flatMap((s) => s.events)
   const events = trials.flatMap((s) => s.events)
   const n = events.length
   const summary = summarize(current.events)
@@ -283,7 +301,7 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     confidence = evidence,
   ): Recommendation => ({
     sensitivity,
-    adjustment: Number((100 * (sensitivity / current.sensitivity - 1)).toFixed(1)),
+    adjustment: changePercent(current.sensitivity, sensitivity),
     confidence,
     range,
     reason,
@@ -307,7 +325,20 @@ export function recommend(current: Session, history: Session[]): Recommendation 
   const qualified = compare(current, history).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
   if (baseline && qualified.length >= 2) {
-    const best = qualified[0]!
+    // When two disjoint bands tie, prefer the one containing the current setting.
+    const best = baseline.score === qualified[0]!.score ? baseline : qualified[0]!
+    const winners = all.filter((s) => s.sensitivity === best.sensitivity && s.events.length >= 15)
+    const support = Math.min(evidence, confidence(winners))
+    const keep = best.score - baseline.score <= 3
+    // Compare scores at the same precision as the baseline. Mixed trials
+    // cannot establish a supported range, even when the mean looks better.
+    if (!keep && winners.some((s) => Math.round(performanceScore(s.events)) <= baseline.score)) {
+      return result(
+        'The leading setting had mixed results. Repeat both settings before switching.',
+        current.sensitivity,
+        Math.min(evidence, 45),
+      )
+    }
     // Never span a tested setting known to be substantially worse.
     const ordered = qualified.sort((a, b) => a.sensitivity - b.sensitivity)
     let low = ordered.indexOf(best)
@@ -315,21 +346,12 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     while (low > 0 && best.score - ordered[low - 1]!.score <= 3) low--
     while (high + 1 < ordered.length && best.score - ordered[high + 1]!.score <= 3) high++
     range = [ordered[low]!.sensitivity, ordered[high]!.sensitivity]
-    const winners = all.filter((s) => s.sensitivity === best.sensitivity && s.events.length >= 15)
-    const support = Math.min(evidence, confidence(winners))
-    if (best.score - baseline.score <= 3)
+    if (keep)
       return result(
         'Your setting is within three score points of the best repeated test.',
         current.sensitivity,
         support,
       )
-    if (winners.some((s) => performanceScore(s.events) <= baseline.score)) {
-      return result(
-        'The leading setting had mixed results. Repeat both settings before switching.',
-        current.sensitivity,
-        Math.min(evidence, 45),
-      )
-    }
     return result(
       `This setting scored ${best.score - baseline.score} points higher across repeated tests.`,
       best.sensitivity,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { SquareDashed, X } from 'lucide-react'
 import { MAX_AREAS } from './backup'
 import { clock } from './data'
+import { thumbnails } from './thumbnails'
 import type { Area, Color } from './types'
 import { sampleFrames, type PreviewFrame } from './video'
 import { Outlines } from './vision'
@@ -83,12 +84,7 @@ export function Preview({
   const count = (c: Color) => found.get(c)!.filter((list) => list.length).length
   const hits = count(color)
   const better = palette.find((c) => c !== color && hits === 0 && count(c) >= 2)
-  // Show frames with detections first, then fill up with evenly spaced ones.
-  const ranked = frames
-    .map((frame, i) => ({ frame, heads: heads[i] }))
-    .sort((a, b) => Number(b.heads.length > 0) - Number(a.heads.length > 0))
-    .slice(0, 8)
-    .sort((a, b) => a.frame.time - b.frame.time)
+  const ranked = thumbnails(frames.map((frame, i) => ({ frame, heads: heads[i] })))
   const shown = ranked.find((r) => r.frame === picked) ?? ranked.find((r) => r.heads.length) ?? ranked[0]
 
   const point = (e: PointerEvent<HTMLElement>) => {

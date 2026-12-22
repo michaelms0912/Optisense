@@ -232,11 +232,14 @@ function GuidedTest({
   setTrial: (trial?: Trial) => void
   start: () => void
 }) {
-  const [second, setSecond] = useState(
-    sens(advice.adjustment ? advice.sensitivity : session.sensitivity * 0.95),
-  )
+  const [second, setSecond] = useState(() => {
+    const suggested = sens(advice.adjustment ? advice.sensitivity : session.sensitivity * 0.95)
+    const current = Number(sens(session.sensitivity))
+    if (Number(suggested) !== current) return suggested
+    return sens(current > 0.001 ? current - 0.001 : 0.002)
+  })
   const [problem, setProblem] = useState('')
-  if (!trial)
+  if (!trial || session.demo)
     return (
       <section className="card notes guided">
         <h2>Guided test</h2>
@@ -309,8 +312,8 @@ function GuidedTest({
       </ol>
       <p>
         {settings.mode} at {settings.dpi} DPI, {settings.width} × {settings.height}, {settings.polling}{' '}
-        Hz, {settings.color} outlines, {settings.quality} analysis. Runs with other settings do not
-        count.
+        Hz, {settings.color} outlines, {settings.quality} analysis. Record new runs in the order shown
+        with these settings.
       </p>
       {next !== undefined && short.length > 0 && (
         <p role="status">
@@ -425,7 +428,7 @@ export function Optimizer({
                   <td>{row.count}</td>
                   <td>{row.accurate}%</td>
                   <td>{row.flickMs} ms</td>
-                  <td>{row.smoothness}</td>
+                  <td>{row.smoothness ?? '—'}</td>
                   <td className="lime">{row.score}</td>
                   <td>{row.qualified ? 'Repeated' : 'Collecting'}</td>
                 </tr>
@@ -439,7 +442,9 @@ export function Optimizer({
               (range[0] === range[1]
                 ? 'setting ' + sens(range[0])
                 : 'range ' + range.map(sens).join(' – '))
-            : 'Repeat at least two settings including your current one to estimate a range.'}
+            : rows.filter((row) => row.qualified).length >= 2
+              ? 'Repeat the tests to confirm a range.'
+              : 'Repeat at least two settings including your current one to estimate a range.'}
         </p>
       </section>
       <section className="card notes">
@@ -473,6 +478,7 @@ export function Restore({ restore, className }: { restore: (file: File) => void;
 
 export function History({
   list,
+  temporary,
   choose,
   edit,
   remove,
@@ -481,6 +487,7 @@ export function History({
   exportCsv,
 }: {
   list: Session[]
+  temporary: ReadonlySet<string>
   choose: (session: Session) => void
   edit: (session: Session) => void
   remove: (session: Session) => void
@@ -542,6 +549,7 @@ export function History({
                     <small>
                       {s.mode}
                       {!s.reviewOnly && ' · ' + s.dpi + ' DPI'}
+                      {temporary.has(s.id) && ' · Temporary'}
                     </small>
                   </td>
                   <td title={'Analyzed ' + shortDate(s.date)}>{shortDate(playedAt(s))}</td>
@@ -551,8 +559,8 @@ export function History({
                     {!s.reviewOnly && <small>{reach(s)}</small>}
                   </td>
                   <td>{m.count}</td>
-                  <td>{m.accurate}%</td>
-                  <td>{m.score}</td>
+                  <td>{m.count ? m.accurate + '%' : '—'}</td>
+                  <td>{m.count ? m.score : '—'}</td>
                   <td>
                     {!s.demo && (
                       <div className="actions">
