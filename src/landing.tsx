@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { colors, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
 import events from './sample-events.json'
-import mouse from './mouse.webp'
-import target from './target.webp'
+import { AccentChoices, MousePhoto } from './appearance'
+import { FlickTarget } from './charts'
 import mark from '../desktop/mark.svg'
 
 const reduceMotion = '(prefers-reduced-motion: reduce)'
@@ -69,7 +69,7 @@ function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }
   return (
     <div className="productStage">
       <div className="mouseSetup">
-        <img src={mouse} alt="" width="1983" height="793" fetchPriority="high" />
+        <MousePhoto primary />
         <svg className="leaders" aria-hidden="true" viewBox="0 0 1000 400" fill="none">
           <path d="M248 168 162 82H53" pathLength="1" />
           <path className="wideLeader" d="M787 249 898 138H965" pathLength="1" />
@@ -188,13 +188,7 @@ function AimPath({ event }: { event: (typeof events)[number] }) {
         role="img"
         aria-label={`Flick to the ${event.direction}. Crosshair landed ${distance} pixels from the center of the head.`}
       >
-        <image href={target} x="-172" y="-145" width="344" height="344" opacity=".82" />
-        <g fill="none" stroke="#696a6e" strokeWidth=".8">
-          <path d="M-360 0H360M0 -167V167" strokeDasharray="2 6" />
-          <circle r="138" opacity=".45" />
-          <circle r="149" strokeDasharray="1 7" />
-          <path d="M-110 -96v-36h36M110 -96v-36h-36M-110 96v36h36M110 96v36h-36" stroke="#dadbdf" />
-        </g>
+        <FlickTarget />
         <circle
           r={event.trace.at(-1)!.radius * scale}
           fill="none"
@@ -375,7 +369,7 @@ export function Landing({
               <h1 id="introTitle">
                 Dial in your sensitivity<span>.</span>
               </h1>
-              <p>Review your Valorant flicks and find a sensitivity that fits.</p>
+              <p>See where your Valorant flicks land and what to try next.</p>
               <div className="startActions">
                 <button className="btn primary" onClick={choose} disabled={!!problem}>
                   <svg
@@ -406,7 +400,7 @@ export function Landing({
               {problem && <p className="unavailable">{problem}</p>}
             </div>
             <MouseSetup settings={settings} edit={showSettings} />
-            <div className="heroFoot">
+            <div className="heroFoot siteWidth">
               <div className="privateNote">
                 <svg
                   viewBox="0 0 16 18"
@@ -419,9 +413,15 @@ export function Landing({
                 >
                   <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
                 </svg>
-                Your recordings stay on this device.
+                Videos stay on this device.
               </div>
-              <button aria-label="Scroll to flick breakdown" onClick={() => jumpTo('breakdown')}>
+              <AccentChoices compact />
+              <button
+                className="jump"
+                aria-label="Scroll to flick breakdown"
+                onClick={() => jumpTo('breakdown')}
+              >
+                <span>Flick breakdown</span>
                 <Chevron />
               </button>
             </div>

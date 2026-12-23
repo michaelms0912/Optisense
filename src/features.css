@@ -21,7 +21,7 @@ dialog:has(.aimTools) .dialogContent {
   bottom: 12px;
   top: auto;
   text-transform: capitalize;
-  border-left: 2px solid var(--lime);
+  border-left: 2px solid #b7f769;
 }
 .screen .certainty.medium {
   border-color: #eac06c;
@@ -124,7 +124,7 @@ dialog:has(.aimTools) .dialogContent {
   }
   .topbar:not(.front) nav button {
     min-height: 36px;
-    justify-content: center;
+    text-align: center;
     font-size: 12px;
   }
   .topbar .openSettings span {

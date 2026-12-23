@@ -49,11 +49,6 @@ dialog:has(.manual) {
   border-radius: 12px;
   background: #222225;
 }
-.accentChoices i {
-  border-radius: 50%;
-  width: 18px;
-  height: 18px;
-}
 :is(dialog, .entry) .btn {
   padding-inline: 19px;
   border-radius: 100px;

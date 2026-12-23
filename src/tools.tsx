@@ -1,16 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Settings } from './types'
-import {
-  accents,
-  convertSensitivity,
-  padFit,
-  readAppearance,
-  standardSight,
-  yaw,
-  type Accent,
-  type Game,
-  type Sight,
-} from './toolModel'
+import { AccentChoices, MousePhoto, useAppearance, saveAppearance } from './appearance'
+import { convertSensitivity, padFit, standardSight, yaw, type Game, type Sight } from './toolModel'
 import './tools.css'
 
 const games = Object.keys(yaw) as Game[]
@@ -226,22 +217,6 @@ function Mousepad({ cm }: { cm?: number }) {
   )
 }
 
-const storageKey = 'optisense.appearance'
-function loadAppearance() {
-  try {
-    return readAppearance(localStorage.getItem(storageKey))
-  } catch {
-    return readAppearance(null)
-  }
-}
-let appearance = loadAppearance()
-function applyAccent(accent: Accent) {
-  const root = document.documentElement
-  root.style.setProperty('--lime', accents[accent])
-  root.toggleAttribute('data-custom-accent', accent !== 'Lime')
-}
-if (typeof document !== 'undefined') applyAccent(appearance.accent)
-
 function SightGraphic({ sight }: { sight: Sight }) {
   const { length, gap, thickness, color, dot, outline } = sight
   const path = `M${gap} 0h${length} M-${gap} 0h-${length} M0 ${gap}v${length} M0 -${gap}v-${length}`
@@ -263,30 +238,14 @@ function SightGraphic({ sight }: { sight: Sight }) {
 
 /** Keep the original marker when the player has not opted in to an overlay. */
 export function CustomCrosshair() {
-  return appearance.sight.enabled ? (
-    <SightGraphic sight={appearance.sight} />
-  ) : (
-    <span className="reticle" />
-  )
+  const { sight } = useAppearance()
+  return sight.enabled ? <SightGraphic sight={sight} /> : <span className="reticle" />
 }
 
 function Appearance() {
-  const [prefs, setPrefs] = useState(appearance)
-  const [failed, setFailed] = useState(false)
-  const { sight, accent } = prefs
-  function save(next: typeof prefs) {
-    appearance = next
-    setPrefs(next)
-    applyAccent(next.accent)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-      setFailed(false)
-    } catch {
-      setFailed(true)
-    }
-  }
+  const { sight } = useAppearance()
   function setSight(patch: Partial<Sight>) {
-    save({ ...prefs, sight: { ...sight, ...patch } })
+    saveAppearance({ sight: { ...sight, ...patch } })
   }
   return (
     <>
@@ -372,19 +331,13 @@ function Appearance() {
         <div>
           <h2>Dashboard accent</h2>
           <p>
-            Your accent and crosshair stay on this device. Flick outcomes keep their original colors.
+            The mouse lights and dashboard use the same accent. Flick results keep their own colors. Your
+            preferences stay on this device.
           </p>
         </div>
-        <div>
-          <div className="accentChoices" role="group" aria-label="Dashboard accent">
-            {(Object.keys(accents) as Accent[]).map((a) => (
-              <button key={a} aria-pressed={accent === a} onClick={() => save({ ...prefs, accent: a })}>
-                <i style={{ background: accents[a] }} />
-                {a}
-              </button>
-            ))}
-          </div>
-          {failed && <p role="alert">Storage unavailable. Changes will last until you reload.</p>}
+        <div className="accentPreview">
+          <MousePhoto />
+          <AccentChoices />
         </div>
       </section>
     </>

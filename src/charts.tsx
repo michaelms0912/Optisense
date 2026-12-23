@@ -4,6 +4,8 @@ import { clock, colors, labels } from './data'
 import type { AimEvent, Session } from './types'
 import { summarize } from './optimizer'
 
+const target = new URL('./target.webp', import.meta.url).href
+
 export function Hint({ text }: { text: string }) {
   return (
     <span tabIndex={0} aria-label={text} role="note" className="hint">
@@ -36,36 +38,15 @@ export function Picker({
   )
 }
 
-// A fixed reference drawing, not a reconstruction of a particular player.
-export function Head() {
+// The same fixed reference sits behind measured positions in both views.
+export function FlickTarget() {
   return (
-    <g fill="#1c222a" stroke="#54606d" strokeWidth=".8" strokeLinejoin="round">
-      <defs>
-        <g id="half">
-          <path d="M0 -108 L25 -104 46 -93 60 -76 68 -53 67 -25 64 -12 71 -19 77 -17 78 -3 72 16 63 24 58 24 53 52 43 64 42 85 60 102 93 114 149 131 181 163 H0Z" />
-          <path
-            d="M0 -108 17 -101 32 -89 44 -71 52 -50 50 -27 58 -17 64 -12 60 10 58 24 44 43 30 62 15 76 0 78
-        M25 -104 32 -89 46 -93 44 -71 60 -76 52 -50 68 -53 50 -27 67 -25 58 -17 60 10 49 2 39 12 28 18 17 28 26 43 15 53 15 76 30 72 43 64 44 43 53 52
-        M0 -101 17 -101 25 -104 M0 -90 32 -89 60 -76 M0 -74 44 -71 68 -53 M0 -53 52 -50 67 -25 M0 -35 32 -36 50 -27 60 -76
-        M0 -108 0 -22 14 -29 32 -36 44 -71 M0 -22 10 -14 21 -21 36 -23 50 -15 49 2 45 19 44 43 26 43 30 62 43 64 M58 24 45 19 39 12 49 2 58 -17 M60 10 45 19 26 43 28 18 39 12
-        M0 -9 10 -14 21 -6 33 -8 50 -15 36 -1 21 3 10 -3 0 -9 M10 -3 9 12 16 20 17 28 8 33 0 30 0 -9 M0 24 9 12 28 18 21 3 39 12 M0 24 16 20 8 33 8 39 17 28 M0 30 0 42 8 39 26 43 8 47 0 47 0 78 M0 54 15 53 8 47 M0 64 15 53 30 62 M0 42 26 43
-        M64 -12 71 -10 72 5 63 17 58 24 M71 -10 77 -17 M72 5 78 -3 M63 17 60 10
-        M0 78 17 81 30 72 42 85 23 104 0 122 0 78 M0 94 17 81 23 104 0 94 M17 81 43 64 M30 72 23 104 60 102 42 85 M60 102 33 120 0 122 18 142 33 120 93 114 112 137 33 120 61 153 M0 144 18 142 61 153 112 137 149 131 M93 114 61 153 M60 102 112 137 M132 160 112 137 181 163"
-            fill="none"
-          />
-          <path
-            d="M10 -14 21 -21 36 -23 50 -15 33 -8 21 -6 10 -3Z M9 12 16 20 8 33 0 30 0 24Z M26 43 44 43 30 62 15 76 15 53Z M52 -50 60 -76 68 -53 67 -25 50 -27Z M30 72 15 76 0 78 17 81 0 94 0 122 23 104 Z"
-            fill="#10151c"
-            opacity=".65"
-          />
-          <path
-            d="M32 -89 17 -101 46 -93 44 -71Z M45 19 28 18 39 12 49 2Z M36 -23 14 -29 32 -36 50 -27Z M17 28 26 43 8 39Z M42 85 60 102 23 104Z"
-            fill="#333d48"
-          />
-        </g>
-      </defs>
-      <use href="#half" />
-      <use href="#half" transform="scale(-1 1)" />
+    <g fill="none" stroke="#696a6e" strokeWidth=".8" pointerEvents="none">
+      <image href={target} x="-172" y="-145" width="344" height="344" opacity=".82" />
+      <path d="M-510 0H510M0 -240V240" strokeDasharray="2 6" />
+      <circle r="138" opacity=".45" />
+      <circle r="149" strokeDasharray="1 7" />
+      <path d="M-110 -96v-36h36M110 -96v-36h-36M-110 96v36h36M110 96v36h-36" stroke="#dadbdf" />
     </g>
   )
 }
@@ -85,12 +66,13 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
     116 / Math.max(...events.map((e) => (Math.abs(e.y) * session.height) / session.width), 0.001),
   )
   const position = (e: AimEvent) => [e.x * scale, (e.y * scale * session.height) / session.width]
+  const landing = hover && events.includes(hover) ? hover : undefined
   return (
     <section className="card heat">
       <div className="cardtitle">
         <h2>
           Flick heatmap{' '}
-          <Hint text="Landing offsets relative to estimated head center. The drawing gives a sense of direction and does not show a hitbox. Select a point for its replay." />
+          <Hint text="Each point marks a flick landing relative to the estimated head center. The head is a visual reference. Hover to see the distance in pixels or select a point for its replay." />
         </h2>
         <Picker
           label="Flick direction"
@@ -108,18 +90,18 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
           aria-label={events.length + ' estimated flick landings'}
           role="img"
         >
-          <Head />
-          <g fill="none" stroke="#8894a0" opacity=".5" strokeDasharray="3 5">
-            <path d="M-370 0H370M0 -145V145" />
-            <circle r="96" />
-            <circle r="121" opacity=".55" />
+          <g transform="scale(.8)" opacity=".78">
+            <FlickTarget />
           </g>
-          <path
-            fill="none"
-            stroke="#88949d"
-            strokeWidth="1.2"
-            d="M-103 -67v-31h31 M103 -67v-31H72 M-103 67v31h31 M103 67v31H72"
-          />
+          {landing && (
+            <path
+              d={'M0 0L' + position(landing).join(' ')}
+              stroke={colors[landing.outcome]}
+              strokeDasharray="3 3"
+              strokeWidth="1"
+              pointerEvents="none"
+            />
+          )}
           {events.map((e, i) => {
             const [x, y] = position(e)
             return (
@@ -128,12 +110,12 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
                 cx={x}
                 cy={y}
                 key={i}
-                r={hover === e ? 5.5 : 2.85}
-                stroke={hover === e ? 'white' : colors[e.outcome]}
-                strokeOpacity=".25"
+                r={landing === e ? 5.5 : 3.5}
+                stroke={landing === e ? 'white' : '#080809'}
+                strokeOpacity={landing === e ? 1 : 0.55}
                 strokeWidth="1.5"
                 fill={colors[e.outcome]}
-                fillOpacity={hover === e ? 1 : 0.52 + (i % 4) * 0.1}
+                fillOpacity={landing === e ? 1 : 0.68 + (i % 4) * 0.09}
                 onClick={() => replay(e)}
                 onMouseEnter={() => focus(e)}
               />
@@ -142,9 +124,12 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
           <path stroke="#101316" strokeWidth="4" d="M-10 0h20 M0 -10v20" pointerEvents="none" />
           <path stroke="white" strokeWidth="2" d="M-10 0h20 M0 -10v20" pointerEvents="none" />
         </svg>
-        {hover && (
-          <div className="mapTip" style={{ color: colors[hover.outcome] }}>
-            {labels[hover.outcome]} · {clock(hover.time)} ↗
+        {landing && (
+          <div className="mapTip">
+            <span style={{ color: colors[landing.outcome] }}>{labels[landing.outcome]}</span>
+            {Math.round(Math.hypot(landing.x * session.width, landing.y * session.height))} px from
+            center
+            <time>{clock(landing.time)}</time>
           </div>
         )}
         {!events.length && <div className="mapTip">No matching flicks</div>}

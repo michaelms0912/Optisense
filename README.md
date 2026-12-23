@@ -28,7 +28,9 @@ The dashboard draws charts as they come into view. Turn on reduced motion in you
 
 Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. If you already have recordings, Optisense opens your dashboard. Select the Optisense logo to return to the homepage.
 
-Open **Replays** or select a point on the heatmap. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
+Use the color swatches below the mouse or under **Tools → Dashboard accent** to change the mouse lighting and dashboard together. Your choice stays on this device. Flick outcomes and head markers keep their own colors.
+
+Hover over a heatmap point to see how many pixels the flick landed from the target center. Select a point to open its replay, or choose **Replays** to browse the list. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
 - A solid green ring marks a head position estimated from the outline in that frame. The crosshair shows screen center.
 - A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track or across a gap longer than 75 ms.

@@ -641,7 +641,7 @@ td small {
 .hoverLine {
   top: 0;
   height: 100%;
-  border-left: 1px dashed #b7f76988;
+  border-left: 1px dashed color-mix(in srgb, var(--lime) 53%, transparent);
   position: absolute;
   pointer-events: none;
 }
@@ -917,7 +917,7 @@ progress {
   transform: translateX(-50%);
   width: 2px;
   height: 7px;
-  background: var(--lime);
+  background: #b7ff43;
   box-shadow: 0 0 0 1px #121912;
 }
 .marker:before {

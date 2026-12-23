@@ -64,8 +64,61 @@ try {
     }
   }
 
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto(site.url)
+
+  // Check the actual photo, not just the theme variable or swatch. The two
+  // LEDs are dimmer than the swatch, so compare their normalized RGB values.
+  const mouse = page.locator('.mouseSetup img')
+  await mouse.evaluate((img) => img.decode())
+  const lightSamples = async () => {
+    const png = await mouse.screenshot()
+    return page.evaluate(async (encoded) => {
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + encoded
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      canvas.width = 1000
+      canvas.height = 400
+      ctx.drawImage(img, 0, 0, 1000, 400)
+      function brightest(x, y, height) {
+        const column = ctx.getImageData(x, y, 1, height).data
+        let best = [0, 0, 0]
+        for (let i = 0; i < column.length; i += 4) {
+          const pixel = Array.from(column.slice(i, i + 3))
+          if (Math.max(...pixel) > Math.max(...best)) best = pixel
+        }
+        return best
+      }
+      return {
+        wheel: brightest(223, 138, 47),
+        strip: brightest(525, 294, 53),
+        shell: brightest(508, 134, 1),
+      }
+    }, png.toString('base64'))
+  }
+  const { shell } = await lightSamples()
+  for (const name of ['Ice', 'Gold', 'White', 'Lime', 'Peach']) {
+    const choice = button(name + ' accent')
+    await choice.click()
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+    const rgb = await choice
+      .locator('i')
+      .evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number))
+    const sample = await lightSamples()
+    assert.deepEqual(sample.shell, shell, 'Changing the lights must leave the shell alone')
+    for (const light of [sample.wheel, sample.strip]) {
+      assert.ok(Math.max(...light) > 120)
+      for (const i of [0, 1, 2])
+        assert.ok(
+          Math.abs(light[i] / Math.max(...light) - rgb[i] / Math.max(...rgb)) < 0.06,
+          name + ' LED color',
+        )
+    }
+  }
   await click('Tools')
+  assert.equal(await button('Peach').getAttribute('aria-pressed'), 'true')
   await label('Starting sensitivity').fill('0.22')
   await label('New DPI').fill('1600')
   const output = page.locator('.converted output')
@@ -76,18 +129,26 @@ try {
   await page.getByText(/Enter whole DPI/).waitFor()
   await label('New DPI').fill('800')
   await click('Ice')
+  assert.equal(
+    await page.locator('.accentPreview .mouseLight').evaluate((el) => getComputedStyle(el).floodColor),
+    'rgb(133, 218, 250)',
+  )
   await label('Center dot').check()
   await label('Use in replays').check()
   await label('Line length').press('End')
   await layouts('dialog')
   await page.reload()
+  assert.equal(await button('Ice accent').getAttribute('aria-pressed'), 'true')
+  const ice = await lightSamples()
+  assert.ok(ice.wheel[2] > ice.wheel[0] && ice.strip[2] > ice.strip[0])
   await click('Tools')
   assert.equal(await button('Ice').getAttribute('aria-pressed'), 'true')
   assert.equal(await label('Center dot').isChecked(), true)
   assert.equal(await label('Use in replays').isChecked(), true)
   assert.equal(await label('Line length').inputValue(), '16')
   await click('Close')
-  console.log('  converter, invalid input, persisted accent and crosshair')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  console.log('  mouse lighting, converter, invalid input, persisted accent and crosshair')
 
   const details = {
     Map: 'Pearl',
