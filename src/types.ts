@@ -10,11 +10,14 @@ export interface Area {
 }
 
 export interface AimEvent {
+  feedback?: 'enemy' | 'ability' | 'teammate' | 'map'
+  confidence?: 'high' | 'medium' | 'low'
+  signature?: string
   trace?: HeadSample[]
   ignored?: boolean
   time: number // seconds at first landing
   outcome: Outcome
-  direction: 'left' | 'right'
+  direction: 'left' | 'right' | 'up' | 'down'
   x: number // crosshair minus estimated head at landing, fraction of frame width
   y: number // fraction of frame height, positive down
   reactionMs: number | null
@@ -53,6 +56,16 @@ export interface Session extends Settings {
   name: string
   date: number // Unix ms, when the analysis was saved
   warmup?: number // Self-reported for this clip, from 1 (cold) to 10 (fully warmed up).
+  warmupMinutes?: number
+  playedMinutes?: number
+  map?: string
+  agent?: string
+  agentKey?: string
+  mapKey?: string
+  skippedSeconds?: number
+  sourceFps?: number
+  sourceWidth?: number
+  sourceHeight?: number
   recorded?: number // Unix ms, when the video file was last written
   updated?: number // Unix ms, last change. Decides which copy wins when syncing.
   duration: number // seconds

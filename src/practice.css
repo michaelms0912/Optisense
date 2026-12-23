@@ -1,0 +1,138 @@
+.aimFingerprint {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.aimFingerprint p,
+.practicePlan p {
+  margin-top: 10px;
+  max-width: 66ch;
+}
+.skillList,
+.practicePlan > p {
+  margin-block: 17px;
+}
+.skillList button,
+.practiceExamples button {
+  display: grid;
+  grid-template-columns: minmax(146px, 1fr) 1.3fr 5ch;
+  gap: 14px;
+  width: 100%;
+  align-items: center;
+  padding-block: 16px;
+  color: #d4d7da;
+  border-bottom: 1px solid var(--line);
+}
+.skillList button span {
+  width: 100%;
+  background: var(--line);
+  height: 5px;
+}
+.skillList button i {
+  height: 100%;
+  display: block;
+  background: var(--sub);
+}
+.skillList button[aria-pressed='true'],
+.practiceExamples b,
+.practicePlan label:has(:checked) strong {
+  color: var(--lime);
+}
+.skillList button[aria-pressed='true'] i {
+  background: var(--lime);
+}
+.skillList b,
+.practiceExamples b,
+.practicePlan b,
+.practicePlan .cardtitle span {
+  font:
+    500 13px Plex,
+    monospace;
+}
+.skillList b {
+  text-align: right;
+}
+.skillDetail {
+  border-left: 1px solid var(--line);
+  padding-left: var(--gap);
+}
+.skillDetail h3 {
+  margin-top: 22px;
+  font:
+    550 15px Public,
+    sans-serif;
+}
+.skillDetail p + p,
+.practicePlan .cardtitle span {
+  font-size: 13px;
+  color: var(--sub);
+}
+.practiceExamples button {
+  grid-template-columns: auto 1fr auto;
+  padding-block: 10px;
+}
+.practiceExamples button:hover,
+.skillList button:hover {
+  background: var(--card);
+}
+.practicePlan {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.practicePlan .cardtitle {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.practicePlan label {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-block: 16px;
+  gap: 14px;
+  cursor: pointer;
+  line-height: 1.55;
+  color: var(--hint);
+}
+.practicePlan label input {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+}
+.practicePlan label span {
+  max-width: 85ch;
+}
+.practicePlan strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 570;
+  color: #fff;
+  margin-bottom: 4px;
+}
+.practicePlan b {
+  margin-top: 4px;
+}
+@media (max-width: 830px) {
+  .aimFingerprint {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .skillDetail {
+    padding: 12px 0 0;
+    border: none;
+  }
+}
+@media (max-width: 430px) {
+  .skillList button {
+    grid-template-columns: 134px 1fr 5ch;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .practiceExamples button {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .practicePlan label {
+    gap: 10px;
+  }
+}

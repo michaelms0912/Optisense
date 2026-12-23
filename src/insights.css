@@ -1,0 +1,180 @@
+.curve,
+.readiness {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.curve .cardtitle,
+.readiness .cardtitle {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.curveLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr);
+  gap: var(--gap);
+  align-items: center;
+  margin-block: 24px;
+}
+.curvePlot {
+  position: relative;
+  height: 190px;
+  margin: 14px 26px 38px 38px;
+  font:
+    500 12px Plex,
+    monospace;
+  color: var(--sub);
+}
+.curvePlot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.curvePlot .yTick {
+  position: absolute;
+  width: 100%;
+  height: 0;
+  border-top: 1px solid var(--line);
+}
+.yTick span {
+  position: absolute;
+  right: calc(100% + 9px);
+  transform: translateY(-50%);
+}
+.curvePlot .xTick {
+  position: absolute;
+  top: calc(100% + 14px);
+  transform: translateX(-50%);
+}
+.curvePlot button {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+.curvePlot button i {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--lime);
+  border-radius: 50%;
+  background: var(--base);
+}
+.curvePlot i.solid {
+  background: var(--lime);
+}
+.curvePlot button[aria-pressed='true'] i {
+  outline: 1px solid #fff;
+  outline-offset: 3px;
+}
+.curvePlot button:is(:hover, :focus-visible) {
+  z-index: 2;
+}
+.curvePlot button:hover i {
+  border-color: white;
+}
+.curveBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--lime) 6%, transparent);
+  border-inline: 1px solid color-mix(in srgb, var(--lime) 40%, transparent);
+}
+.curveDetail {
+  border-left: 1px solid var(--line);
+  padding-left: var(--gap);
+}
+.curveDetail > b {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.curveDetail p,
+.contextRows small {
+  font-size: 13px;
+}
+.curveDetail dl {
+  margin-block: 18px 10px;
+}
+.curveDetail dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 6px;
+  gap: 10px;
+}
+.curveDetail dd {
+  margin: 0;
+  font:
+    500 14px Plex,
+    monospace;
+}
+.curveDetail dd[data-selected='true'] {
+  color: var(--lime);
+}
+.contextRows {
+  display: grid;
+  margin-block: 12px 0;
+}
+.contextRows > div {
+  display: grid;
+  grid-template-columns: minmax(108px, 0.9fr) minmax(0, 3fr) 5ch minmax(155px, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.contextRows b {
+  font:
+    500 14px Plex,
+    monospace;
+  text-align: right;
+}
+.contextRows .track {
+  margin: 0;
+}
+.contextRows .track i {
+  background: var(--sub);
+}
+.contextRows .track .supported {
+  background: var(--lime);
+}
+.insightCopy {
+  margin-top: 16px;
+  max-width: 85ch;
+}
+.insightCopy + .insightCopy {
+  margin-top: 8px;
+}
+.insightCopy strong {
+  color: #f7f7f7;
+  font-weight: 570;
+}
+@media (max-width: 700px) {
+  .curveLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .curveDetail {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 14px 0 0;
+  }
+  .curveDetail dl {
+    margin-top: 10px;
+  }
+  .curvePlot {
+    height: 154px;
+    font-size: 11px;
+  }
+  .contextRows > div {
+    grid-template-columns: 108px 1fr 5ch;
+    gap: 8px;
+  }
+  .contextRows small {
+    grid-column: 1 / -1;
+  }
+}

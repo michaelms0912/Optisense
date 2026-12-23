@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, Pause, Play, Plus, Upload, StepBack, StepForward } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  Pause,
+  Play,
+  Plus,
+  Upload,
+  StepBack,
+  StepForward,
+} from 'lucide-react'
 import { clock, colors, fingerprint, labels, recordingTypes } from './data'
 import type { AimEvent, HeadSample, Outcome, Session } from './types'
+import { CustomCrosshair } from './tools'
+import { labelDetection } from './feedback'
 import { Picker } from './charts'
 import { addFlick, landingHead, markFlick, moveLanding, resetFlick, setOutcome } from './fixes'
 import { estimateHead, stepTime } from './trace'
@@ -325,8 +338,11 @@ function Player({
           {mode === 'watch' && overlay && head && (
             <span className={'marker' + (head.interpolated ? ' estimated' : '')} style={spot(head)} />
           )}
-          {overlay && ready && <span className="reticle" />}
+          {overlay && ready && <CustomCrosshair />}
         </div>
+        {overlay && ready && event.confidence && mode === 'watch' && (
+          <small className={'certainty ' + event.confidence}>{event.confidence} confidence</small>
+        )}
         <small className="readout">
           {error
             ? 'Video unavailable'
@@ -460,7 +476,7 @@ function Player({
             {event.added
               ? 'You marked this flick by hand, so only its start and landing have a ring.'
               : event.trace?.length
-                ? 'Check the green ring against the head. A dashed ring marks an estimate between frames. The white cross stays at screen center.'
+                ? 'Check the green ring against the head. A dashed ring marks an estimate between frames. The crosshair stays at screen center.'
                 : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
           </p>
         </>
@@ -494,7 +510,11 @@ export function Replays({
   }
   const exclude = () => {
     const { ignored, ...rest } = event
-    replace(ignored ? rest : { ...rest, ignored: true })
+    replace(
+      ignored
+        ? { ...rest, feedback: event.feedback === 'enemy' ? 'enemy' : undefined }
+        : { ...rest, ignored: true },
+    )
   }
   const select = (next?: AimEvent) => {
     if (!next) return
@@ -508,6 +528,7 @@ export function Replays({
       list.current.scrollTop = selected.offsetTop - list.current.clientHeight / 2
   }, [event])
   const position = filtered.indexOf(event)
+  const arrows = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
   useShortcuts({
     n: () => select(filtered[position + 1]),
     p: () => select(filtered[position - 1]),
@@ -596,6 +617,36 @@ export function Replays({
                 </button>
               </div>
             </div>
+            {!event.added && mode === 'watch' && (
+              <div className="detectionReview">
+                <label>
+                  Detected target
+                  <select
+                    aria-label="Detection feedback"
+                    value={event.feedback ?? ''}
+                    onChange={(e) =>
+                      replace(
+                        labelDetection(event, (e.target.value || undefined) as AimEvent['feedback']),
+                      )
+                    }
+                  >
+                    <option value="">Unreviewed</option>
+                    <option value="enemy">Enemy</option>
+                    <option value="ability">Ability</option>
+                    <option value="teammate">Teammate</option>
+                    <option value="map">Map object</option>
+                  </select>
+                </label>
+                <small>
+                  {event.confidence === 'low' && !event.feedback && event.ignored
+                    ? 'Low confidence. Confirm an enemy to include this flick. '
+                    : ''}
+                  {event.signature && !session.demo
+                    ? 'Other targets are excluded. Your labels help flag similar shapes in future scans.'
+                    : 'Only enemies count toward your results.'}
+                </small>
+              </div>
+            )}
             <div className="metric">
               Outcome
               {event.detected ? (
@@ -682,17 +733,22 @@ export function Replays({
           </button>
         )}
         <div className="flicklist" ref={list}>
-          {filtered.map((e, k) => (
-            <button key={k} onClick={() => select(e)} className={e === event ? 'chosen' : ''}>
-              {e.direction === 'right' ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
-              <span style={{ color: colors[e.outcome] }}>
-                {e.ignored ? 'Excluded' : labels[e.outcome]}
-              </span>
-              {(e.added || e.detected) && <small>{e.added ? 'Added' : 'Fixed'}</small>}
-              {clock(e.time)}
-              <Play size={13} />
-            </button>
-          ))}
+          {filtered.map((e, k) => {
+            const Arrow = arrows[e.direction]
+            return (
+              <button key={k} onClick={() => select(e)} className={e === event ? 'chosen' : ''}>
+                <Arrow size={16} aria-label={e.direction} />
+                <span style={{ color: colors[e.outcome] }}>
+                  {e.ignored ? 'Excluded' : labels[e.outcome]}
+                </span>
+                {(e.added || e.detected || e.confidence === 'low') && (
+                  <small>{e.added ? 'Added' : e.detected ? 'Fixed' : 'Low'}</small>
+                )}
+                {clock(e.time)}
+                <Play size={13} />
+              </button>
+            )
+          })}
         </div>
       </section>
     </div>

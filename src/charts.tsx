@@ -95,7 +95,7 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
         <Picker
           label="Flick direction"
           value={direction}
-          options={['All directions', 'Left flicks', 'Right flicks']}
+          options={['All directions', 'Left flicks', 'Right flicks', 'Upward flicks', 'Downward flicks']}
           change={(v) => {
             focus(undefined)
             setDir(v)

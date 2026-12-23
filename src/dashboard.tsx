@@ -1,3 +1,4 @@
+import { Curve, Readiness } from './insights'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -392,6 +393,8 @@ export function Optimizer({
           start={startRun}
         />
       </div>
+      <Curve session={session} history={history} rows={rows} range={advice.range} />
+      <Readiness session={session} history={history} />
       <section className="card notes">
         <h2>Test results</h2>
         <p>
@@ -548,7 +551,7 @@ export function History({
                       <ChevronRight size={15} />
                     </button>
                     <small>
-                      {s.mode}
+                      {[s.mode, s.map, s.agent].filter(Boolean).join(' · ')}
                       {!s.reviewOnly && ' · ' + s.dpi + ' DPI'}
                       {temporary.has(s.id) && ' · Temporary'}
                     </small>

@@ -26,7 +26,7 @@ Choose **Analyze recording** for your own clip. You can also drop it onto the mo
 
 Open **Replays** or select a point on the heatmap. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
-- A solid green ring marks a head position estimated from the outline in that frame. The white cross shows screen center.
+- A solid green ring marks a head position estimated from the outline in that frame. The crosshair shows screen center.
 - A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track or across a gap longer than 75 ms.
 - Use **3× zoom** and toggle **Show markers** to compare the estimate with the recording.
 - If the ring misses the head, choose **Move ring** and drag it into place. The flick is scored again. You can also change its outcome directly. **Undo manual fix** brings back the detection.
@@ -66,11 +66,22 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 **How warmed up were you?** Give a recording a rating from 1 (cold) to 10 (fully warmed up), or leave it blank. In a batch, set the rating beside each filename. To change or clear it later, choose **History → Edit**. You don't need to reattach the recording.
 
-In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating has no effect on your score or sensitivity recommendation.
+In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating leaves the score unchanged. A cold start or a repeated drop under similar conditions can prompt a retest before a sensitivity change. Open **Clip details** to add warm-up minutes and minutes played before the clip.
 
 **Progress** shows accuracy, smoothness and score across your recordings in the order you played them. Review-only clips and the sample are left out.
 
 **History** can save a backup file with all sessions, restore one on another computer, and export every flick as CSV for a spreadsheet. Restoring adds missing sessions and keeps the newest copy of those you already have.
+
+## Review and practice
+
+- **Clip details** accepts map and agent names. Blank fields on import use names in the filename or a strong match between the current HUD and a labelled recording. Check guesses in **History → Edit**. Rotating minimaps, HUD changes and ambiguous matches can leave fields blank.
+- The preview checks resolution, frame rate and lighting. **Skip downtime** leaves out nearly blank or frozen frames, likely replay screens and long HUD disappearances. It preserves the video and timeline. Turn it off to scan unusual footage. Remaining time is estimated per recording.
+- **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
+- **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity.
+- **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The checklist lasts for the current tab.
+- **Optimizer** plots results at tested sensitivities. It looks for conflicting evidence across runs and checks whether placement, movement or reaction time could explain misses.
+- **Progress** lists personal bests and offers a downloadable weekly report. Weeks begin on Monday in your local time zone.
+- **Tools** includes a sensitivity converter, mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
 
 ## CPU use
 
@@ -94,7 +105,7 @@ Initial sensitivity adjustments require at least 30 comparable flicks, evidence 
 
 ## Privacy and game boundaries
 
-Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional warm-up ratings, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
+Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional clip details, detection labels, compact HUD and outline patterns, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
 
 If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website contacts Google when you open the sign-in window or return while signed in. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
 

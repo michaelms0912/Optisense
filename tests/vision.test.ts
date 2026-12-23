@@ -353,3 +353,74 @@ test('sweeping a glowing object across the sights produces no head ring or score
     }
   }
 })
+
+test('a vertical flick preserves the start direction and first landing', () => {
+  for (const sign of [-1, 1]) {
+    const { detector, feed } = recording()
+    for (const y of [72, 72, 54, 36, 18, -8, -8, -8]) feed(0, sign * y)
+    const events = detector.finish()
+    assert.equal(events.length, 1)
+    assert.equal(events[0].outcome, 'over')
+    assert.equal(events[0].direction, sign === 1 ? 'down' : 'up')
+    assert.equal(events[0].confidence, 'high')
+    assert.match(events[0].signature!, /^[a-f0-9]{40}$/)
+  }
+})
+
+test('a repeated compressed frame during approach does not become an underflick', () => {
+  const { detector, feed } = recording('red', 60)
+  for (const x of [74, 74, 60, 46, 32, 18, 18, 8, 0, 0, 0, 0]) feed(x)
+  const [event] = detector.finish()
+  assert.equal(event.outcome, 'accurate')
+  assert.equal(event.flickMs, 117)
+})
+
+test('a moving outline over a stationary textured scene is not a camera flick', () => {
+  for (const moving of [false, true]) {
+    const analyzer = new Analyzer('red')
+    for (const [i, x] of [80, 80, 60, 40, 20, 0, 0, 0].entries()) {
+      const pixels = new Uint8ClampedArray(640 * 360 * 4)
+      for (let y = 0; y < 360; y++) {
+        for (let u = 0; u < 640; u++) {
+          const shade = (u + (moving ? x : 0)) % 18 < 9 ? 40 : 125
+          pixels.set([shade, shade, shade, 255], 4 * (640 * y + u))
+        }
+      }
+      for (let y = 0; y < 54; y++) {
+        const span = y < 10 ? 4 : 10
+        for (let u = -span; u < span; u++) {
+          if (y === 0 || y === 10 || y === 53 || u === -span || u === span - 1)
+            pixels.set(rgb.red, ((y + 175) * 640 + 320 + x + u) * 4)
+        }
+      }
+      analyzer.push(i / 20, pixels, 640, 360)
+    }
+    assert.equal(analyzer.finish().length, Number(moving))
+  }
+})
+
+test('narrow red mask separates a player from adjoining warm scenery', () => {
+  const pixels = new Uint8ClampedArray(640 * 360 * 4)
+  for (let y = 150; y < 244; y++) {
+    for (let x = 332; x <= 410; x++) pixels.set([138, 105, 108, 255], 4 * (y * 640 + x))
+  }
+  for (let y = 0; y < 54; y++) {
+    const span = y < 10 ? 4 : 10
+    for (let u = -span; u < span; u++) {
+      if (y === 0 || y === 10 || y === 53 || u === -span || u === span - 1)
+        pixels.set(rgb.red, 4 * ((175 + y) * 640 + 320 + u))
+    }
+  }
+  const heads = new Outlines().detect(0, pixels, 640, 360, 'red')
+  assert.equal(heads.length, 1)
+  assert.ok(Math.hypot(heads[0].x, heads[0].y) < 2)
+})
+
+test('dense recordings can resolve a fast swipe without treating one jump as a flick', () => {
+  const { detector, feed } = recording('red', 120)
+  for (const x of [150, 150, 125, 100, 75, 50, 25, 0, 0, 0, 0, 0]) feed(x)
+  const events = detector.finish()
+  assert.equal(events.length, 1)
+  assert.equal(events[0].flickMs, 50)
+  assert.equal(events[0].outcome, 'accurate')
+})

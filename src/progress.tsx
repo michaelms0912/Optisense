@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Hint, Picker } from './charts'
+import { Reports } from './reports'
 import { playedAt, reach, sens, shortDate } from './data'
 import { included, summarize } from './optimizer'
 import type { Session } from './types'
@@ -17,16 +18,17 @@ type Key = (typeof series)[number]['key']
 const ENOUGH = 10
 const EARLIER = 5
 
-interface Row {
+export interface ProgressRow {
   session: Session
   count: number
+  measured: number
   values: Record<Key, number | null>
 }
 
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length
 
 /** Oldest first. Samples, clips of other players and empty sessions say nothing about progress. */
-export function progressRows(history: Session[]): Row[] {
+export function progressRows(history: Session[]): ProgressRow[] {
   return history
     .map(included)
     .filter((s) => !s.demo && !s.reviewOnly && s.events.length > 0)
@@ -36,6 +38,7 @@ export function progressRows(history: Session[]): Row[] {
       return {
         session,
         count: m.count,
+        measured: m.measured,
         values: {
           accurate: m.accurate,
           smoothness: m.measured ? m.smoothness : null,
@@ -46,7 +49,7 @@ export function progressRows(history: Session[]): Row[] {
 }
 
 /** Pool the included flicks at each rating so short clips don't carry extra weight. */
-export function warmupGroups(rows: Row[]) {
+export function warmupGroups(rows: ProgressRow[]) {
   const groups = new Map<number, { clips: number; flicks: number; accurate: number }>()
   for (const { session, count } of rows) {
     const { warmup, events } = session
@@ -352,6 +355,7 @@ export function Progress({
           </div>
         </details>
       </section>
+      <Reports key={picked} rows={rows} mode={picked} choose={choose} minimum={ENOUGH} />
       <section className="notes" aria-labelledby="warmup-heading">
         <h2 id="warmup-heading">Accuracy by warm-up rating</h2>
         <p>

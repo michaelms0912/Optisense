@@ -66,6 +66,25 @@ export class PersonFilter {
     return features
   }
 
+  // Compress the last scored window into 20 cells of edge and outline strength.
+  // Keep enough shape information for a conservative local similarity check.
+  signature() {
+    let key = ''
+    for (let y = 0; y < 10; y += 2)
+      for (let x = 0; x < 8; x += 2) {
+        let edge = 0,
+          color = 0
+        for (const offset of [0, 1, 8, 9]) {
+          const i = (y * 8 + x + offset) * BINS
+          for (let b = 0; b < 4; b++) edge += this.features[i + b]
+          color += this.features[i + 4] + this.features[i + 5]
+        }
+        key += Math.min(15, Math.round(edge * 11)).toString(16)
+        key += Math.min(15, Math.round(color * 17)).toString(16)
+      }
+    return key
+  }
+
   score(...args: Parameters<PersonFilter['describe']>) {
     const features = this.describe(...args)
     let result: number = bias

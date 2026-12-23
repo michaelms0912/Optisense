@@ -36,7 +36,7 @@ function cleanEvent(e: Raw): AimEvent {
   return {
     time: num(e.time, 0),
     outcome: one(e.outcome, outcomes),
-    direction: one(e.direction, ['left', 'right'] as const),
+    direction: one(e.direction, ['left', 'right', 'up', 'down'] as const),
     x: num(e.x, -1, 1),
     y: num(e.y, -1, 1),
     reactionMs: maybe(e.reactionMs, 0),
@@ -47,6 +47,14 @@ function cleanEvent(e: Raw): AimEvent {
     jitter: maybe(e.jitter, 0, 100),
     placement: num(e.placement, 0, 100),
     ...(e.trace !== undefined && { trace: rows(e.trace, 128).map(cleanSample) }),
+    ...(e.feedback !== undefined && {
+      feedback: one(e.feedback, ['enemy', 'ability', 'teammate', 'map'] as const),
+    }),
+    ...(e.confidence !== undefined && {
+      confidence: one(e.confidence, ['high', 'medium', 'low'] as const),
+    }),
+    ...(typeof e.signature === 'string' &&
+      /^[0-9a-f]{40}$/.test(e.signature) && { signature: e.signature }),
     ...(e.ignored === true && { ignored: true }),
     ...(e.added === true && { added: true }),
     ...(detected && {
@@ -113,6 +121,17 @@ export function cleanSession(v: unknown): Session | undefined {
         Number.isInteger(warmup) &&
         warmup >= 1 &&
         warmup <= 10 && { warmup }),
+      ...(typeof v.map === 'string' && { map: v.map.slice(0, 40) }),
+      ...(typeof v.agent === 'string' && { agent: v.agent.slice(0, 40) }),
+      ...(typeof v.agentKey === 'string' &&
+        /^[0-9a-f]{1,512}$/.test(v.agentKey) && { agentKey: v.agentKey }),
+      ...(typeof v.mapKey === 'string' && /^[0-9a-f]{1,512}$/.test(v.mapKey) && { mapKey: v.mapKey }),
+      ...(v.warmupMinutes !== undefined && { warmupMinutes: num(v.warmupMinutes, 0, 1440) }),
+      ...(v.playedMinutes !== undefined && { playedMinutes: num(v.playedMinutes, 0, 1440) }),
+      ...(v.skippedSeconds !== undefined && { skippedSeconds: num(v.skippedSeconds, 0) }),
+      ...(v.sourceWidth !== undefined && { sourceWidth: num(v.sourceWidth, 1) }),
+      ...(v.sourceHeight !== undefined && { sourceHeight: num(v.sourceHeight, 1) }),
+      ...(v.sourceFps !== undefined && { sourceFps: num(v.sourceFps, 0) }),
       ...(v.recorded !== undefined && { recorded: num(v.recorded, 0, 8.64e15) }),
       ...(v.updated !== undefined && { updated: num(v.updated, 0, 8.64e15) }),
       ...(v.timeOrigin !== undefined && { timeOrigin: num(v.timeOrigin, 0) }),
@@ -240,6 +259,12 @@ export function makeCsv(sessions: Session[]) {
     ['corrections', (_, e) => e.corrections],
     ['shakiness', (_, e) => e.jitter],
     ['height_error_percent', (_, e) => round(e.placement, 2)],
+    ['map', (s) => s.map],
+    ['agent', (s) => s.agent],
+    ['feedback', (_, e) => e.feedback],
+    ['detection_confidence', (_, e) => e.confidence],
+    ['warmup_minutes', (s) => s.warmupMinutes],
+    ['minutes_played', (s) => s.playedMinutes],
     ['warmup', (s) => s.warmup],
   ]
   const lines = [columns.map(([name]) => name).join(',')]

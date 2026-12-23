@@ -1,12 +1,50 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
-import { defaults, fingerprint, playedAt, reach, recordingTypes } from './data'
+import { applyFeedback } from './feedback'
+import { identify } from './context'
+import { clock, defaults, fingerprint, playedAt, reach, recordingTypes } from './data'
 import sampleClip from './sample.mp4'
 import { Landing, jumpTo } from './landing'
 import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
 import type { Area, Color, Session, Settings } from './types'
 import { analyze, unsupported } from './video'
+
+type ClipInfo = Pick<Session, 'map' | 'agent' | 'warmupMinutes' | 'playedMinutes'>
+
+function ClipFields({ info, change }: { info: ClipInfo; change: (info: ClipInfo) => void }) {
+  return (
+    <div className="fields">
+      {(['map', 'agent'] as const).map((key) => (
+        <label key={key}>
+          {key === 'map' ? 'Map' : 'Agent'}
+          <input
+            type="text"
+            value={info[key] ?? ''}
+            maxLength={40}
+            placeholder="Optional"
+            onChange={(e) => change({ ...info, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      {(['warmupMinutes', 'playedMinutes'] as const).map((key) => (
+        <label key={key}>
+          {key === 'warmupMinutes' ? 'Warm-up minutes' : 'Minutes played before clip'}
+          <input
+            type="number"
+            min={0}
+            max={1440}
+            value={info[key] ?? ''}
+            placeholder="Optional"
+            onChange={(e) =>
+              change({ ...info, [key]: e.target.value === '' ? undefined : Number(e.target.value) })
+            }
+          />
+        </label>
+      ))}
+    </div>
+  )
+}
 
 export function Modal({
   title,
@@ -140,6 +178,20 @@ export function Setup({
   const picker = useRef<HTMLInputElement>(null)
   // Parallel to the queue. Replacing the queue must never carry ratings to new clips.
   const [warmups, setWarmups] = useState<(number | undefined)[]>([editing?.warmup])
+  const [details, setDetails] = useState<ClipInfo[]>(
+    editing
+      ? [
+          {
+            agent: editing.agent,
+            map: editing.map,
+            warmupMinutes: editing.warmupMinutes,
+            playedMinutes: editing.playedMinutes,
+          },
+        ]
+      : [],
+  )
+  const [skip, setSkip] = useState(true)
+  const [remaining, estimate] = useState<number>()
   const file = files[0] as File | undefined
   const [color, setColor] = useState(initial.color)
   const [areas, setAreas] = useState(initial.ignore ?? [])
@@ -202,6 +254,7 @@ export function Setup({
     const chosen = [...(next ?? [])]
     if (!chosen.length) return
     if (!editing && (file || chosen.length > 1)) setWarmups([])
+    if (!editing && (file || chosen.length > 1)) setDetails([])
     setFiles(editing ? chosen.slice(0, 1) : chosen)
     if (inline) jumpTo('session')
     setDuplicate(undefined)
@@ -216,6 +269,7 @@ export function Setup({
     reviewOnly: boolean,
     seen: Session[],
     warmup?: number,
+    index = 0,
   ) {
     // File reads and Web Crypto don't support AbortSignal. Let the user leave
     // immediately, even if the underlying device takes a long time to respond.
@@ -233,18 +287,47 @@ export function Setup({
     if (match && !editing) throw new Duplicate(match)
     controller.signal.throwIfAborted()
     setStage('scanning')
-    const job = (task.current = analyze(recording, s, setProgress))
+    estimate(undefined)
+    let previous = performance.now(),
+      fraction = 0,
+      seconds = 0,
+      amount = 0
+    const job = (task.current = analyze(
+      recording,
+      s,
+      (value) => {
+        setProgress(value)
+        const now = performance.now()
+        const elapsed = (now - previous) / 1000
+        if (elapsed < 2 && value > fraction) {
+          seconds += elapsed
+          amount += value - fraction
+          if (seconds > 0.7 && amount > 0.002) estimate(Math.ceil(((1 - value) * seconds) / amount))
+        }
+        previous = now
+        fraction = value
+      },
+      demo ? false : skip,
+    ))
     const analysis = await job.result.finally(() => (task.current = null))
     if (!analysis.events.length)
       throw new Error(
         editing
           ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
-          : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
+          : analysis.skippedSeconds
+            ? 'No flicks found. Try turning off Skip downtime in Clip details and check the outline color.'
+            : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
       )
     setStage('saving')
+    const auto = demo ? {} : identify(recording.name, analysis, seen)
+    const info = demo ? {} : (details[index] ?? {})
     return {
       ...s,
       ...analysis,
+      ...info,
+      map: info.map?.trim() || (editing ? undefined : auto.map),
+      agent: info.agent?.trim() || (editing ? undefined : auto.agent),
+      events: demo ? analysis.events : applyFeedback(analysis.events, seen, s.color),
       id,
       date: editing?.date ?? Date.now(),
       recorded: editing ? editing.recorded : demo ? undefined : fileDate(recording),
@@ -284,7 +367,16 @@ export function Setup({
     if (editing && !rescan) {
       setSaving(true)
       try {
-        await finish({ ...editing, ...s, ...recorded, reviewOnly, warmup: warmups[0] })
+        await finish({
+          ...editing,
+          ...s,
+          ...recorded,
+          ...details[0],
+          map: details[0]?.map?.trim() || undefined,
+          agent: details[0]?.agent?.trim() || undefined,
+          reviewOnly,
+          warmup: warmups[0],
+        })
         close()
       } catch (e) {
         warn(e instanceof Error ? e.message : 'Could not save changes.')
@@ -335,7 +427,7 @@ export function Setup({
         setProgress(0)
         pause(false)
         try {
-          const session = await scan(recording, s, false, reviewOnly, seen, warmups[index])
+          const session = await scan(recording, s, false, reviewOnly, seen, warmups[index], index)
           await keep(session, recording)
           seen.push(session)
           results.push({ name: recording.name, note: session.events.length + ' flicks', session })
@@ -485,6 +577,7 @@ export function Setup({
                       className="icon"
                       aria-label={'Remove ' + f.name}
                       onClick={() => {
+                        setDetails(files.map((_, k) => details[k] ?? {}).filter((_, k) => k !== i))
                         setWarmups(warmups.filter((_, k) => k !== i))
                         setFiles(files.filter((_, k) => k !== i))
                       }}
@@ -600,6 +693,37 @@ export function Setup({
           {importing && files.length <= 1 && (
             <Warmup value={warmups[0]} change={(rating) => setWarmups([rating])} />
           )}
+          {importing && (
+            <details className="clipDetails">
+              <summary>Clip details</summary>
+              <p>
+                {editing
+                  ? 'Update the labels for this recording.'
+                  : 'Leave map and agent blank to use the filename or a matching HUD from your history. Check labels in History after the scan.'}
+              </p>
+              {Array.from({ length: Math.max(files.length, 1) }, (_, index) => (
+                <div key={index}>
+                  {files.length > 1 && <b className="truncate">{files[index].name}</b>}
+                  <ClipFields
+                    info={details[index] ?? {}}
+                    change={(value) =>
+                      setDetails((old) => {
+                        const next = old.slice()
+                        next[index] = value
+                        return next
+                      })
+                    }
+                  />
+                </div>
+              ))}
+              {(!editing || rescan) && (
+                <label className="skip">
+                  <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />{' '}
+                  Skip downtime during analysis
+                </label>
+              )}
+            </details>
+          )}
           {areas.length > 0 && (!importing || !file) && (
             <p className="editing">
               {areas.length === 1 ? '1 area' : areas.length + ' areas'} of the screen ignored.{' '}
@@ -664,6 +788,13 @@ export function Setup({
             <b>{Math.floor(progress * 100)}%</b>
           </div>
           <progress max={1} value={progress} />
+          {stage === 'scanning' && !paused && (
+            <p>
+              {remaining === undefined
+                ? 'Estimating time left…'
+                : 'About ' + clock(remaining) + ' left in this clip'}
+            </p>
+          )}
           <p>
             {__WEB__
               ? 'Keep this tab open. Eco pauses while the tab is hidden. Pause before you start another match.'

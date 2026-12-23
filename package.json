@@ -10,7 +10,7 @@
     "build:test": "tsc --noEmit && vite build --mode test",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",
-    "test:web": "node tests/web.mjs",
+    "test:web": "node tests/web.mjs && node tests/newFeatures.mjs",
     "test:accounts": "firebase emulators:exec --project demo-optisense --only auth,firestore \"node tests/accounts.mjs\""
   },
   "dependencies": {

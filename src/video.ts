@@ -1,7 +1,8 @@
 import DecodeWorker from './decode.worker?worker&inline'
-import type { AimEvent, Area, Settings } from './types'
+import type { AimEvent, Area, Session, Settings } from './types'
 
-interface Analysis {
+type Source = Pick<Session, 'sourceFps' | 'sourceWidth' | 'sourceHeight'>
+interface Analysis extends Source, Pick<Session, 'agentKey' | 'mapKey' | 'skippedSeconds'> {
   events: AimEvent[]
   duration: number
   timeOrigin: number
@@ -14,12 +15,13 @@ export type Command =
       color: Settings['color']
       quality: Settings['quality']
       ignore?: Area[]
+      skipDowntime?: boolean
     }
   | { type: 'preview'; file: File }
   | { type: 'pause' | 'resume' }
 
 /** One sampled frame, scaled to the size the detector uses. */
-export interface PreviewFrame {
+export interface PreviewFrame extends Source {
   time: number
   width: number
   height: number
@@ -60,7 +62,12 @@ export function sampleFrames(file: File) {
 }
 
 /** One worker per import. No decoder or background timer survives a finished job. */
-export function analyze(file: File, settings: Settings, progress: (fraction: number) => void) {
+export function analyze(
+  file: File,
+  settings: Settings,
+  progress: (fraction: number) => void,
+  skipDowntime = true,
+) {
   let worker: Worker | undefined
   let cancel = () => {}
   let manualPause = false
@@ -100,6 +107,7 @@ export function analyze(file: File, settings: Settings, progress: (fraction: num
         quality: settings.quality,
         color: settings.color,
         ignore: settings.ignore,
+        skipDowntime,
       } satisfies Command)
       document.addEventListener('visibilitychange', syncPause)
       if (document.hidden) syncPause()

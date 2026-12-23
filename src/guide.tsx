@@ -45,6 +45,17 @@ const topics = [
           facecam or weapon, drag over that part of the picture to ignore it. Keep the area small because
           targets inside it will disappear too.
         </p>
+        <h4>Clip details</h4>
+        <p>
+          Labels come from the filename or a close match to the minimap and ability icons in a clip
+          you’ve already labelled. A rotating map or hidden HUD can leave them blank. Change either in{' '}
+          <b>History → Edit</b>.
+        </p>
+        <p>
+          <b>Skip downtime</b> skips flat or frozen frames, likely replay screens and stretches where the
+          usual HUD disappears. It keeps the original video and timestamps intact. Turn it off for
+          unusual layouts or missing footage.
+        </p>
         <h4>Choose an analysis quality</h4>
         <dl>
           <dt>Eco</dt>
@@ -70,7 +81,7 @@ const topics = [
     body: (
       <>
         <p>
-          Choose 0.25× speed and press play. The white cross marks screen center. A solid ring marks a
+          Choose 0.25× speed and press play. The crosshair stays at screen center. A solid ring marks a
           head estimate from that frame. A dashed ring estimates a position between frames. The ring
           disappears across long gaps.
         </p>
@@ -97,8 +108,13 @@ const topics = [
         <h4>Correct a detection</h4>
         <p>
           Choose <b>Move ring</b> to drag the marker onto the head at landing, or change the outcome
-          directly. <b>Undo manual fix</b> restores the estimate. If the ring follows an ability, decoy
-          or piece of scenery, exclude that flick.
+          directly. <b>Undo manual fix</b> restores the estimate. Use <b>Detected target</b> to label an
+          enemy, ability, teammate or map object. Only enemy labels keep the flick in your results.
+        </p>
+        <p>
+          Confidence describes the outline and track quality. Low-confidence flicks start excluded.
+          Choose <b>Enemy</b> or <b>Restore flick</b> to count one. A close match to rejected shapes can
+          also flag a future flick. Your footage stays on this device.
         </p>
         <p>
           Choose <b>Add a missed flick</b> and mark the head at the start and landing. These two points
@@ -147,7 +163,8 @@ const topics = [
         </p>
         <p>
           To change a rating later, open <b>History</b> and choose <b>Edit</b> beside the recording. Your
-          rating has no effect on your score or the optimizer’s recommendations.
+          rating leaves the score unchanged. The optimizer may ask you to retest after a cold start. Open{' '}
+          <b>Clip details</b> to enter warm-up minutes and time already played.
         </p>
         <h4>Compare similar sessions</h4>
         <p>
@@ -159,6 +176,32 @@ const topics = [
           The chart follows your recordings in play order. Hollow points have fewer than ten flicks. A
           late drop in both score and control can be a sign of fatigue. Take a break before testing a
           different sensitivity.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Review and practice',
+    title: 'Compare two attempts',
+    body: (
+      <>
+        <p>
+          Open <b>Library</b> to search by recording, map, agent, sensitivity or review label. Select two
+          flicks to compare their first stops in slow motion. Reattach the original recordings after
+          restarting.
+        </p>
+        <p>
+          <b>Practice</b> ranks drills from your included flicks. Select a skill to see the measurements
+          and open examples in Replays. Drill checkmarks stay in this tab.
+        </p>
+        <p>
+          <b>Progress</b> lists personal bests and a weekly report you can save. In <b>Optimizer</b>, the
+          curve compares only settings you’ve actually tested.
+        </p>
+        <p>
+          <b>Tools</b> converts mouse sensitivity, checks turning distance against your mousepad and lets
+          you customize the crosshair and accent color.{' '}
+          {__WEB__ && 'Check offline availability there before disconnecting.'}
         </p>
       </>
     ),
@@ -229,7 +272,8 @@ const topics = [
       <>
         <p>
           Optisense analyzes recordings locally and never uploads them. Settings, filenames, partial file
-          fingerprints, ratings and results are saved {__WEB__ ? 'in this browser' : 'on this device'}.
+          fingerprints, ratings, labels, outline and HUD patterns and results are saved{' '}
+          {__WEB__ ? 'in this browser' : 'on this device'}.
         </p>
         {hasAccounts && (
           <p>

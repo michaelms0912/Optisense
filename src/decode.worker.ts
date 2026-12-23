@@ -1,6 +1,7 @@
 import { BlobSource, Input, MATROSKA, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny'
 import type { Command, PreviewFrame, Reply } from './video'
 import { Analyzer, MAX_TRACK_GAP } from './vision'
+import { SceneCheck } from './context'
 
 const send = (reply: Reply) => self.postMessage(reply)
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -68,9 +69,9 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
       )
     }
     const width = 640
-    const height = Math.round(
-      (width * (await track.getDisplayHeight())) / (await track.getDisplayWidth()),
-    )
+    const sourceWidth = await track.getDisplayWidth()
+    const sourceHeight = await track.getDisplayHeight()
+    const height = Math.round((width * sourceHeight) / sourceWidth)
     if (!Number.isFinite(height) || height < 1 || height > width) {
       throw new RecordingError('Choose a landscape gameplay recording.')
     }
@@ -79,7 +80,16 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
       willReadFrequently: true,
     })
     if (!context) throw new RecordingError('Could not allocate a video analysis canvas.')
-    return await read({ sink: new VideoSampleSink(track), origin, duration, width, height, context })
+    return await read({
+      sink: new VideoSampleSink(track),
+      origin,
+      duration,
+      width,
+      height,
+      context,
+      sourceWidth,
+      sourceHeight,
+    })
   } finally {
     input.dispose()
   }
@@ -90,6 +100,8 @@ interface Opened {
   duration: number
   width: number
   height: number
+  sourceWidth: number
+  sourceHeight: number
   context: OffscreenCanvasRenderingContext2D
 }
 
@@ -99,7 +111,7 @@ const FRAMES = 32
 const PREVIEW_MS = 20000
 
 const preview = (file: File) =>
-  open(file, async ({ sink, origin, duration, width, height, context }) => {
+  open(file, async ({ sink, origin, duration, width, height, context, sourceWidth, sourceHeight }) => {
     const times = Array.from({ length: FRAMES }, (_, i) => origin + (duration * (i + 0.5)) / FRAMES)
     const frames = new Map<number, PreviewFrame>()
     const started = performance.now()
@@ -113,7 +125,15 @@ const preview = (file: File) =>
             if (time >= 0 && !frames.has(time)) {
               sample.draw(context, 0, 0, width, height)
               const pixels = context.getImageData(0, 0, width, height).data
-              frames.set(time, { time, width, height, pixels })
+              frames.set(time, {
+                time,
+                width,
+                height,
+                pixels,
+                sourceWidth,
+                sourceHeight,
+                sourceFps: sample.duration > 0 ? 1 / sample.duration : undefined,
+              })
             }
           }
         } finally {
@@ -127,9 +147,20 @@ const preview = (file: File) =>
     return [...frames.values()].sort((a, b) => a.time - b.time)
   })
 
-const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'start' }>) =>
-  open(file, async ({ sink, origin, duration, width, height, context }) => {
+const decode = ({
+  file,
+  color,
+  quality,
+  ignore,
+  skipDowntime = true,
+}: Extract<Command, { type: 'start' }>) =>
+  open(file, async ({ sink, origin, duration, width, height, context, sourceWidth, sourceHeight }) => {
     const analyzer = new Analyzer(color, ignore)
+    const scene = new SceneCheck(width, height, ignore)
+    let skipped = 0,
+      skipStart: number | undefined,
+      decoded = 0
+    let firstTime: number | undefined
     const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
     let lastBin = -1
     let frames = 0
@@ -145,6 +176,8 @@ const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'star
       const time = sample.timestamp - origin
       try {
         if (time < 0) continue
+        firstTime ??= time
+        decoded++
         // A sampled broadcast or slideshow can have no pair of observations
         // within the 120 ms tracking window. Check actual presentation times.
         if (previousTime !== undefined) {
@@ -163,7 +196,15 @@ const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'star
         const bin = Math.floor((time + 0.001) * rate)
         if (!rate || bin > lastBin) {
           sample.draw(context, 0, 0, width, height)
-          analyzer.push(time, context.getImageData(0, 0, width, height).data, width, height)
+          const pixels = context.getImageData(0, 0, width, height).data
+          if (scene.skip(time, pixels) && skipDowntime) skipStart ??= time
+          else {
+            if (skipStart !== undefined) {
+              skipped += time - skipStart
+              skipStart = undefined
+            }
+            analyzer.push(time, pixels, width, height)
+          }
           lastBin = bin
           frames++
         }
@@ -194,5 +235,16 @@ const decode = ({ file, color, quality, ignore }: Extract<Command, { type: 'star
         'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
       )
     send({ type: 'progress', fraction: 1 })
-    return { events: analyzer.finish(), duration, timeOrigin: origin }
+    if (skipStart !== undefined) skipped += Math.max(0, duration - skipStart)
+    const elapsed = (previousTime ?? 0) - (firstTime ?? 0)
+    return {
+      events: analyzer.finish(),
+      duration,
+      timeOrigin: origin,
+      sourceWidth,
+      sourceHeight,
+      sourceFps: elapsed > 0 ? Math.round(((decoded - 1) * 10) / elapsed) / 10 : undefined,
+      skippedSeconds: Math.min(duration, Math.round(skipped * 10) / 10),
+      ...scene.keys(),
+    }
   })

@@ -6,6 +6,7 @@ import { thumbnails } from './thumbnails'
 import type { Area, Color } from './types'
 import { sampleFrames, type PreviewFrame } from './video'
 import { Outlines } from './vision'
+import { qualityCheck } from './context'
 
 const palette: Color[] = ['red', 'purple', 'yellow']
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
@@ -66,6 +67,7 @@ export function Preview({
     )
     return result
   }, [frames, areas])
+  const quality = useMemo(() => qualityCheck(frames ?? []), [frames])
 
   if (error)
     return (
@@ -120,6 +122,12 @@ export function Preview({
   })
   return (
     <section className="preview" aria-label="Detection preview">
+      {quality && (
+        <p className={'previewNote' + (quality.warning ? ' warn' : '')}>
+          Source · {quality.source}
+          {quality.warning ? ' · ' + quality.warning : ''}
+        </p>
+      )}
       <p className={'previewNote' + (hits ? '' : ' warn')} role="status">
         {hits
           ? `Found ${color} outlines in ${hits} of ${frames.length} frames. Check that the rings sit on heads.`

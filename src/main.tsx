@@ -17,15 +17,22 @@ import { trackTrial } from './trial'
 import type { Session, AimEvent } from './types'
 import './style.css'
 import './landing.css'
+import { ReplayLibrary } from './replayLibrary'
+import { Tools } from './tools'
+import { Practice } from './practice'
+import './insights.css'
+import './practice.css'
+import './reports.css'
+import './features.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
   ? lazy(() => import('./account').then((m) => ({ default: m.AccountDialog })))
   : () => null
 
-const pages = ['Overview', 'Replays', 'Progress', 'Optimizer', 'History'] as const
+const pages = ['Overview', 'Replays', 'Library', 'Practice', 'Progress', 'Optimizer', 'History'] as const
 type Page = (typeof pages)[number]
-type Dialog = 'guide' | 'setup' | 'import' | 'run' | 'edit' | 'delete' | 'account'
+type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'edit' | 'delete' | 'account'
 
 function SessionPicker({
   session,
@@ -331,6 +338,7 @@ function App() {
               Close sample
             </button>
           )}
+          <button onClick={() => show('tools')}>Tools</button>
           <button className="openSettings" onClick={() => show('setup')} aria-label="Settings">
             <svg
               aria-hidden="true"
@@ -408,11 +416,11 @@ function App() {
                   {s.reviewOnly && page !== 'Progress' && <span className="badge">Review only</span>}
                 </h1>
                 <div className="meta">
-                  {page === 'History' || page === 'Progress' ? (
+                  {page === 'Library' || page === 'History' || page === 'Progress' ? (
                     list.length + (list.length === 1 ? ' session' : ' sessions')
                   ) : (
                     <>
-                      <span>{s.mode}</span>
+                      <span>{[s.mode, s.map, s.agent].filter(Boolean).join(' · ')}</span>
                       <i />
                       {s.warmup && (
                         <>
@@ -442,7 +450,7 @@ function App() {
                 </div>
               </div>
               <div className="actions">
-                {page !== 'History' && page !== 'Progress' && list.length > 1 && (
+                {page !== 'Library' && page !== 'History' && page !== 'Progress' && list.length > 1 && (
                   <SessionPicker session={s} list={list} choose={choose} />
                 )}
                 <button className="btn primary" onClick={() => show('import')}>
@@ -458,6 +466,31 @@ function App() {
                   Review excluded flicks
                 </button>
               </section>
+            )}
+            {page === 'Overview' && (s.sourceWidth || raw.events.length > s.events.length) && (
+              <div className="scanSummary">
+                <span>
+                  {[
+                    s.sourceWidth && 'Recording ' + s.sourceWidth + ' × ' + s.sourceHeight,
+                    s.sourceFps && s.sourceFps + ' fps',
+                    s.skippedSeconds &&
+                      (s.skippedSeconds < 1 ? '<1 s' : clock(s.skippedSeconds)) + ' skipped',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                {s.events.length > 0 && raw.events.length > s.events.length && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      select(raw.events.find((e) => e.ignored))
+                      navigate('Replays')
+                    }}
+                  >
+                    Review excluded flicks ({raw.events.length - s.events.length})
+                  </button>
+                )}
+              </div>
             )}
             {page === 'Overview' && !!s.events.length && (
               <Overview
@@ -506,6 +539,28 @@ function App() {
               />
             )}
             {page === 'Progress' && <Progress history={list} choose={choose} />}
+            {page === 'Library' && (
+              <ReplayLibrary
+                history={s.demo ? [raw] : past}
+                getFile={(row) => videos.current.get(row.id)}
+                attach={attach}
+                open={(row, event) => {
+                  if (!row.demo) open(row.id)
+                  select(event)
+                  navigate('Replays')
+                }}
+              />
+            )}
+            {page === 'Practice' && (
+              <Practice
+                key={s.id}
+                session={s}
+                replay={(event) => {
+                  select(event)
+                  navigate('Replays')
+                }}
+              />
+            )}
             {page === 'Replays' && (
               <Replays
                 key={s.id}
@@ -532,6 +587,11 @@ function App() {
         />
       )}
       {accountDialog}
+      {dialog === 'tools' && (
+        <Modal title="Tools" close={close}>
+          <Tools settings={settings} />
+        </Modal>
+      )}
       {dialog === 'guide' && <Guide close={close} />}
       {dialog === 'delete' && pending && (
         <Modal title="Delete analysis?" close={close}>

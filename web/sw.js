@@ -1,7 +1,7 @@
 // Each release caches its own complete set of files, so the website also works
 // offline and never mixes versions. Online visits always get the newest page.
 const VERSION = 'optisense-__VERSION__'
-const FILES = ['./', './manifest.webmanifest', './icon.svg' /* files */]
+const FILES = ['./', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png' /* files */]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

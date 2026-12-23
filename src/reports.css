@@ -1,0 +1,101 @@
+.reports {
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.reports section {
+  min-width: 0;
+}
+.reports .cardtitle {
+  flex-wrap: wrap;
+}
+.reports p {
+  font-size: 13px;
+  margin: 15px 0;
+}
+.reports select {
+  margin-top: 18px;
+  padding: 8px;
+  color: #eee;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  max-width: 100%;
+  font-size: 13px;
+}
+.reports table {
+  margin-top: 8px;
+}
+.reports th,
+.reports td {
+  padding: 9px 0 9px 8px;
+  text-align: right;
+}
+.reports th:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+}
+.reports tbody th {
+  color: var(--hint);
+  font-size: 13px;
+}
+.reports td:nth-child(n + 3) {
+  color: var(--hint);
+}
+.reports summary {
+  color: var(--lime);
+  font-size: 13px;
+  font-weight: 550;
+}
+.reports details[open] summary {
+  margin-bottom: 10px;
+}
+.reports .truncate {
+  max-width: 100%;
+}
+.openWeekClip,
+.recordLine {
+  display: grid;
+  width: 100%;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  align-items: center;
+  font-size: 14px;
+}
+.openWeekClip {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 10px;
+}
+.recordLine {
+  grid-template-columns: 76px minmax(0, 1fr);
+  padding-block: 18px;
+}
+.recordLine strong {
+  font:
+    600 36px/1 Barlow,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.recordLine > span {
+  display: grid;
+  gap: 5px;
+}
+.recordLine small,
+.recordLine .truncate {
+  font-size: 13px;
+}
+.openWeekClip .truncate,
+.recordLine .truncate {
+  color: var(--lime);
+}
+.reports button:hover .truncate {
+  color: white;
+}
+@media (max-width: 480px) {
+  .reports :is(td, th, tbody th) {
+    font-size: 12px;
+  }
+  .reports :is(td, th) {
+    padding-left: 5px;
+  }
+}

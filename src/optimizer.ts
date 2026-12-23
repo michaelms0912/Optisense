@@ -1,4 +1,5 @@
 import { playedAt } from './data'
+import { conditionsDiffer, missPatterns, readinessGroups } from './insightLogic'
 import type { AimEvent, Session, Settings } from './types'
 
 export interface Summary {
@@ -80,8 +81,8 @@ export function summarize(events: Events): Summary {
     // A score drop alone can reflect harder targets. Require deteriorating control too.
     fatigue =
       ordered[ordered.length - 1]!.time - ordered[0]!.time >= 120 &&
-      first.some(measured) &&
-      last.some(measured) &&
+      first.filter(measured).length >= 8 &&
+      last.filter(measured).length >= 8 &&
       performanceScore(first) - performanceScore(last) >= 10 &&
       (mean(known(last, 'jitter')) - mean(known(first, 'jitter')) >= 8 ||
         mean(known(first, 'smoothness')) - mean(known(last, 'smoothness')) >= 8)
@@ -120,7 +121,7 @@ export const sameSetup = (a: Settings, b: Settings) =>
   a.quality === b.quality &&
   a.color === b.color
 
-function matched(current: Session, history: Session[]) {
+export function matched(current: Session, history: Session[]) {
   if (current.reviewOnly) return []
   const unique = new Map(history.map((s) => [s.id, s]))
   unique.set(current.id, current)
@@ -229,7 +230,7 @@ function coach(current: Session, summary: Summary, previous: Events) {
   if (
     left !== null &&
     right !== null &&
-    Math.min(leftCount, summary.count - leftCount) >= 8 &&
+    Math.min(leftCount, current.events.filter((e) => e.direction === 'right').length) >= 8 &&
     Math.abs(left - right) >= 15
   ) {
     tips.push(
@@ -272,6 +273,48 @@ function confidence(trials: Session[]) {
   const count = trials.reduce((n, s) => n + s.events.length, 0)
   const repeats = trials.filter((t) => t.events.length >= 15).length
   return Math.round(55 * Math.min(1, count / 100) + 10 * Math.min(4, repeats))
+}
+
+// Require the same bias on both sides and across substantial runs before using
+// a second setting to narrow an exploratory step.
+function bilateral(events: Events, bias: number) {
+  for (const direction of ['left', 'right']) {
+    const side = events.filter((e) => e.direction === direction)
+    if (side.length < 8 || excess(side) * Math.sign(bias) < 5) return false
+  }
+  return true
+}
+
+function clearBias(events: Events, bias: number) {
+  const variance = 1 - rate(events, 'accurate') / 100 - (bias / 100) ** 2
+  const margin = 196 * Math.sqrt(Math.max(0, variance) / (events.length - 1))
+  return Math.abs(bias) >= Math.max(15, margin)
+}
+
+function disagrees(trials: Session[], bias: number) {
+  return trials.some((t) => t.events.length >= 15 && excess(t.events) * Math.sign(bias) <= 0)
+}
+
+function checkReadiness(current: Session, trials: Session[]) {
+  if (current.warmup !== undefined && current.warmup <= 3)
+    return 'You rated this a cold start. Repeat the drill after warming up before changing sensitivity.'
+  for (const field of ['warmup', 'warmupMinutes', 'playedMinutes'] as const) {
+    if (current[field] === undefined || current.events.length < 15) continue
+    const groups = readinessGroups(trials, field).filter((b) => b.repeated)
+    if (groups.length < 2) continue
+    const label = readinessGroups([current], field)[0].label
+    const here = groups.find((b) => b.label === label)
+    if (!here) continue
+    const gap = Math.max(...groups.map((b) => b.accuracy)) - here.accuracy
+    if (gap < 10) continue
+    const reason =
+      field === 'playedMinutes'
+        ? 'time already played'
+        : field === 'warmup'
+          ? 'warm-up rating'
+          : 'warm-up duration'
+    return `At this ${reason}, average accuracy was ${gap} points below your best repeated group at the same sensitivity. Retest when rested and warmed up.`
+  }
 }
 
 export function recommend(current: Session, history: Session[]): Recommendation {
@@ -322,12 +365,16 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     )
   if (n < 30) return result('Keep this setting until you have at least 30 comparable flicks.')
 
+  const caution = checkReadiness(current, trials)
+  if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
   const qualified = compare(current, history).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
   if (baseline && qualified.length >= 2) {
     // When two disjoint bands tie, prefer the one containing the current setting.
     const best = baseline.score === qualified[0]!.score ? baseline : qualified[0]!
     const winners = all.filter((s) => s.sensitivity === best.sensitivity && s.events.length >= 15)
+    const mismatch = conditionsDiffer(trials, winners)
+    if (mismatch) return result(mismatch, current.sensitivity, Math.min(40, evidence))
     const support = Math.min(evidence, confidence(winners))
     const keep = best.score - baseline.score <= 3
     // Compare scores at the same precision as the baseline. Mixed trials
@@ -343,8 +390,14 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     const ordered = qualified.sort((a, b) => a.sensitivity - b.sensitivity)
     let low = ordered.indexOf(best)
     let high = low
-    while (low > 0 && best.score - ordered[low - 1]!.score <= 3) low--
-    while (high + 1 < ordered.length && best.score - ordered[high + 1]!.score <= 3) high++
+    const inBand = (row: Comparison) =>
+      best.score - row.score <= 3 &&
+      !conditionsDiffer(
+        trials,
+        all.filter((s) => s.sensitivity === row.sensitivity),
+      )
+    while (low > 0 && inBand(ordered[low - 1]!)) low--
+    while (high + 1 < ordered.length && inBand(ordered[high + 1]!)) high++
     range = [ordered[low]!.sensitivity, ordered[high]!.sensitivity]
     if (keep)
       return result(
@@ -362,29 +415,73 @@ export function recommend(current: Session, history: Session[]): Recommendation 
   // A directional imbalance is useful only when it exceeds sampling noise, appears
   // on both sides, and is consistent across repeats. Score each landing as +1, 0, or -1.
   const bias = excess(events)
-  const variance = 1 - rate(events, 'accurate') / 100 - (bias / 100) ** 2
-  const margin = 196 * Math.sqrt(Math.max(0, variance) / (n - 1))
-  if (Math.abs(bias) < Math.max(15, margin))
+  if (!clearBias(events, bias))
     return result('Overshoots and undershoots are too close to justify a change.')
-  const left = events.filter((e) => e.direction === 'left')
-  const right = events.filter((e) => e.direction === 'right')
-  if ([left, right].some((side) => side.length < 8 || excess(side) * Math.sign(bias) < 5)) {
+  if (!bilateral(events, bias)) {
     return result(
       'The bias is unclear across directions. Test equal numbers of left and right flicks.',
       current.sensitivity,
       Math.min(40, evidence),
     )
   }
-  if (trials.some((t) => t.events.length >= 15 && excess(t.events) * Math.sign(bias) <= 0)) {
+  if (disagrees(trials, bias)) {
     return result(
       'Your trials disagree. Repeat the same drill before changing sensitivity.',
       current.sensitivity,
       Math.min(40, evidence),
     )
   }
+  const pattern = missPatterns(events).find(
+    (p) =>
+      p.drop >= 20 &&
+      p.control >= 15 &&
+      p.control + p.exposed >= n * 0.75 &&
+      p.remainingBias * Math.sign(bias) < 5,
+  )
+  if (pattern)
+    return result(
+      `${pattern.name} may explain the misses. Accuracy fell ${pattern.drop} points with ${pattern.cue}. Check the same drill again before changing sensitivity.`,
+      current.sensitivity,
+      Math.min(35, evidence),
+    )
+
   // Work in thousandths to enforce the 7.5% limit even at low sensitivities.
   const units = Math.round(current.sensitivity * 1000)
-  const step = Math.min(Math.floor(units * 0.075), Math.round((units * Math.abs(bias)) / 300))
+  let step = Math.min(Math.floor(units * 0.075), Math.round((units * Math.abs(bias)) / 300))
+  // A player may already have tried a nearby setting that reversed their
+  // directional error. Test between those settings instead of crossing it.
+  const nearest = all
+    .filter((s) => (current.sensitivity - s.sensitivity) * bias > 0)
+    .sort(
+      (a, b) =>
+        Math.abs(current.sensitivity - a.sensitivity) - Math.abs(current.sensitivity - b.sensitivity),
+    )[0]
+  if (nearest) {
+    const other = all.filter((s) => s.sensitivity === nearest.sensitivity)
+    const samples = other.flatMap((s) => s.events)
+    const reverse = excess(samples)
+    if (
+      samples.length >= 30 &&
+      reverse * bias < 0 &&
+      clearBias(samples, reverse) &&
+      bilateral(samples, reverse) &&
+      !disagrees(other, reverse)
+    ) {
+      const gap = Math.abs(units - Math.round(nearest.sensitivity * 1000))
+      const estimate = Math.min(gap - 1, Math.round(gap * Math.abs(bias / (bias - reverse))))
+      if (estimate <= step) {
+        const mismatch = conditionsDiffer(trials, other)
+        if (mismatch) return result(mismatch, current.sensitivity, Math.min(40, evidence))
+        if (estimate < 1)
+          return result('The bias reverses between adjacent settings. Repeat both before changing.')
+        return result(
+          `Your misses reverse direction at ${nearest.sensitivity.toFixed(3)}. Try this intermediate value on the same drill.`,
+          (units - Math.sign(bias) * estimate) / 1000,
+          Math.min(evidence, confidence(other)),
+        )
+      }
+    }
+  }
   const target = Math.max(1, Math.min(10000, units - Math.sign(bias) * step)) / 1000
   if (target === current.sensitivity)
     return result('Keep this setting. A small adjustment would exceed the available range or precision.')

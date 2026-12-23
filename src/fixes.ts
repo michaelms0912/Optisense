@@ -30,6 +30,11 @@ export function flickDistance(event: AimEvent, aspect: number): number | undefin
   return Math.hypot(p.x, p.y)
 }
 
+export function flickDirection(dx: number, dy: number): AimEvent['direction'] {
+  if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? 'down' : 'up'
+  return dx >= 0 ? 'right' : 'left'
+}
+
 /** Use the same rules as the detector: inside the head is accurate, past it is over. */
 export function judge(
   head: { x: number; y: number; radius: number },
@@ -39,7 +44,12 @@ export function judge(
 ): Outcome {
   const land = fromCenter(head, aspect)
   if (Math.hypot(land.x, land.y) <= head.radius) return 'accurate'
-  const from = start ? fromCenter(start, aspect) : { x: direction === 'right' ? 1 : -1, y: 0 }
+  const from = start
+    ? fromCenter(start, aspect)
+    : {
+        x: Number(direction === 'right') - Number(direction === 'left'),
+        y: Number(direction === 'down') - Number(direction === 'up'),
+      }
   return land.x * from.x + land.y * from.y < 0 ? 'over' : 'under'
 }
 
@@ -88,7 +98,7 @@ export function markFlick(start: HeadSample, landing: HeadSample, aspect: number
   const distance = Math.hypot(...Object.values(fromCenter(start, aspect)))
   if (distance <= start.radius)
     throw new Error('The target is already under the crosshair at the start. Pick an earlier frame.')
-  const direction = start.x >= 0.5 ? 'right' : 'left'
+  const direction = flickDirection(start.x - 0.5, (start.y - 0.5) / aspect)
   return {
     time: landing.time,
     outcome: judge(landing, start, direction, aspect),
