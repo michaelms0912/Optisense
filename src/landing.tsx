@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Head } from './charts'
 import { colors, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
 import events from './sample-events.json'
 import mouse from './mouse.webp'
+import target from './target.webp'
+import mark from '../desktop/mark.svg'
+
+const reduceMotion = '(prefers-reduced-motion: reduce)'
 
 export function jumpTo(id: string) {
   const target = document.getElementById(id)
   target?.focus({ preventScroll: true })
-  target?.scrollIntoView({
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-  })
+  const behavior = matchMedia(reduceMotion).matches ? 'instant' : 'smooth'
+  if (id === 'home') window.scrollTo({ top: 0, behavior })
+  else target?.scrollIntoView({ behavior })
 }
 
 const sections = [
@@ -20,10 +23,40 @@ const sections = [
 ]
 
 export function SiteNav({ active, showGuide }: { active: boolean; showGuide: () => void }) {
+  const [current, select] = useState('home')
+  useEffect(() => {
+    if (active) return
+    const parts = ['session', 'breakdown'].map((id) => document.getElementById(id))
+    let observer: IntersectionObserver
+    function watchSections() {
+      // A pixel margin keeps the boundary at the same height on wide displays.
+      const boundary = Math.round(window.innerHeight * 0.42)
+      observer?.disconnect()
+      observer = new IntersectionObserver(
+        () => {
+          const visible = parts.find((part) => part && part.getBoundingClientRect().top <= boundary)
+          select(visible?.id ?? 'home')
+        },
+        { rootMargin: '0px 0px ' + (boundary - window.innerHeight) + 'px 0px' },
+      )
+      for (const part of parts) if (part) observer.observe(part)
+    }
+    watchSections()
+    window.addEventListener('resize', watchSections)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', watchSections)
+    }
+  }, [active])
   return (
     <nav className="siteNav" aria-label="Explore Optisense">
       {sections.map(([id, label]) => (
-        <button key={id} disabled={active && id !== 'session'} onClick={() => jumpTo(id)}>
+        <button
+          key={id}
+          aria-current={id === (active ? 'session' : current) ? 'location' : undefined}
+          disabled={active && id !== 'session'}
+          onClick={() => jumpTo(id)}
+        >
           {label}
         </button>
       ))}
@@ -34,56 +67,194 @@ export function SiteNav({ active, showGuide }: { active: boolean; showGuide: () 
 
 function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }) {
   return (
-    <div className="mouseSetup">
-      <img src={mouse} alt="" width="1536" height="1024" fetchPriority="high" />
-      <svg aria-hidden="true" viewBox="0 0 900 600" fill="none">
-        <path d="M490 156L562 84H646 M391 381L317 455H228" stroke="white" strokeOpacity=".63" />
-        {[
-          [490, 156],
-          [391, 381],
-        ].map(([x, y]) => (
-          <g key={x} transform={`translate(${x} ${y})`}>
-            <circle r="10" stroke="var(--lime)" />
-            <circle r="4" fill="var(--lime)" />
-          </g>
-        ))}
-      </svg>
-      <button className="dpiTag" onClick={edit} title="Edit mouse DPI">
-        {settings.dpi} <span>DPI</span>
-      </button>
-      <button className="sensTag" onClick={edit} title="Edit in-game sensitivity">
-        {sens(settings.sensitivity)} <span>Sens</span>
-      </button>
+    <div className="productStage">
+      <div className="mouseSetup">
+        <img src={mouse} alt="" width="1983" height="793" fetchPriority="high" />
+        <svg className="leaders" aria-hidden="true" viewBox="0 0 1000 400" fill="none">
+          <path d="M248 168 162 82H53" pathLength="1" />
+          <path className="wideLeader" d="M787 249 898 138H965" pathLength="1" />
+          <path className="compactLeader" d="M787 249 898 82H965" pathLength="1" />
+          {[
+            [248, 168],
+            [787, 249],
+          ].map(([x, y]) => (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              <circle r="10" stroke="var(--lime)" fill="#080909" fillOpacity=".6" />
+              <circle r="4.5" fill="var(--lime)" />
+            </g>
+          ))}
+        </svg>
+        <button className="dpiTag" onClick={edit} title="Edit mouse DPI">
+          {settings.dpi}
+          <span>DPI</span>
+        </button>
+        <button className="sensTag" onClick={edit} title="Edit in-game sensitivity">
+          {sens(settings.sensitivity)}
+          <span>Sensitivity</span>
+        </button>
+      </div>
     </div>
   )
 }
 
 const descriptions = {
-  over: 'The crosshair passed the head before it stopped. Check if you overshoot in both directions before lowering sensitivity.',
+  over: 'Your crosshair passed the head before it stopped. Look for the same pattern in both directions before lowering sensitivity.',
   under:
-    'The crosshair stopped short of the head. Look for a second small movement to finish the flick.',
+    'Your crosshair stopped short of the head. Check for a second small movement to finish the flick.',
   accurate:
-    'The crosshair stopped inside the estimated head area. A well-placed flick can still miss if you shoot too early.',
+    'Your crosshair stopped inside the estimated head area. You can still miss if you shoot before the flick ends.',
 }
 const outcomes: Outcome[] = ['over', 'under', 'accurate']
 
-// Measurements come from the same worker as the dashboard (tools/sample-events.mjs).
-// Keep the head fixed and invert the target's motion to draw the aim path.
+function PlaySymbol({ paused }: { paused: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+      {paused ? (
+        <path d="M6 3.7a.8.8 0 0 1 1.2-.7l10 6.3a.8.8 0 0 1 0 1.4L7.2 17A.8.8 0 0 1 6 16.3Z" />
+      ) : (
+        <path d="M5 4h3.8v12H5zM12 4h3.8v12H12z" />
+      )}
+    </svg>
+  )
+}
+
+// The example uses samples from the same worker as the dashboard. Hold the
+// head still and invert its motion to draw the crosshair in the head's frame.
+function AimPath({ event }: { event: (typeof events)[number] }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const autoPlay = useRef(true)
+  const [playing, play] = useState(false)
+  const [ms, seek] = useState(event.flickMs)
+  const [start, from] = useState(0)
+  const color = colors[event.outcome as Outcome]
+  const scale = Math.min(3168, 333 / Math.max(...event.trace.map((p) => Math.abs(0.5 - p.x))))
+  const points = event.trace.map((p) => ({
+    x: (0.5 - p.x) * scale,
+    y: ((0.5 - p.y) * scale * 9) / 16,
+    t: Math.max(0, Math.min(event.flickMs, Math.round((p.time - event.time) * 1000) + event.flickMs)),
+  }))
+  const visible = points.filter((p) => p.t <= ms)
+  const a = visible.at(-1) ?? points[0]
+  const b = points[visible.length] ?? a
+  const f = a.t === b.t ? 0 : (ms - a.t) / (b.t - a.t)
+  const x = a.x + (b.x - a.x) * f,
+    y = a.y + (b.y - a.y) * f
+  useEffect(() => {
+    const motion = matchMedia(reduceMotion)
+    if (!window.IntersectionObserver) return
+    autoPlay.current = !motion.matches
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio >= 0.48 && autoPlay.current && !motion.matches) {
+          autoPlay.current = false
+          seek(0)
+          play(true)
+        }
+        if (!entry.isIntersecting) play(false)
+      },
+      { threshold: [0, 0.48] },
+    )
+    observer.observe(panel.current!)
+    const stop = () => {
+      autoPlay.current = false
+      play(false)
+      seek(event.flickMs)
+    }
+    motion.addEventListener('change', stop)
+    return () => {
+      observer.disconnect()
+      motion.removeEventListener('change', stop)
+    }
+  }, [event])
+  useEffect(() => {
+    if (!playing) return
+    let frame: number
+    const zero = performance.now()
+    function tick(now: number) {
+      const time = Math.min(event.flickMs, start + Math.max(0, now - zero) / 5)
+      seek(time)
+      if (time >= event.flickMs) play(false)
+      else frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, event, start])
+  const distance = Math.round(Math.hypot(event.x * 960, event.y * 540))
+  return (
+    <div className="pathDemo" ref={panel}>
+      <svg
+        className="aimCanvas"
+        viewBox="-360 -167 720 334"
+        role="img"
+        aria-label={`Flick to the ${event.direction}. Crosshair landed ${distance} pixels from the center of the head.`}
+      >
+        <image href={target} x="-172" y="-145" width="344" height="344" opacity=".82" />
+        <g fill="none" stroke="#696a6e" strokeWidth=".8">
+          <path d="M-360 0H360M0 -167V167" strokeDasharray="2 6" />
+          <circle r="138" opacity=".45" />
+          <circle r="149" strokeDasharray="1 7" />
+          <path d="M-110 -96v-36h36M110 -96v-36h-36M-110 96v36h36M110 96v36h-36" stroke="#dadbdf" />
+        </g>
+        <circle
+          r={event.trace.at(-1)!.radius * scale}
+          fill="none"
+          stroke="white"
+          strokeOpacity=".95"
+          strokeDasharray="3 4"
+        />
+        <g stroke={color} fill="none" strokeWidth="2.4">
+          <polyline points={[...visible, { x, y }].map((p) => p.x + ',' + p.y).join(' ')} />
+          {visible.slice(0, -1).map((p, i) => (
+            <circle key={i} cx={p.x} cy={p.y} r="4" fill="#0d0d0e" />
+          ))}
+          <g transform={`translate(${x} ${y})`}>
+            <circle r="12" fill="#050506" fillOpacity=".8" />
+            <path d="M-19 0h12 M19 0h-12 M0 -19v12 M0 19v-12" />
+            <circle r="1.2" fill={color} />
+          </g>
+        </g>
+      </svg>
+      <div className="sampleTrack">
+        <button
+          aria-label={playing ? 'Pause flick animation' : 'Play flick animation'}
+          onClick={() => {
+            autoPlay.current = false
+            if (!playing) from(ms >= event.flickMs ? 0 : ms)
+            play(!playing)
+          }}
+        >
+          <PlaySymbol paused={!playing} />
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={event.flickMs}
+          step="1"
+          value={Math.round(ms)}
+          aria-label="Sample flick time"
+          aria-valuetext={Math.round(ms) + ' milliseconds'}
+          onChange={(e) => {
+            autoPlay.current = false
+            play(false)
+            seek(Number(e.target.value))
+          }}
+        />
+        <span>{Math.round(ms)} ms</span>
+      </div>
+    </div>
+  )
+}
+
 function Breakdown() {
   const [index, setIndex] = useState(0)
   const event = events[index]
   const outcome = event.outcome as Outcome
-  const color = colors[outcome]
-  const width = 960
-  const scale = Math.min(width * 3.3, 335 / Math.max(...event.trace.map((p) => Math.abs(0.5 - p.x))))
-  const points = event.trace.map((p) => [(0.5 - p.x) * scale, ((0.5 - p.y) * scale * 9) / 16])
-  const [x, y] = points.at(-1)!
-  const distance = Math.round(Math.hypot(event.x * width, event.y * 540))
+  const distance = Math.round(Math.hypot(event.x * 960, event.y * 540))
   function move(step: number) {
     setIndex((i) => (i + step + events.length) % events.length)
   }
   return (
-    <section id="breakdown" className="breakdown" tabIndex={-1} aria-labelledby="breakTitle">
+    <section className="breakdown" id="breakdown" tabIndex={-1} aria-labelledby="breakTitle">
       <div className="siteWidth">
         <div className="exampleBar">
           <h2 id="breakTitle">Flick breakdown</h2>
@@ -101,50 +272,7 @@ function Breakdown() {
           </div>
         </div>
         <div className="illustration">
-          <div className="pathDemo">
-            <svg
-              viewBox="-360 -147 720 294"
-              role="img"
-              aria-label={`Flick to the ${event.direction}. Crosshair landed ${distance} pixels from the center of the head.`}
-            >
-              <g stroke="#252729" fill="none" strokeWidth=".8">
-                {Array.from({ length: 17 }, (_, i) => (
-                  <path key={i} d={`M${(i - 8) * 40} -147v294`} />
-                ))}
-                {Array.from({ length: 7 }, (_, i) => (
-                  <path key={i} d={`M-360 ${(i - 3) * 40}h720`} />
-                ))}
-              </g>
-              <path d="M-360 0H360M0 -147V147" stroke="#777" strokeDasharray="2 6" />
-              <g transform="scale(.78)" opacity=".8">
-                <Head />
-              </g>
-              <circle
-                r={event.trace.at(-1)!.radius * scale}
-                fill="none"
-                stroke="white"
-                strokeOpacity=".8"
-                strokeDasharray="3 4"
-              />
-              <path
-                d="M-81 -57v-32h32M81 -57v-32h-32M-81 57v32h32M81 57v32h-32"
-                fill="none"
-                stroke="#929697"
-              />
-              <g stroke={color} fill="none" strokeWidth="2">
-                <polyline points={points.map((p) => p.join(',')).join(' ')} />
-                {points.slice(0, -1).map(([px, py], i) => (
-                  <circle key={i} cx={px} cy={py} r="3.75" fill="#111" />
-                ))}
-                <g transform={`translate(${x} ${y})`}>
-                  <circle r="10" fill="#101112" />
-                  <path d="M-17 0h11 M17 0h-11 M0 -17v11 M0 17v-11" />
-                  <circle r="1" fill={color} />
-                </g>
-              </g>
-            </svg>
-            <span>Sample clip · {event.time.toFixed(2)} s</span>
-          </div>
+          <AimPath key={index} event={event} />
           <div className="explain">
             <div aria-live="polite">
               <h3>{labels[outcome]}</h3>
@@ -152,29 +280,48 @@ function Breakdown() {
               <dl>
                 <div>
                   <dt>Flick time</dt>
-                  <dd>{event.flickMs} ms</dd>
+                  <dd>
+                    {event.flickMs} <span>ms</span>
+                  </dd>
                 </div>
                 <div>
                   <dt>From center</dt>
-                  <dd>{distance} px</dd>
+                  <dd>
+                    {distance} <span>px</span>
+                  </dd>
                 </div>
               </dl>
             </div>
             <div className="browse">
               <button aria-label="Previous sample flick" onClick={() => move(-1)}>
-                ←
+                <Chevron back />
               </button>
               <span>
                 Flick {index + 1} of {events.length}
               </span>
               <button aria-label="Next sample flick" onClick={() => move(1)}>
-                →
+                <Chevron />
               </button>
             </div>
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+function Chevron({ back = false }: { back?: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path
+        d={back ? 'M11.5 3.5 6 9l5.5 5.5' : 'M6.5 3.5 12 9l-5.5 5.5'}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 
@@ -205,8 +352,6 @@ export function Landing({
   useEffect(() => {
     if (scanning.current === active) return
     scanning.current = active
-    // The surrounding examples disappear during a scan. Keep the controls
-    // in view on cancel, or bring the error back into view on failure.
     const entry = document.getElementById('session')!
     entry.focus({ preventScroll: true })
     const alert = entry.querySelector('[role="alert"]')
@@ -218,7 +363,7 @@ export function Landing({
       {!active && (
         <>
           <section
-            className="opening siteWidth"
+            className="opening"
             aria-labelledby="introTitle"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -226,71 +371,59 @@ export function Landing({
               drop(e.dataTransfer.files)
             }}
           >
-            <MouseSetup settings={settings} edit={showSettings} />
             <div className="openingCopy">
-              <div className="gameLine">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                >
-                  <circle cx="12" cy="12" r="8.5" />
-                  <path d="M12 0v6m0 12v6M0 12h6m12 0h6" />
-                  <circle cx="12" cy="12" r="1" fill="currentColor" />
-                </svg>
-                Valorant aim analysis
-              </div>
               <h1 id="introTitle">
-                Dial in your
-                <br />
-                sensitivity<span>.</span>
+                Dial in your sensitivity<span>.</span>
               </h1>
-              <p>See where your flicks land and get a sensitivity to test based on your own gameplay.</p>
+              <p>Review your Valorant flicks and find a sensitivity that fits.</p>
               <div className="startActions">
                 <button className="btn primary" onClick={choose} disabled={!!problem}>
                   <svg
-                    width="19"
-                    height="19"
+                    width="20"
+                    height="20"
                     viewBox="0 0 20 20"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                     aria-hidden="true"
                   >
-                    <path d="M10 13V2M5 7l5-5 5 5M2 12v5h16v-5" />
+                    <path d="M10 13V2M5.5 6.5 10 2l4.5 4.5M2 12v4.5Q2 18 3.5 18h13Q18 18 18 16.5V12" />
                   </svg>
                   Analyze recording
                 </button>
-                <button className="tryRecording" onClick={sample} disabled={!!problem}>
-                  <svg viewBox="0 0 22 22" width="22" height="22" fill="none" aria-hidden="true">
-                    <circle cx="11" cy="11" r="9.5" stroke="currentColor" strokeWidth="1.4" />
-                    <path d="M9 6.9L15 11l-6 4.1Z" fill="currentColor" />
-                  </svg>
-                  Try a sample recording
+                <button
+                  className="tryRecording"
+                  onClick={sample}
+                  disabled={!!problem}
+                  aria-label="Try a sample recording"
+                >
+                  <PlaySymbol paused />
+                  Try a sample
                 </button>
               </div>
-              {problem ? (
-                <p className="unavailable">{problem}</p>
-              ) : (
-                <div className="privateNote">
-                  <svg
-                    viewBox="0 0 16 18"
-                    width="13"
-                    height="15"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.45"
-                    aria-hidden="true"
-                  >
-                    <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
-                  </svg>
-                  Your recordings stay on this device.
-                </div>
-              )}
+              {problem && <p className="unavailable">{problem}</p>}
+            </div>
+            <MouseSetup settings={settings} edit={showSettings} />
+            <div className="heroFoot">
+              <div className="privateNote">
+                <svg
+                  viewBox="0 0 16 18"
+                  width="13"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
+                </svg>
+                Your recordings stay on this device.
+              </div>
+              <button aria-label="Scroll to flick breakdown" onClick={() => jumpTo('breakdown')}>
+                <Chevron />
+              </button>
             </div>
           </section>
           <Breakdown />
@@ -307,9 +440,15 @@ export function Landing({
       </section>
       {!active && (
         <footer className="siteWidth siteFooter">
-          <span>Optisense</span>
+          <div className="wordmark">
+            <img src={mark} alt="" />
+            <strong>Optisense</strong>
+            <small>AI sensitivity tracking</small>
+          </div>
           <button onClick={showGuide}>Recording guide</button>
-          <button onClick={() => jumpTo('home')}>Back to top ↑</button>
+          <button onClick={() => jumpTo('home')}>
+            Back to top <span aria-hidden="true">↑</span>
+          </button>
         </footer>
       )}
     </div>

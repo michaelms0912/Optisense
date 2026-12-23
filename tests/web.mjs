@@ -48,8 +48,27 @@ try {
   await page.locator('.mouseSetup img').evaluate((img) => img.decode())
   await screenshot('home')
   await click('Flick breakdown')
+  await page.locator('.illustration[data-entered="true"]').waitFor()
+  await page
+    .locator('.siteNav [aria-current="location"]')
+    .filter({ hasText: 'Flick breakdown' })
+    .waitFor()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await click('Underflick')
   await text('Flick 6 of 36')
+  const scrubber = page.getByRole('slider', { name: 'Sample flick time' })
+  assert.equal(await scrubber.inputValue(), await scrubber.getAttribute('max'))
+  assert.equal(
+    await page.locator('.illustration').evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  await scrubber.press('Home')
+  assert.equal(await scrubber.inputValue(), '0')
+  await click('Play flick animation')
+  await page.waitForFunction(() => document.querySelector('.sampleTrack input').valueAsNumber > 0)
+  await button('Play flick animation').waitFor()
+  assert.equal(await scrubber.inputValue(), await scrubber.getAttribute('max'))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await click('Next sample flick')
   assert.equal(await button('Accurate').getAttribute('aria-pressed'), 'true')
   await click('Overflick')
@@ -130,6 +149,15 @@ try {
   await click('View results')
   await text('6 flicks')
   await text('Warm-up 1/10')
+  await page.locator('.distribution[data-entered="true"]').waitFor()
+  // Trend and distances appear as we scroll down to the end of the dashboard.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.locator('.distances[data-entered="true"]').waitFor()
+  await page.locator('.trend[data-entered="true"]').waitFor()
+  assert.equal(
+    await page.locator('.trend').evaluate((el) => getComputedStyle(el).animationName),
+    'arrive',
+  )
   await click('History')
   await text('2 sessions')
   const recording = (name) => page.locator('tbody tr').filter({ has: button(name) })
@@ -213,6 +241,8 @@ try {
   await hand.waitFor()
   await screenshot('move-ring')
   const screen = await page.locator('.screen').boundingBox()
+  const bar = await page.locator('.topbar').boundingBox()
+  assert.ok(screen.y >= bar.y + bar.height, 'Move ring keeps the whole video below navigation')
   await page.mouse.click(screen.x + screen.width / 2, screen.y + screen.height / 2)
   await hand.focus()
   await page.keyboard.press('ArrowRight')
@@ -392,6 +422,7 @@ try {
   for (const name of ['Overview', 'Replays', 'Progress', 'Optimizer', 'History']) {
     await click(name)
     await page.waitForTimeout(100)
+    await button('Settings').waitFor()
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(wide <= 0, `${name} is ${wide}px too wide on a phone`)
     await screenshot('phone-' + name.toLowerCase())

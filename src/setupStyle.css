@@ -1,0 +1,215 @@
+/* Recording controls share the same scale in Settings and on the page. */
+dialog[open] {
+  background: #131315;
+  border: 1px solid #333336;
+  border-radius: 20px;
+  overscroll-behavior: contain;
+  scrollbar-color: #464649 transparent;
+}
+dialog::backdrop {
+  background: #000a;
+}
+.dialogContent > .cardtitle h2 {
+  font-size: 24px;
+  letter-spacing: -0.045em;
+}
+.dialogContent > .cardtitle .icon {
+  border-radius: 50%;
+  background: #303033;
+  color: #ccc;
+  width: 31px;
+  height: 31px;
+}
+.dialogContent > .cardtitle .icon:hover {
+  color: white;
+  background: #414144;
+}
+dialog:has(.manual) {
+  width: min(876px, 94vw);
+}
+.manual [role='tablist'] {
+  padding: 14px 10px;
+}
+.manual [role='tab'] {
+  padding: 12px 14px;
+  border: none;
+  border-radius: 9px;
+}
+.manual [role='tab']:hover,
+.manual [role='tab'][aria-selected='true'] {
+  background: #252527;
+}
+.aimTools .toolSection {
+  gap: clamp(28px, 5vw, 84px);
+}
+.aimTools .toolSection h2 {
+  font-size: clamp(21px, 2vw, 25px);
+}
+.sightStage {
+  border-radius: 12px;
+  background: #222225;
+}
+.accentChoices i {
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+}
+:is(dialog, .entry) .btn {
+  padding-inline: 19px;
+  border-radius: 100px;
+  letter-spacing: -0.018em;
+}
+:is(dialog, .entry) .btn.wide {
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 590;
+}
+:is(dialog, .entry) .btn:not(.primary, .danger) {
+  background: #29292c;
+  border-color: transparent;
+}
+:is(dialog, .entry) .btn:not(.primary, .danger):hover {
+  background: #37373a;
+}
+:is(.fields, .toolInputs, .account) :is(input, select),
+.recordingSetup .queue select {
+  border-radius: 9px;
+  border: 1px solid #373739;
+  background: #202022;
+  min-height: 44px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms ease;
+}
+:is(.fields, .toolInputs, .account) :is(input, select):hover {
+  border-color: #66666a;
+}
+.clipSetup .fields label {
+  grid-template-rows: 1fr auto;
+  color: #d3d3d6;
+}
+.clipSetup .reach {
+  color: #aaaab0;
+}
+.clipSetup .info {
+  margin-block: 19px;
+}
+.clipDetails summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 510;
+}
+.clipDetails summary::-webkit-details-marker {
+  display: none;
+}
+.clipDetails summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid;
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 5px 3px;
+  transform: rotate(45deg);
+}
+.clipDetails[open] summary::after {
+  transform: rotate(225deg);
+  margin-block: 3px 0;
+}
+.warmup > div {
+  padding: 4px;
+  border-radius: 11px;
+  background: #222225;
+  gap: 2px;
+}
+.warmup label {
+  height: 36px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #e5e5e7;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+.warmup label:hover {
+  background: #353538;
+}
+.warmup label:has(:checked) {
+  background: var(--lime);
+  color: #101010;
+}
+.recordingSetup .drop {
+  border-color: #59595f;
+  background: #131315;
+  border-radius: 15px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.recordingSetup .drop:is(:hover, :focus-within) {
+  border-color: var(--lime);
+  background: #1a1a1c;
+}
+.sessionSetup .drop b {
+  font-size: clamp(18px, 1.5vw, 23px);
+  letter-spacing: -0.035em;
+}
+.sessionSetup .drop small {
+  max-width: 36ch;
+  color: #aeafb4;
+}
+.sessionSetup .drop svg {
+  stroke-width: 1.5;
+  margin-bottom: 12px;
+}
+.recordingSetup .previewFrame {
+  border-radius: 10px;
+}
+.busy .cardtitle {
+  font-size: 17px;
+  font-weight: 520;
+  letter-spacing: -0.02em;
+}
+.busy .cardtitle b {
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+.busy progress {
+  appearance: none;
+  border: 0;
+  background: #303032;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.busy progress::-webkit-progress-bar {
+  background: transparent;
+}
+.busy progress::-webkit-progress-value {
+  background: var(--lime);
+  border-radius: 6px;
+}
+.busy progress::-moz-progress-bar {
+  background: var(--lime);
+}
+.busy .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 575px) {
+  .clipSetup .resolution {
+    gap: 3px;
+  }
+  .clipSetup .resolution input {
+    padding-inline: 3px;
+    text-align: center;
+  }
+  .clipSetup .fields label {
+    font-size: 13px;
+  }
+  .busy .actions .btn {
+    padding-inline: 11px;
+  }
+}

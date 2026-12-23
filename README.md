@@ -20,7 +20,11 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 ## Check a replay
 
-Select **Try a sample recording** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history. **Flick breakdown** on the homepage lets you inspect their measured paths without running the full scan. Choose an outcome or step through the flicks with the arrows. The reticle marks the first stop, and the dashed ring shows the estimated head area.
+Select **Try a sample** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history.
+
+**Flick breakdown** on the homepage lets you inspect the measured paths before running a scan. Choose an outcome or step through the flicks with the arrows. Play at one-fifth speed or drag the slider to see the crosshair position at a particular time. The dashed ring shows the estimated head area. The head illustration stays fixed so you can compare the paths.
+
+The dashboard draws charts as they come into view. Turn on reduced motion in your device settings to show results immediately and keep the sample paused until you press play.
 
 Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. If you already have recordings, Optisense opens your dashboard. Select the Optisense logo to return to the homepage.
 

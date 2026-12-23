@@ -165,6 +165,9 @@ function Player({
     setProblem('')
     if (mode === 'watch') return
     setRing(landingHead(event))
+    // Editing controls can be a screen below the crosshair. Reveal the
+    // unscaled video frame so the sticky navigation can't cover the target.
+    scene.current?.parentElement?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }, [mode, event])
   useEffect(() => {
     const player = video.current!

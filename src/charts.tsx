@@ -225,12 +225,12 @@ export function Performance({ session }: { session: Session }) {
           <svg viewBox="0 0 600 140" preserveAspectRatio="none">
             <defs>
               <linearGradient id="trend" x1="0" x2="0" y1="0" y2="1">
-                <stop stopColor="#baff62" stopOpacity=".28" />
-                <stop offset="1" stopColor="#baff62" stopOpacity="0" />
+                <stop stopColor="var(--lime)" stopOpacity=".28" />
+                <stop offset="1" stopColor="var(--lime)" stopOpacity="0" />
               </linearGradient>
             </defs>
             <path d={line + ' L600 140 H0 Z'} fill="url(#trend)" />
-            <path d={line} fill="none" stroke="#baff62" strokeWidth="2.25" strokeLinejoin="round" />
+            <path d={line} fill="none" stroke="var(--lime)" strokeWidth="2.25" strokeLinejoin="round" />
           </svg>
           {[...new Set([0, ...[0.25, 0.5, 0.75].map((f) => Math.floor(f * (n - 1))), n - 1])].map(
             (i) => (

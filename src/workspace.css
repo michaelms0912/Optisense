@@ -1,0 +1,526 @@
+/* The results workspace uses one accent, with the outcome colors reserved for data. */
+main:not(.startPage) {
+  --card: #131315;
+  --sub: #a0a0a7;
+  --hint: #c2c2c8;
+  --line: #ffffff21;
+  --gap: clamp(24px, 3vw, 42px);
+  --inset: clamp(20px, 2.4vw, 36px);
+  padding-block: clamp(32px, 4vw, 58px) 90px;
+  color: #f5f5f7;
+  letter-spacing: -0.012em;
+
+  header {
+    margin: 0;
+  }
+  h1 {
+    font:
+      645 clamp(36px, 3.55vw, 54px)/1.08 Public,
+      sans-serif;
+    letter-spacing: -0.056em;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+  h2 {
+    font:
+      615 clamp(21px, 1.85vw, 27px)/1.16 Public,
+      sans-serif;
+    letter-spacing: -0.042em;
+    gap: 8px;
+  }
+  p {
+    line-height: 1.55;
+    font-size: 15px;
+    letter-spacing: -0.012em;
+  }
+  .badge {
+    font:
+      520 12px/1.25 Public,
+      sans-serif;
+    letter-spacing: -0.01em;
+    background: #ffffff12;
+    border: 0;
+    border-radius: 20px;
+    padding: 6px 12px;
+    color: var(--hint);
+  }
+  .meta {
+    margin-top: 14px;
+    font-size: 14px;
+    line-height: 1.4;
+    gap: 5px 12px;
+    color: var(--hint);
+  }
+  .meta span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .scanSummary {
+    margin-top: calc(7px - var(--gap));
+  }
+
+  /* Controls */
+  .btn,
+  .smallBtn {
+    background: #ffffff0d;
+    border: 1px solid #ffffff1c;
+    border-radius: 22px;
+    color: #f5f5f7;
+    font-weight: 520;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  .btn {
+    font-size: 14px;
+    height: 43px;
+    padding-inline: 19px;
+  }
+  .btn.primary {
+    background: var(--lime);
+    border-color: transparent;
+    color: #0d0e0b;
+    font-weight: 600;
+  }
+  .btn.primary svg {
+    stroke-width: 2;
+  }
+  .btn:hover,
+  .smallBtn:is(button:enabled, label):hover {
+    background: #ffffff18;
+  }
+  .btn.primary:enabled:hover {
+    background: color-mix(in srgb, var(--lime), white 18%);
+  }
+  .smallBtn {
+    padding: 8px 13px;
+  }
+  .switch > div,
+  .sessionTip,
+  .hint > span,
+  .hoverLine span {
+    background: #232325;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+  }
+  .switch button,
+  kbd,
+  .fixing,
+  .guided li {
+    border-radius: 8px;
+  }
+  .switch button:hover,
+  .guided li span,
+  kbd {
+    background: #ffffff0d;
+  }
+  .cardtitle {
+    flex-wrap: wrap;
+  }
+  .actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  select,
+  .libraryFilters input,
+  .guided input {
+    border: 1px solid var(--line);
+    background: #ffffff0b;
+    color: #e6e6e9;
+    border-radius: 9px;
+  }
+  .picker select {
+    padding-block: 8px;
+    padding-left: 13px;
+    border-radius: 18px;
+    font-size: 13px;
+  }
+  .picker select:hover {
+    background: #ffffff14;
+  }
+  .switch,
+  .picker,
+  .picker select {
+    max-width: 100%;
+  }
+
+  /* Put all four measurements on the same baseline. */
+  .distribution {
+    padding-top: clamp(20px, 2.2vw, 32px);
+  }
+  .kpis:not(.three) {
+    margin-bottom: clamp(20px, 2.2vw, 32px);
+  }
+  .reading {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 10px;
+    font-weight: 550;
+  }
+  .reading > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 9px;
+  }
+  .reading small {
+    font:
+      420 13px/1.2 Public,
+      sans-serif;
+    margin: 0;
+  }
+  .reading strong,
+  .comparison strong,
+  .recordLine strong {
+    font:
+      570 clamp(42px, 4vw, 62px)/1 Public,
+      sans-serif;
+    letter-spacing: -0.065em;
+    font-variant-numeric: tabular-nums;
+  }
+  .reading strong span {
+    font-size: 0.67em;
+    margin-left: 3px;
+    font-weight: 510;
+  }
+  .balance {
+    height: 5px;
+    gap: 4px;
+  }
+  .balance i,
+  .track,
+  .track i,
+  .skillList :is(span, i) {
+    border-radius: 6px;
+  }
+  .track {
+    height: 5px;
+    background: #ffffff1b;
+  }
+
+  /* Keep the aim plot and the setting it informs within one surface. */
+  .pair:has(.heat),
+  .halves:has(.guided),
+  .progress,
+  .comparisonTop,
+  .skillDetail {
+    padding: var(--inset);
+    border: 0;
+    border-radius: 16px;
+    background: var(--card);
+  }
+  .pair:has(.heat),
+  .halves:has(.guided) {
+    gap: var(--inset);
+  }
+  .heat,
+  .advice,
+  .guided {
+    padding: 0;
+  }
+  .plot {
+    margin-block: 22px 18px;
+    border-radius: 9px;
+    border-color: #ffffff09;
+    background-color: #09090a;
+  }
+  .plot svg > g:first-child {
+    filter: grayscale(0.78);
+  }
+  .mapTip,
+  .screen {
+    border-radius: 8px;
+  }
+  .legend button,
+  .legend span {
+    font-size: 13px;
+    color: var(--hint);
+  }
+  .advice {
+    gap: 22px;
+  }
+  .comparison {
+    align-items: center;
+    gap: 14px;
+  }
+  .comparison strong {
+    font-size: clamp(31px, 3.1vw, 44px);
+  }
+  .comparison :is(small, span) {
+    font-size: 13px;
+    margin-block: 8px;
+  }
+  .comparison > svg {
+    margin: 0;
+  }
+  .change {
+    margin: 0;
+    padding: 5px 9px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--lime) 10%, transparent);
+  }
+  .confidence,
+  .distance,
+  .metric {
+    font-size: 14px;
+  }
+  .coachBtn {
+    align-self: flex-start;
+    background: #ffffff0b;
+    color: var(--lime);
+  }
+  .pair + .pair,
+  .pair + .halves,
+  .curve,
+  .readiness,
+  .reports,
+  .practicePlan,
+  .notes + .notes {
+    padding-top: var(--gap);
+  }
+  .pair + .pair {
+    border: 0;
+    padding-top: 0;
+  }
+  .metric + .metric {
+    border-color: var(--line);
+  }
+  .metric b,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+  .graph small {
+    color: var(--sub);
+  }
+  .graph .gridLine {
+    border-color: var(--line);
+  }
+
+  /* Tables keep their intrinsic width, so all columns stay reachable by touch. */
+  .scroll,
+  .flicklist {
+    scrollbar-width: thin;
+    scrollbar-color: #49494d transparent;
+  }
+  .scroll th {
+    font-weight: 530;
+    color: var(--sub);
+  }
+  .scroll td {
+    font-size: 14px;
+    font-weight: 450;
+  }
+  .scroll :is(th, td) {
+    padding-block: 17px;
+  }
+  .scroll tbody tr:hover,
+  .practiceExamples button:hover {
+    background: #ffffff06;
+  }
+  .scroll td small {
+    font-size: 12px;
+  }
+  .recordLine strong {
+    font-size: 32px;
+  }
+  .recordLine {
+    grid-template-columns: 95px minmax(0, 1fr);
+  }
+  .replays {
+    grid-template-columns: minmax(0, 2.3fr) minmax(310px, 1fr);
+    gap: var(--inset);
+  }
+  .replays .card + .card {
+    border: 0;
+    padding: var(--inset);
+    background: var(--card);
+    border-radius: 16px;
+  }
+  .flicklist {
+    padding-right: 0;
+  }
+  .flicklist button {
+    gap: 9px;
+    padding: 15px 7px;
+    border-radius: 0;
+  }
+  .flicklist button.chosen,
+  .flicklist button:hover {
+    background: #ffffff0f;
+    border-color: transparent;
+    border-radius: 8px;
+  }
+  .screen.placing {
+    scroll-margin-block: 16px;
+  }
+  .screen small {
+    border-radius: 5px;
+  }
+  .replayHelp,
+  .reports p,
+  .insightCopy,
+  .clipStats + p {
+    font-size: 14px;
+  }
+
+  @media (min-width: 861px) {
+    .pair:has(.heat) > section + section,
+    .halves:has(.guided) > section + section {
+      padding-left: var(--inset);
+    }
+    .pair:has(.heat) {
+      grid-template-columns: minmax(0, 1.48fr) minmax(335px, 1fr);
+    }
+  }
+  @media (max-width: 1050px) {
+    .kpis:not(.three) .reading > div {
+      flex-direction: column;
+    }
+    .comparison :is(small, span) {
+      font-size: 12px;
+    }
+    .replays .card + .card {
+      padding: 18px;
+    }
+  }
+  @media (max-width: 860px) {
+    .replays {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pair:has(.heat) > section + section,
+    .halves:has(.guided) > section + section {
+      padding-top: var(--inset);
+    }
+    .meta {
+      font-size: 13px;
+    }
+    header > .actions {
+      justify-content: flex-start;
+    }
+    .skillDetail {
+      margin-top: 12px;
+    }
+  }
+  @media (max-width: 575px) {
+    --gap: 24px;
+    --inset: 17px;
+    padding-block: 28px 52px;
+    header {
+      gap: 16px;
+    }
+    h1 {
+      font-size: clamp(28px, 7.6vw, 36px);
+      gap: 8px 11px;
+    }
+    h2 {
+      font-size: 19px;
+      gap: 6px;
+    }
+    p,
+    .metric,
+    .confidence,
+    .replayHelp {
+      font-size: 13px;
+    }
+    .meta {
+      gap: 4px 8px;
+      margin-top: 10px;
+    }
+    .badge {
+      padding: 4px 9px;
+      font-size: 11px;
+    }
+    .smallBtn {
+      font-size: 12px;
+      padding: 7px 10px;
+    }
+    .btn {
+      height: 40px;
+      font-size: 13px;
+      padding-inline: 14px;
+    }
+    .switch > div {
+      width: min(254px, 85vw);
+    }
+    .reading {
+      font-size: 13px;
+      gap: 7px;
+    }
+    .reading:nth-child(even) {
+      padding-left: 16px;
+    }
+    .reading > strong {
+      font-size: 36px;
+    }
+    .reading small {
+      font-size: 12px;
+    }
+    .kpis:not(.three) .reading > div {
+      flex-direction: row;
+    }
+    .kpis.three .reading {
+      padding-left: 0;
+      display: grid;
+      grid-template-columns: 100px 1fr;
+      align-items: center;
+    }
+    .comparison {
+      gap: 7px;
+    }
+    .comparison strong {
+      font-size: 29px;
+    }
+    .comparison :is(small, span) {
+      font-size: 11px;
+    }
+    .picker select,
+    .legend button,
+    .legend span {
+      font-size: 12px;
+    }
+    .picker select {
+      padding-left: 10px;
+      padding-right: 28px;
+    }
+    .review,
+    .controls {
+      flex-wrap: wrap;
+    }
+    .controls :is(button, label) {
+      flex-shrink: 0;
+    }
+    .plot {
+      margin-block: 16px;
+    }
+    .pair:has(.heat) .legend {
+      gap: 12px;
+    }
+    .pair:has(.heat) .legend button {
+      gap: 5px;
+    }
+    .scroll :is(th, td) {
+      padding-block: 13px;
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 374px) {
+    .kpis:not(.three) .reading > div {
+      flex-direction: column;
+    }
+    .pair:has(.heat),
+    .halves:has(.guided),
+    .skillDetail,
+    .comparisonTop,
+    .progress {
+      padding-inline: 12px;
+    }
+    .comparison > div {
+      max-width: 42%;
+    }
+    .pair:has(.heat) .legend {
+      gap: 9px;
+    }
+    .pair:has(.heat) .legend button {
+      font-size: 11px;
+    }
+  }
+}

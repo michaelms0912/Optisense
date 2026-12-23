@@ -24,6 +24,10 @@ import './insights.css'
 import './practice.css'
 import './reports.css'
 import './features.css'
+import './setupStyle.css'
+import './workspace.css'
+import { usePageMotion } from './motion'
+import './motion.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -287,6 +291,10 @@ function App() {
     close,
   }
   const onLanding = home || welcome || !raw || !s || !advice
+  const showRecordingSize = s?.sourceWidth && (s.sourceWidth !== s.width || s.sourceHeight !== s.height)
+  const content = useRef<HTMLElement>(null)
+  const view = onLanding ? 'home' : page + raw?.id
+  usePageMotion(content, !ready || library.loading || (onLanding && scanning) ? '' : view)
   if (!ready || library.loading)
     return (
       <>
@@ -311,7 +319,7 @@ function App() {
         {onLanding ? (
           <SiteNav active={scanning} showGuide={() => show('guide')} />
         ) : (
-          <nav>
+          <nav aria-label="Dashboard">
             {pages.map((p) => (
               <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => navigate(p)}>
                 {p}
@@ -374,7 +382,7 @@ function App() {
           )}
         </div>
       </div>
-      <main className={onLanding ? 'startPage' : undefined}>
+      <main ref={content} className={onLanding ? 'startPage' : undefined}>
         {notice && (
           <div
             className={'notice' + (notice.good ? ' good' : '')}
@@ -445,6 +453,12 @@ function App() {
                       <span>
                         {s.width} × {s.height}
                       </span>
+                      {page === 'Overview' && !!s.sourceFps && !showRecordingSize && (
+                        <>
+                          <i />
+                          <span>{s.sourceFps} fps</span>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -467,31 +481,32 @@ function App() {
                 </button>
               </section>
             )}
-            {page === 'Overview' && (s.sourceWidth || raw.events.length > s.events.length) && (
-              <div className="scanSummary">
-                <span>
-                  {[
-                    s.sourceWidth && 'Recording ' + s.sourceWidth + ' × ' + s.sourceHeight,
-                    s.sourceFps && s.sourceFps + ' fps',
-                    s.skippedSeconds &&
-                      (s.skippedSeconds < 1 ? '<1 s' : clock(s.skippedSeconds)) + ' skipped',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                {s.events.length > 0 && raw.events.length > s.events.length && (
-                  <button
-                    className="link"
-                    onClick={() => {
-                      select(raw.events.find((e) => e.ignored))
-                      navigate('Replays')
-                    }}
-                  >
-                    Review excluded flicks ({raw.events.length - s.events.length})
-                  </button>
-                )}
-              </div>
-            )}
+            {page === 'Overview' &&
+              (showRecordingSize || !!s.skippedSeconds || raw.events.length > s.events.length) && (
+                <div className="scanSummary">
+                  <span>
+                    {[
+                      showRecordingSize && 'Recording ' + s.sourceWidth + ' × ' + s.sourceHeight,
+                      showRecordingSize && s.sourceFps && s.sourceFps + ' fps',
+                      s.skippedSeconds &&
+                        (s.skippedSeconds < 1 ? '<1 s' : clock(s.skippedSeconds)) + ' skipped',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  {s.events.length > 0 && raw.events.length > s.events.length && (
+                    <button
+                      className="link"
+                      onClick={() => {
+                        select(raw.events.find((e) => e.ignored))
+                        navigate('Replays')
+                      }}
+                    >
+                      Review excluded flicks ({raw.events.length - s.events.length})
+                    </button>
+                  )}
+                </div>
+              )}
             {page === 'Overview' && !!s.events.length && (
               <Overview
                 key={s.id}
@@ -612,7 +627,7 @@ function App() {
     </>
   )
 }
-document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = mark
+document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = __WEB__ ? './icon.svg' : mark
 createRoot(document.getElementById('root')!).render(<App />)
 // Offline use is a bonus, so a browser that refuses it changes nothing.
 if (__WEB__) navigator.serviceWorker?.register('./sw.js').catch(() => {})
