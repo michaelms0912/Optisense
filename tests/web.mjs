@@ -47,6 +47,12 @@ try {
   assert.equal(await button('Sign in').count(), 0, 'Accounts must stay hidden without a configuration')
   await page.locator('.mouseSetup img').evaluate((img) => img.decode())
   await screenshot('home')
+  const scale = page.locator('.measure')
+  assert.match(await scale.innerText(), /256\s*eDPI/)
+  await scale.press('Space')
+  assert.match(await scale.innerText(), /51\.03\s*cm\/360°/)
+  await scale.press('Enter')
+  assert.match(await scale.innerText(), /256\s*eDPI/)
   await click('Flick breakdown')
   await page.locator('.illustration[data-entered="true"]').waitFor()
   await page
@@ -150,6 +156,28 @@ try {
   await text('6 flicks')
   await text('Warm-up 1/10')
   await page.locator('.distribution[data-entered="true"]').waitFor()
+  const path = page.locator('.heat .flickPath')
+  // A horizontal trace has a zero-height geometric bounding box even when
+  // stroked. Check the rendered path length and endpoint against the ring.
+  await path.waitFor({ state: 'attached' })
+  assert.ok(
+    await path.evaluate((el) => {
+      const length = el.getTotalLength()
+      const endpoint = el.getPointAtLength(length)
+      const marker = el.parentElement.querySelector('circle[r="7.5"]')
+      return (
+        length > 0 &&
+        getComputedStyle(el).stroke !== 'none' &&
+        Math.hypot(endpoint.x - marker.cx.baseVal.value, endpoint.y - marker.cy.baseVal.value) < 0.01
+      )
+    }),
+  )
+  const firstPath = await path.getAttribute('d')
+  await click('Previous flick')
+  assert.equal(await page.locator('.flickPager span').innerText(), '6 / 6')
+  await click('Next flick')
+  assert.equal(await page.locator('.flickPager span').innerText(), '1 / 6')
+  assert.equal(await path.getAttribute('d'), firstPath)
   // Trend and distances appear as we scroll down to the end of the dashboard.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await page.locator('.distances[data-entered="true"]').waitFor()

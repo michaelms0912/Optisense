@@ -134,7 +134,7 @@ export function Overview({
   }))
   return (
     <>
-      <section className="distribution">
+      <section className="distribution sessionReadings" aria-label="Flick results">
         <div className="kpis">
           {groups.map(({ key, count }) => (
             <div className="reading" key={key}>
@@ -153,7 +153,7 @@ export function Overview({
           <div className="reading">
             <strong>{m.measured ? m.smoothness : '—'}</strong>
             <div>
-              Smoothness<small>out of 100</small>
+              Smoothness<small>{m.measured ? 'out of 100' : 'No path data'}</small>
             </div>
           </div>
         </div>

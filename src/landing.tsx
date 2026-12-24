@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { colors, labels, sens } from './data'
+import { cm360, colors, edpi, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
 import events from './sample-events.json'
 import { AccentChoices, MousePhoto } from './appearance'
@@ -65,15 +65,51 @@ export function SiteNav({ active, showGuide }: { active: boolean; showGuide: () 
   )
 }
 
+// Keep the scale meaningful for both very high and very low sensitivities.
+function Scale({ settings }: { settings: Settings }) {
+  const [distance, setDistance] = useState(false)
+  const value = distance ? cm360(settings) : edpi(settings)
+  const unit = distance ? 'cm/360°' : 'eDPI'
+  const base = 10 ** Math.floor(Math.log10(value))
+  const max = base * (value < base * 2 ? 2 : value < base * 5 ? 5 : 10)
+  const left = (100 * value) / max + '%'
+  return (
+    <button
+      className="measure"
+      onClick={() => setDistance(!distance)}
+      aria-label={`${Number(value.toFixed(2))} ${unit}. Switch to ${distance ? 'effective DPI' : 'mouse travel for a full turn'}`}
+      title={distance ? 'Show effective DPI' : 'Show mouse travel for a full turn'}
+    >
+      <span className="graduations" aria-hidden="true">
+        <svg viewBox="0 0 1000 22" preserveAspectRatio="none">
+          {Array.from({ length: 101 }, (_, i) => (
+            <path key={i} d={`M${i * 10} 0v${i % 10 === 0 ? 22 : i % 5 === 0 ? 14 : 7}`} />
+          ))}
+        </svg>
+        <i style={{ left }} />
+      </span>
+      <span className="measureLegend">
+        <span>0</span>
+        <span aria-live="polite">
+          <strong>{Number(value.toFixed(2))}</strong> {unit}
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 5h12l-3-3m3 9H2l3 3" stroke="currentColor" strokeWidth="1.25" />
+          </svg>
+        </span>
+        <span>{Number(max.toPrecision(3))}</span>
+      </span>
+    </button>
+  )
+}
+
 function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }) {
   return (
     <div className="productStage">
       <div className="mouseSetup">
         <MousePhoto primary />
         <svg className="leaders" aria-hidden="true" viewBox="0 0 1000 400" fill="none">
-          <path d="M248 168 162 82H53" pathLength="1" />
-          <path className="wideLeader" d="M787 249 898 138H965" pathLength="1" />
-          <path className="compactLeader" d="M787 249 898 82H965" pathLength="1" />
+          <path d="M248 168 147 36H62" pathLength="1" />
+          <path d="M787 249 901 36H938" pathLength="1" />
           {[
             [248, 168],
             [787, 249],
@@ -93,6 +129,7 @@ function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }
           <span>Sensitivity</span>
         </button>
       </div>
+      <Scale settings={settings} />
     </div>
   )
 }
@@ -365,41 +402,50 @@ export function Landing({
               drop(e.dataTransfer.files)
             }}
           >
-            <div className="openingCopy">
-              <h1 id="introTitle">
-                Dial in your sensitivity<span>.</span>
-              </h1>
-              <p>See where your Valorant flicks land and what to try next.</p>
-              <div className="startActions">
-                <button className="btn primary" onClick={choose} disabled={!!problem}>
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+            <div className="frontispiece siteWidth">
+              <div className="openingCopy">
+                <h1 id="introTitle">
+                  <span>
+                    <span>Dial in your</span>
+                  </span>{' '}
+                  <span>
+                    <span>
+                      sensitivity<b>.</b>
+                    </span>
+                  </span>
+                </h1>
+                <p>See where your Valorant flicks land. Test a sensitivity based on your recordings.</p>
+                <div className="startActions">
+                  <button className="btn primary" onClick={choose} disabled={!!problem}>
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M10 13V2M5.5 6.5 10 2l4.5 4.5M2 12v4.5Q2 18 3.5 18h13Q18 18 18 16.5V12" />
+                    </svg>
+                    Analyze recording
+                  </button>
+                  <button
+                    className="tryRecording"
+                    onClick={sample}
+                    disabled={!!problem}
+                    aria-label="Try a sample recording"
                   >
-                    <path d="M10 13V2M5.5 6.5 10 2l4.5 4.5M2 12v4.5Q2 18 3.5 18h13Q18 18 18 16.5V12" />
-                  </svg>
-                  Analyze recording
-                </button>
-                <button
-                  className="tryRecording"
-                  onClick={sample}
-                  disabled={!!problem}
-                  aria-label="Try a sample recording"
-                >
-                  <PlaySymbol paused />
-                  Try a sample
-                </button>
+                    <PlaySymbol paused />
+                    Try a sample
+                  </button>
+                </div>
+                {problem && <p className="unavailable">{problem}</p>}
               </div>
-              {problem && <p className="unavailable">{problem}</p>}
+              <MouseSetup settings={settings} edit={showSettings} />
             </div>
-            <MouseSetup settings={settings} edit={showSettings} />
             <div className="heroFoot siteWidth">
               <div className="privateNote">
                 <svg

@@ -110,39 +110,52 @@ main.startPage {
   outline: none;
 }
 .opening {
-  min-height: clamp(656px, calc(100svh - var(--top-height)), 1030px);
-  padding: clamp(42px, 6.8svh, 95px) 0 clamp(18px, 3svh, 42px);
+  min-height: clamp(630px, calc(100svh - var(--top-height)), 990px);
   display: flex;
   flex-direction: column;
+}
+.frontispiece {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 42% 58%;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  padding-block: clamp(78px, 10svh, 148px);
 }
 .openingCopy {
   position: relative;
   z-index: 1;
-  text-align: center;
-  width: 94%;
 }
 .openingCopy h1 {
   display: block;
-  color: #f8f8fa;
+  white-space: nowrap;
+  color: #fafafa;
   font:
-    630 clamp(50px, min(6.8vw, 10svh), 104px)/1.05 Public,
+    605 min(6.88vw, 95px)/0.98 Public,
     sans-serif;
-  letter-spacing: -0.054em;
+  letter-spacing: -0.059em;
 }
-.openingCopy h1 span {
+.openingCopy h1 > span {
+  display: block;
+  width: max-content;
+  overflow: clip;
+  margin: -0.18em -0.06em;
+  padding: 0.14em 0.06em;
+}
+.openingCopy h1 > span > span {
+  display: block;
+}
+.openingCopy h1 b {
   color: var(--lime);
+  font-weight: inherit;
 }
 .openingCopy p {
-  margin: 18px auto 0;
-  font-size: clamp(18px, 1.6vw, 23px);
-  font-weight: 430;
-  line-height: 1.38;
-  letter-spacing: -0.028em;
-  color: #aaaab0;
-  text-wrap: balance;
+  max-width: 32ch;
+  margin: clamp(24px, 3.4svh, 38px) 0 0;
+  font-size: clamp(17px, 1.4vw, 20px);
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+  color: #b2b2b8;
+  text-wrap: pretty;
 }
 .startActions,
 .tryRecording,
@@ -153,56 +166,68 @@ main.startPage {
   justify-content: center;
 }
 .startActions {
-  gap: 15px;
-  margin-top: clamp(24px, 3.6svh, 36px);
+  justify-content: start;
+  gap: 26px;
+  margin-top: clamp(28px, 4.3svh, 46px);
 }
 .startActions .btn,
 .tryRecording {
-  height: 50px;
-  border-radius: 60px;
-  font-size: 16px;
-  font-weight: 530;
-  letter-spacing: -0.025em;
-  padding-inline: 24px;
+  height: 52px;
+  border-radius: 5px;
+  font-size: 15px;
+  font-weight: 540;
+  letter-spacing: -0.02em;
   gap: 10px;
-  transition:
-    background-color 0.22s,
-    transform 0.24s var(--settle);
+  white-space: nowrap;
 }
 .startActions .btn.primary {
-  font-weight: 590;
   border: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding-inline: 21px;
+  font-weight: 620;
 }
-.startActions .btn.primary:hover {
-  background: color-mix(in srgb, var(--lime), white 16%);
+.startActions .btn.primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: white;
+  transform: translateY(101%);
+  transition: transform 0.42s var(--settle);
 }
-.startActions .btn.primary svg {
-  stroke-width: 1.7;
+.startActions .btn.primary:is(:hover, :focus-visible)::before {
+  transform: none;
 }
 .tryRecording {
-  color: #f4f4f6;
-  background: #222224;
-  border: 1px solid #ffffff16;
-}
-.tryRecording:hover {
-  background: #323235;
+  color: #eeeef0;
 }
 .tryRecording svg {
-  width: 18px;
+  width: 19px;
+  transition: transform 0.38s var(--settle);
 }
-.startActions button:active {
-  transform: scale(0.97);
+.tryRecording:hover {
+  color: var(--lime);
+}
+.tryRecording:hover svg {
+  transform: translateX(3px);
 }
 .openingCopy p.unavailable {
   font-size: 14px;
   color: #ffc797;
 }
 .productStage {
-  width: min(71vw, 116svh, 1100px);
+  width: 112%;
+  margin-left: -4%;
+  position: relative;
+  padding: 50px 0 0;
+  isolation: isolate;
+}
+.mouseSetup {
   position: relative;
   aspect-ratio: 1983 / 793;
 }
-.mouseSetup,
 .mouseSetup img,
 .leaders {
   width: 100%;
@@ -228,9 +253,6 @@ main.startPage {
 .leaders circle {
   vector-effect: non-scaling-stroke;
 }
-.compactLeader {
-  display: none;
-}
 .mouseSetup button {
   position: absolute;
   display: flex;
@@ -254,14 +276,84 @@ main.startPage {
   color: var(--lime);
 }
 .dpiTag {
-  right: 96%;
-  top: 20.5%;
+  left: 6.2%;
 }
 .sensTag {
-  left: 97.8%;
-  top: 34.5%;
+  right: 6.2%;
+}
+.mouseSetup button {
+  top: calc(9% - 28px);
+}
+.measure {
+  display: block;
+  width: 86%;
+  margin: 24px auto 0;
+  padding: 12px 0;
+  font:
+    500 12px Plex,
+    monospace;
+  color: #85858d;
+}
+.graduations {
+  display: block;
+  position: relative;
+}
+.graduations svg {
+  width: 100%;
+  height: 16px;
+  display: block;
+  overflow: visible;
+}
+.graduations path {
+  vector-effect: non-scaling-stroke;
+  stroke: #55555a;
+}
+.graduations path:nth-child(5n + 1) {
+  stroke: #999;
+}
+.graduations i {
+  position: absolute;
+  height: 20px;
+  width: 2px;
+  margin-left: -1px;
+  top: 0;
+  background: var(--lime);
+  transition: left 0.6s var(--settle);
+}
+.graduations i::before {
+  content: '';
+  position: absolute;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--lime);
+  top: -10px;
+  left: -4px;
+}
+.measureLegend {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.measureLegend [aria-live] {
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c3c3ca;
+}
+.measureLegend strong {
+  font-weight: 500;
+  color: var(--lime);
+}
+.measureLegend svg {
+  margin-left: 2px;
+}
+.measure:hover .measureLegend [aria-live] {
+  color: var(--lime);
 }
 .heroFoot {
+  padding-block: 18px 24px;
+  border-top: 1px solid #ffffff27;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -322,8 +414,7 @@ main.startPage {
 }
 .examples {
   padding: 4px;
-  background: #262628;
-  border-radius: 60px;
+  border-bottom: 1px solid #ffffff30;
   gap: 2px;
 }
 .examples button {
@@ -331,7 +422,6 @@ main.startPage {
   font-size: 14px;
   letter-spacing: -0.018em;
   font-weight: 500;
-  border-radius: 50px;
   gap: 8px;
   padding: 12px 18px;
 }
@@ -339,7 +429,7 @@ main.startPage {
   color: white;
 }
 .examples button[aria-pressed='true'] {
-  background: #414145;
+  box-shadow: 0 5px var(--lime);
   color: white;
 }
 .examples i {
@@ -355,7 +445,7 @@ main.startPage {
 }
 .pathDemo {
   background: black;
-  border-radius: 20px;
+  border: 1px solid #ffffff20;
   overflow: hidden;
   position: relative;
 }
@@ -690,32 +780,36 @@ main.startPage {
   .front .utility:has(.lime) .openSettings span {
     display: none;
   }
-  .opening {
-    min-height: clamp(650px, calc(100svh - var(--top-height)), 820px);
+  .frontispiece {
+    grid-template-columns: 1fr;
+    text-align: center;
+    justify-items: center;
+    gap: 48px;
+    padding-block: 56px 34px;
+  }
+  .openingCopy h1 {
+    font-size: min(10vw, 74px);
+  }
+  .openingCopy h1 > span {
+    margin-inline: auto;
+  }
+  .openingCopy p {
+    margin: 22px auto 0;
+    max-width: 36ch;
+  }
+  .startActions {
+    justify-content: center;
   }
   .productStage {
-    width: 77%;
+    margin: 0;
+    width: min(100%, 670px);
+    padding-top: 16px;
   }
   .mouseSetup button {
     font-size: 18px;
   }
-  .wideLeader {
-    display: none;
-  }
-  .compactLeader {
-    display: block;
-  }
-  .dpiTag {
-    right: auto;
-    left: 5.3%;
-  }
-  .sensTag {
-    left: auto;
-    right: 3.5%;
-  }
-  .dpiTag,
-  .sensTag {
-    top: calc(20.5% - 25px);
+  .measure {
+    margin-top: 12px;
   }
   .explain dl {
     margin: 20px 0;
@@ -752,12 +846,6 @@ main.startPage {
   }
   .privateNote {
     font-size: 12px;
-  }
-  .openingCopy h1 {
-    font-size: 7.6vw;
-  }
-  .productStage {
-    width: 86%;
   }
   .mouseSetup button {
     font-size: 19px;
@@ -801,29 +889,17 @@ main.startPage {
     margin-bottom: 0;
   }
 }
-@media (min-width: 976px) and (max-height: 780px) {
-  .opening {
-    padding-top: 5.25svh;
-    gap: 9px;
-  }
-  .openingCopy p {
-    margin-top: 14px;
-  }
-}
 @media (max-width: 680px) {
-  .opening {
-    padding-top: clamp(42px, 6svh, 65px);
-    min-height: clamp(598px, calc(100svh - var(--top-height)), 790px);
-    gap: 22px;
+  .frontispiece {
+    padding-block: 46px 26px;
+    gap: 42px;
   }
   .openingCopy h1 {
-    font-size: clamp(47px, 12.4vw, 73px);
-    text-wrap: balance;
+    font-size: clamp(46px, 14.8vw, 72px);
   }
   .openingCopy p {
-    max-width: 23em;
-    font-size: clamp(16px, 4.25vw, 19px);
-    margin-top: 16px;
+    font-size: 16px;
+    margin-top: 18px;
   }
   .startActions {
     gap: 12px;
@@ -840,10 +916,16 @@ main.startPage {
     width: 17px;
   }
   .productStage {
-    width: 99%;
-    margin: 24px auto 0;
+    width: 110%;
+  }
+  .measure {
+    margin-top: 7px;
+  }
+  .graduations svg {
+    height: 11px;
   }
   .mouseSetup button {
+    top: calc(9% - 20px);
     font-size: 17px;
     gap: 5px;
   }
@@ -851,12 +933,15 @@ main.startPage {
     font-size: 12px;
   }
   .heroFoot {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    padding-block: 10px 16px;
   }
   .heroFoot .accentChoices {
-    order: -1;
+    grid-column: 1/-1;
+    grid-row: 1;
+    justify-self: center;
   }
   .heroFoot .jump span {
     display: none;
@@ -884,9 +969,7 @@ main.startPage {
     padding-right: 16px;
     gap: 9px;
   }
-  .pathDemo {
-    border-radius: 14px;
-  }
+
   .examples {
     justify-content: space-between;
     width: 100%;
@@ -924,6 +1007,12 @@ main.startPage {
   }
   .front .siteNav button {
     font-size: 12px;
+  }
+  .startActions .btn.primary {
+    padding-inline: 14px;
+  }
+  .tryRecording {
+    padding-inline: 2px;
   }
   .openingCopy p {
     max-width: 20em;

@@ -28,6 +28,7 @@ import './setupStyle.css'
 import './workspace.css'
 import { usePageMotion } from './motion'
 import './motion.css'
+import './overview.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts

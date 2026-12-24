@@ -24,8 +24,17 @@
       animation-range: exit 12% exit 95%;
     }
   }
-  .openingCopy h1 {
-    animation: titleIn 0.74s var(--settle) both;
+  .openingCopy h1 > span > span {
+    animation: titleIn 0.78s var(--settle) both;
+  }
+  .openingCopy h1 > span:last-child > span {
+    animation-delay: 0.095s;
+  }
+  .graduations {
+    animation: plotDraw 0.95s 0.3s var(--settle) both;
+  }
+  .measureLegend {
+    animation: appear 0.55s 0.55s both;
   }
   .openingCopy p {
     animation: arrive 0.65s 0.08s var(--settle) both;
@@ -130,16 +139,18 @@
 @keyframes productIn {
   from {
     opacity: 0;
-    transform: translateY(32px) scale(1.12);
+    clip-path: inset(0 0 0 100%);
+    transform: translateX(5%) scale(1.12);
   }
   to {
     opacity: 1;
+    clip-path: inset(0);
     transform: none;
   }
 }
 @keyframes productExit {
   to {
-    transform: translateY(11%) scale(1.12);
+    transform: translateY(10%) scale(1.04);
     opacity: 0.22;
   }
 }
@@ -159,7 +170,7 @@
 @keyframes titleIn {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.975);
+    transform: translateY(108%);
   }
 }
 @keyframes arrive {
