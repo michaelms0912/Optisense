@@ -1,4 +1,5 @@
 import { flickDirection } from './fixes'
+import { HeadSearch } from './headSearch'
 import { PersonFilter } from './person'
 import type { Area, Color, DetectedEvent, HeadSample } from './types'
 
@@ -30,6 +31,7 @@ function offset(a: Head): number {
 // Downsample only *after* checking chroma so thin, brightly colored contours
 // survive. A 2px cell also bridges small holes left by video compression.
 export class Outlines {
+  private readonly search = new HeadSearch()
   private cells = new Uint8Array(0)
   private core = new Uint8Array(0)
   private seeds = new Uint32Array(0)
@@ -82,7 +84,8 @@ export class Outlines {
     const x0 = Math.floor(0.08 * w),
       y0 = Math.floor(0.13 * h),
       y1 = Math.ceil(0.84 * h)
-    let count = 0
+    let count = 0,
+      weak = 0
     for (let y = y0; y < y1; y++) {
       const row = (Math.floor(y / step) + 1) * cols + 1
       for (let x = x0, i = (y * w + x0) * 4; x < w - x0; x++, i += 4) {
@@ -117,6 +120,7 @@ export class Outlines {
           if (color === 'red' && r - g > 55 && r - b > 48) core[index] |= strong ? 3 : 1
           pixelCounts[index]++
           if (strong) count++
+          else weak++
         }
       }
     }
@@ -126,6 +130,28 @@ export class Outlines {
     const heads: Head[] = []
     this.components(heads, starts, rgba, w, h, color, t, step, cols, cells, false)
     if (color === 'red') this.components(heads, starts, rgba, w, h, color, t, step, cols, core, true)
+    // Recover interrupted red contours using a second, local head model.
+    // Flat, saturated contours are already well resolved. A handful of
+    // compression artifacts must not switch the model on and off at the
+    // crosshair. Bound work on effects with thousands of colored cells.
+    if (
+      color === 'red' &&
+      weak >= Math.max(6, count / 8) &&
+      starts >= 3 &&
+      starts < 1000 &&
+      this.person instanceof PersonFilter
+    ) {
+      this.refine(heads, rgba, w, h, step, cols, starts, t)
+    }
+    // A head can be centered inside an ignored area even when its visible
+    // outline lies completely outside. Check again after merging estimates.
+    if (this.ignore.length) {
+      for (let i = heads.length - 1; i >= 0; i--) {
+        const x = Math.floor(((heads[i].x + 320) * w) / 640 / step)
+        const y = Math.floor(((heads[i].y * w) / 640 + h / 2) / step)
+        if (blocked[(y + 1) * cols + 1 + x]) heads.splice(i, 1)
+      }
+    }
     // Broken legs and torso seams can form their own smaller component.
     // Suppress only a much weaker estimate inside a well-supported body.
     if (heads.length < 2) return heads
@@ -137,11 +163,150 @@ export class Outlines {
             dy > other.radius * 3 &&
             dy < other.radius * 11 &&
             Math.abs(h.x - other.x) < other.radius * 2.4 &&
-            h.radius < other.radius * 0.7 &&
-            (other.score ?? 0) > (h.score ?? 0) + 3
+            h.radius < other.radius * 0.95 &&
+            (other.score ?? 0) > (h.score ?? 0) + 2.5
           )
         }),
     )
+  }
+
+  private refine(
+    heads: Head[],
+    rgba: Uint8ClampedArray,
+    w: number,
+    h: number,
+    step: number,
+    cols: number,
+    starts: number,
+    t: number,
+  ) {
+    const scale = 640 / w
+    this.search.prepare(rgba, w, h, true)
+    const peaks = this.search.find(w, h, this.seeds, starts, cols, step, -1.3)
+    const votes: Head[] = []
+    const tried: typeof peaks = []
+    for (const peak of peaks) {
+      if (peak.score < 1.2 || tried.length >= 6) break
+      if (tried.some((m) => Math.hypot(m.x - peak.x, m.y - peak.y) < 2.2 * Math.max(m.r, peak.r)))
+        continue
+      tried.push(peak)
+      // Combine nearby windows instead of snapping the ring to the strongest grid point.
+      let total = 0,
+        x = 0,
+        y = 0,
+        r = 0,
+        n = 0
+      for (const a of peaks) {
+        if (
+          a.score < peak.score - 3 ||
+          Math.hypot(a.x - peak.x, a.y - peak.y) > (peak.score < 3 ? 2.7 : 1.8) * Math.max(a.r, peak.r)
+        )
+          continue
+        const weight = Math.exp((a.score - peak.score) * 0.65)
+        total += weight
+        x += a.x * weight
+        y += a.y * weight
+        r += a.r * weight
+        n++
+      }
+      if (n < 2) continue
+      x /= total
+      y /= total
+      r /= total
+      if (this.blocked[(1 + Math.floor(y / step)) * cols + 1 + Math.floor(x / step)]) continue
+      // Require independent support from the body filter. A small bright
+      // ornament can resemble a face but lacks arms, legs and shoulders.
+      let body = -Infinity,
+        height = 0,
+        signature
+      const evaluate = (center: number, top = y) => {
+        for (const factor of [11, 14, 17, 20]) {
+          const size = r * factor
+          if (size * scale > 240) continue
+          const score = this.person.score(rgba, w, h, 'red', center, top - size * 0.1, size)
+          if (score > body) {
+            body = score
+            height = size
+            signature = this.person.signature()
+          }
+        }
+      }
+      evaluate(x)
+      if (peak.score < 3 && n >= 5 && body + peak.score < 5.2) {
+        // A player leaning around cover can have a displaced body axis.
+        const position = x
+        for (const dir of [-1, 1]) {
+          const center = position + dir * r
+          const prev = body
+          evaluate(center)
+          evaluate(center, y - r)
+          evaluate(center, y - 2 * r)
+          if (body > prev) x = position + dir * r * 0.3
+        }
+      }
+      if (
+        body < 1.15 ||
+        peak.score + body < 5.2 ||
+        (height * scale < 28 && body < 4.5 && peak.score < 4)
+      )
+        continue
+      votes.push({
+        x: x * scale - 320,
+        y: (y - h / 2) * scale,
+        radius: (r * 0.7 + height * 0.073 * 0.3) * scale,
+        score: peak.score + body * 0.35,
+        t,
+        signature,
+      })
+    }
+    votes.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    for (let i = heads.length - 1; i >= 0; i--) {
+      const a = heads[i]
+      if (
+        (a.score ?? 0) < 2.25 &&
+        !votes.some((v) => distance(v, a) < 3.5 * Math.max(a.radius, v.radius))
+      )
+        heads.splice(i, 1)
+    }
+    const kept: Head[] = []
+    for (const v of votes) {
+      if (
+        kept.some(
+          (a) =>
+            distance(a, v) < 3.5 * Math.max(a.radius, v.radius) ||
+            (v.y > a.y && v.y < a.y + a.radius * 15 && Math.abs(v.x - a.x) < a.radius * 3.5),
+        )
+      )
+        continue
+      kept.push(v)
+      let same = -1,
+        nearest = 3.5
+      for (let i = 0; i < heads.length; i++) {
+        const d = distance(heads[i], v) / Math.max(heads[i].radius, v.radius)
+        if (d < nearest) {
+          same = i
+          nearest = d
+        }
+      }
+      if (same < 0) heads.push(v)
+      else {
+        const a = heads[same]
+        if (v.radius < a.radius * 0.62) continue
+        const w =
+          nearest < 1.5 || (nearest < 2 && a.radius < 4)
+            ? 0.55
+            : (v.score ?? 0) > (a.score ?? 0) + 1
+              ? 1
+              : 0.25
+        heads[same] = {
+          ...v,
+          x: a.x * (1 - w) + v.x * w,
+          y: a.y * (1 - w) + v.y * w,
+          radius: a.radius * (1 - w) + v.radius * w,
+          score: Math.max(a.score ?? 0, v.score ?? 0),
+        }
+      }
+    }
   }
 
   private components(
@@ -168,6 +333,9 @@ export class Outlines {
     for (let k = 2; k <= 3; k++) {
       for (let dx = -1; dx <= 1; dx++) links.push(-k * cols + dx, k * cols + dx)
     }
+    // Bright backgrounds can wash out the yellow outline between the
+    // crown and both shoulders. Try longer links only in the same column.
+    if (color === 'yellow') links.push(-4 * cols, 4 * cols, -5 * cols, 5 * cols)
     if (!strict) links.push(-2, 2)
     for (let id = 0; id < starts; id++) {
       const index = seeds[id]
@@ -193,6 +361,13 @@ export class Outlines {
         for (const delta of links) {
           const next = cell + delta
           if (cells[next] & 1) {
+            if (Math.abs(delta) > 3 * cols + 1) {
+              // Require a weak cap at least two rows deep and two cells wide.
+              const cap = Math.min(cell, next)
+              const onLeft = pixelCounts[cap - 1] && pixelCounts[cap - cols - 1]
+              const onRight = pixelCounts[cap + 1] && pixelCounts[cap - cols + 1]
+              if (cells[cap] & 2 || !pixelCounts[cap - cols] || !(onLeft || onRight)) continue
+            }
             strongCells += cells[next] >> 1
             cells[next] &= 2
             queue[n++] = next
@@ -243,11 +418,25 @@ export class Outlines {
       let first = cols,
         last = 0,
         strongLeft = cols,
-        strongRight = 0
+        strongRight = 0,
+        shaftLeft = cols,
+        shaftRight = 0,
+        shaftBands = 0,
+        baseLeft = cols,
+        baseRight = 0
       for (let j = 0; j < n; j++) {
         const cell = queue[j]
-        if (Math.floor(cell / cols) - top > (bottom - top) * 0.16) continue
+        const depth = (Math.floor(cell / cols) - top) / (bottom - top)
         const x = cell % cols
+        if (depth >= 0.85) {
+          baseLeft = Math.min(baseLeft, x)
+          baseRight = Math.max(baseRight, x)
+        } else if (depth >= 0.35) {
+          shaftLeft = Math.min(shaftLeft, x)
+          shaftRight = Math.max(shaftRight, x)
+          shaftBands |= 1 << Math.floor((depth - 0.35) * 8)
+        }
+        if (depth > 0.16) continue
         first = Math.min(first, x)
         last = Math.max(last, x)
         if (cells[cell] & 2) {
@@ -255,6 +444,16 @@ export class Outlines {
           strongRight = Math.max(strongRight, x)
         }
       }
+      // Lamps and signposts have a narrow shaft between two wider ends.
+      // Require pixels in all four bands along its length to spare broken outlines.
+      const shaft = shaftRight - shaftLeft + 1
+      if (
+        shaftBands === 0b1111 &&
+        shaft * unit <= height * 0.14 &&
+        last - first + 1 >= shaft * 1.6 &&
+        baseRight - baseLeft + 1 >= shaft * 1.6
+      )
+        continue
       const center = ((first + last - 1) * step) / 2
       // A halo on one side of a compressed outline can shift the ring.
       // Refine only when the strong edge spans most of the head.
@@ -378,7 +577,8 @@ function measure(
   let travel = 0,
     stillTravel = 0,
     largest = 0,
-    peak = 0
+    peak = 0,
+    secondPeak = 0
   for (let i = start + 1; i < path.length - 1; i++) {
     const prev = path[i - 1],
       p = path[i],
@@ -386,9 +586,11 @@ function measure(
     if (dt > MAX_FLICK + TIME_EPSILON) return null
     const step = distance(prev, p)
     travel += step
-    if (p.staticScene && p.t - prev.t <= 0.065) stillTravel += step
+    if (p.staticScene) stillTravel += step
     largest = Math.max(largest, step)
-    peak = Math.max(peak, step / (p.t - prev.t))
+    const speed = step / (p.t - prev.t)
+    secondPeak = Math.max(secondPeak, Math.min(speed, peak))
+    peak = Math.max(peak, speed)
     // Look ahead at least 25ms when possible to tolerate pixel quantization
     // at high frame rates and avoid counting one identical frame as a stop.
     let j = i + 1
@@ -397,13 +599,17 @@ function measure(
     const approach = ((p.x - ahead.x) * a.x + (p.y - ahead.y) * a.y) / initial
     const next = path[i + 1]
     const immediate = ((p.x - next.x) * a.x + (p.y - next.y) * a.y) / initial
+    // Some recorders repeat each frame twice. Compare the resumed motion
+    // with the peak over the same number of moving intervals.
+    const duplicate = distance(next, p) < 1.5
+    const approachTime = ahead.t - (duplicate && j > i + 1 ? next.t : p.t)
     // A sweep that turns across the crosshair can lose all forward speed
     // without stopping. Allow a head radius of sideways noise.
     const lateral = ((p.x - next.x) * a.y - (p.y - next.y) * a.x) / initial
     if (
       Math.abs(lateral) > Math.max(p.radius, Math.abs(immediate), peak * (next.t - p.t) * 0.4) ||
       immediate > 2 ||
-      approach / (ahead.t - p.t) > peak * 0.13 ||
+      approach / approachTime > peak * 0.13 ||
       immediate / (next.t - p.t) > peak * 0.13
     )
       continue
@@ -412,11 +618,13 @@ function measure(
     // common in compressed clips. Look for a continuation of the approach,
     // never skip a reversal or an actual center crossing.
     if (offset(p) > p.radius && p.x * a.x + p.y * a.y > 0 && immediate >= -1) {
-      const resume = path[j + 1]
+      const resume = path[i + 2]
       if (
         resume &&
-        resume.t - p.t <= 0.065 + TIME_EPSILON &&
-        offset(resume) < offset(p) - Math.max(p.radius, peak * 0.01)
+        resume.t - p.t <= 0.105 + TIME_EPSILON &&
+        duplicate &&
+        ((next.x - resume.x) * a.x + (next.y - resume.y) * a.y) / initial >
+          Math.max(p.radius, peak * (resume.t - next.t) * 0.45)
       )
         continue
     }
@@ -426,6 +634,9 @@ function measure(
     if (
       dt < 0.035 - TIME_EPSILON ||
       largest > 0.85 * displacement ||
+      // A cut can have a few pixels of drift on either side. Compare
+      // velocities so a missed frame isn't itself evidence of a cut.
+      (largest > 0.6 * displacement && peak > 4 * secondPeak) ||
       stillTravel > travel * 0.8 ||
       displacement < 18 ||
       displacement / dt < 90 ||
@@ -433,6 +644,15 @@ function measure(
       Math.abs(across) > Math.max(1.5 * p.radius, Math.abs(along))
     )
       return null
+
+    // After a long glide exceeds MAX_FLICK, later starts on the same
+    // approach must not turn its final fraction into a flick. A new burst
+    // can still qualify if the player pauses or accelerates from tracking.
+    let before = start
+    while (before > 0 && a.t - path[before].t < 0.065 - TIME_EPSILON) before--
+    const prior = path[before]
+    const leadIn = offset(prior) - initial
+    if (leadIn > Math.max(2, ((a.t - prior.t) * displacement * 0.55) / dt)) return null
 
     const delay = Math.round((a.t - path[0].t) * 1000)
     // These are evidence bands, not calibrated probabilities. A weak silhouette,
@@ -474,9 +694,12 @@ interface Track {
   path: Head[]
   appeared: boolean
   nextStart: number
+  still: number
 }
 
 const MAX_TARGETS = 8
+const STILL_X = 1
+const STILL_Y = 2
 
 function matchCost(path: Head[], p: Head) {
   const last = path[path.length - 1]
@@ -487,6 +710,9 @@ function matchCost(path: Head[], p: Head) {
   // speed only between close observations, keeping the long-gap limit.
   const travelLimit = Math.max(elapsed * 2000, Math.min(96, elapsed * 3200))
   if (size > 0.48 || jump > travelLimit + last.radius) return Infinity
+  // During a pan scale changes gradually. A sudden jump to a differently
+  // sized contour is more likely to join two separate people into a flick.
+  if (size > 0.32 && jump > 3 * Math.max(p.radius, last.radius)) return Infinity
   const prev = path[path.length - 2]
   if (!prev) return jump + 32 * size
   // Favor continuing the motion of an existing outline when two pass nearby.
@@ -506,34 +732,46 @@ export class Analyzer {
   private tracks: Track[] = []
   private height = 0
   private lastTime = -Infinity
-  private texture = new Uint8Array(24 * 12 * 2)
+  private texture = new Uint8Array(24 * 12 * 3)
 
   // Follow contrast on both sides of the screen. When the scene contains
   // enough stable edges, a target walking to center isn't a camera flick.
-  // Sparse or flat backgrounds give no evidence either way.
+  // A row of horizontal stripes, for example, can only rule out a vertical
+  // pan. Sparse or flat backgrounds give no evidence either way.
   private sceneStill(pixels: Uint8ClampedArray, w: number, h: number) {
-    let edges = 0,
-      changed = 0,
+    let edgesX = 0,
+      edgesY = 0,
+      changedX = 0,
+      changedY = 0,
       index = 0
+    const gap = Math.max(1, Math.round(w / 160))
+    const luma = (i: number) => (pixels[i] + 2 * pixels[i + 1] + pixels[i + 2]) >> 2
     for (let y = 0; y < 12; y++) {
-      const row = Math.floor(h * (0.24 + y * 0.034)) * w
+      const row = Math.floor(h * (0.24 + y * 0.034))
       for (let x = 0; x < 24; x++) {
         const col = Math.floor(w * ((x < 12 ? 0.12 : 0.62) + (x % 12) * 0.024))
-        const pos = 4 * (row + col)
-        const next = 4 * (row + Math.min(w - 1, col + Math.max(1, Math.round(w / 160))))
-        const a = (pixels[pos] + 2 * pixels[pos + 1] + pixels[pos + 2]) >> 2
-        const b = (pixels[next] + 2 * pixels[next + 1] + pixels[next + 2]) >> 2
+        const a = luma(4 * (row * w + col))
+        const b = luma(4 * (row * w + Math.min(w - 1, col + gap)))
+        const c = luma(4 * (Math.min(h - 1, row + gap) * w + col))
         const prevA = this.texture[index],
-          prevB = this.texture[index + 1]
+          prevB = this.texture[index + 1],
+          prevC = this.texture[index + 2]
         if (Math.abs(prevA - prevB) >= 22) {
-          edges++
-          if (Math.abs(prevA - a) + Math.abs(prevB - b) > 18) changed++
+          edgesX++
+          if (Math.abs(prevA - a) + Math.abs(prevB - b) > 18) changedX++
+        }
+        if (Math.abs(prevA - prevC) >= 22) {
+          edgesY++
+          if (Math.abs(prevA - a) + Math.abs(prevC - c) > 18) changedY++
         }
         this.texture[index++] = a
         this.texture[index++] = b
+        this.texture[index++] = c
       }
     }
-    return edges >= 24 && changed <= edges * 0.09
+    const horizontal = edgesX >= 24 && changedX <= edgesX * 0.18
+    const vertical = edgesY >= 24 && changedY <= edgesY * 0.18
+    return (horizontal ? STILL_X : 0) | (vertical ? STILL_Y : 0)
   }
 
   constructor(color: Color, ignore: readonly Area[] = []) {
@@ -560,16 +798,16 @@ export class Analyzer {
     // Track multiple outlines so a stationary distractor cannot monopolize
     // the detector. Limit candidate pairs even for a very noisy frame.
     const heads = this.outlines.detect(timeSeconds, pixels, width, height, this.color)
-    if (heads.length || this.tracks.length) {
-      const still = this.sceneStill(pixels, width, height)
-      if (continuous && still) for (const head of heads) head.staticScene = true
-    }
+    const still = heads.length || this.tracks.length ? this.sceneStill(pixels, width, height) : 0
     if (heads.length > MAX_TARGETS) {
       heads.sort((a, b) => offset(a) - offset(b))
       heads.length = MAX_TARGETS
     }
     const pairs: { cost: number; track: Track; head: Head }[] = []
     for (const track of this.tracks) {
+      // Across a gap in the outline, only count an axis as stationary
+      // if it stayed that way on every intervening frame.
+      track.still &= still
       for (const head of heads) {
         const cost = matchCost(track.path, head)
         if (Number.isFinite(cost)) pairs.push({ cost, track, head })
@@ -579,8 +817,14 @@ export class Analyzer {
     const taken = new Set<Head>()
     for (const { track, head } of pairs) {
       const path = track.path
-      if (taken.has(head) || path[path.length - 1].t === timeSeconds) continue
+      const last = path[path.length - 1]
+      if (taken.has(head) || last.t === timeSeconds) continue
       taken.add(head)
+      if (track.still) {
+        const axis = Math.abs(head.x - last.x) >= Math.abs(head.y - last.y) ? STILL_X : STILL_Y
+        head.staticScene = !!(track.still & axis)
+      }
+      track.still = STILL_X | STILL_Y
       path.push(head)
       // Bound memory even if a target remains visible for an entire match.
       // Keep enough lookahead for a full flick and its follow-up movements.
@@ -600,7 +844,12 @@ export class Analyzer {
     }
     for (const head of heads) {
       if (!taken.has(head)) {
-        this.tracks.push({ path: [head], appeared: continuous, nextStart: -Infinity })
+        this.tracks.push({
+          path: [head],
+          appeared: continuous,
+          nextStart: -Infinity,
+          still: STILL_X | STILL_Y,
+        })
       }
     }
   }

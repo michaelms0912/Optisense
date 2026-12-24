@@ -10,26 +10,45 @@ The classifier was fitted using 335 labeled gameplay stills, one frame from each
 
 ### Current detector
 
-Red outlines now have two component masks built in one image pass. A stricter mask can separate a player from a similarly colored wall. The seed test also accepts dark, saturated red. When the legs blend into a floor, the detector scores longer crops against the actual pixels and requires stronger evidence. It keeps the strongest overlapping head estimate and removes weak secondary detections on the same body.
+For red outlines, a second model checks a neighborhood around strong color matches at several scales. It uses boosted decision trees to narrow the search to at most 48 windows. A small neural network ranks those windows using local brightness, color and edge measurements. The detector combines neighboring estimates, checks for a plausible body and merges the results with the contour detector. A strong head estimate can recover a broken outline. The second model uses [218 annotated training heads](../tools/detector/train-heads.tsv) from 214 frames, along with shifted examples, backgrounds and hard negatives found in the training images and ability demos. All fitting is offline.
 
-The motion check distinguishes vertical and horizontal approaches, looks past brief duplicated frames and permits faster displacement in densely sampled recordings. It checks background texture on both sides of the screen. If enough edges stay in place during most of the movement, a strafing target is less likely to count as a camera flick. The check is inconclusive on a flat background. It cannot distinguish all player movement from camera movement.
+The yellow detector can join a faded crown to visible shoulders. A shape with a thin post between a wide top and base is unlikely to be a person. A final check keeps ring centers out of ignored regions. The tracker checks speed over multiple frames and looks for background motion across short gaps in a track. Moving targets on a stationary background and slow camera glides can otherwise look like flicks.
 
-The measurements below compare [0400bd9](https://github.com/michaelms0912/Optisense/tree/0400bd9) with this version on the same decoded images.
+The table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04115d) with this revision on the same inputs. A misplaced ring counts as an extra detection and a missed head.
 
 | Check | Previous | Current |
 | --- | ---: | ---: |
-| Rings outside marked player areas on the 120 calibration frames, all outline colors | 0 | 0 |
-| Centers within the hand-marked radius plus one pixel, 68 red heads | 34 | 52 |
-| Extra rings in those red frames | 7 | 5 |
-| Centers inside the labeled head box, 10 yellow heads | 9 | 9 |
-| Extra rings in those yellow frames | 0 | 0 |
-| Scripted horizontal pans with a matching landing, out of 68 | 36 | 51 |
-| Scripted pans scored accurately, out of 68 | 29 | 45 |
-| Unmatched flicks during those pans | 2 | 2 |
+| Rings outside marked player areas in 120 calibration frames, all outline colors | 0 | 0 |
+| Red centers within the marked radius plus one pixel | 52/68 | 66/68 |
+| Extra red rings | 5 | 1 |
+| Yellow centers inside the marked box | 9/10 | 10/10 |
+| Extra yellow rings | 0 | 0 |
+| Scripted horizontal pans with matching landings | 51/68 | 66/68 |
+| Scripted pans scored accurately | 45/68 | 66/68 |
+| Unmatched flicks during those pans | 2 | 0 |
+| Synthetic flicks with the correct outcome | 216/216 | 216/216 |
+| Synthetic negative trials without a scored event | 168/216 | 216/216 |
 
-The motion fixture shifts each red still by 96 pixels over 200 ms to bring the annotated head to the center. A match requires the correct direction, landing within one frame of the stop and position within the annotated radius plus one pixel. The stricter scoring row also requires an included flick classified as accurate. The counts were the same at 20 and 30 fps. These scripted movements lack real mouse acceleration, motion blur, scene changes and target animation.
+On the marked red heads, precision was 66/67 (98.5%) and recall was 66/68 (97.1%). The motion fixture shifts each still by 96 pixels over 200 ms to bring the annotated head to the center. A match requires the correct direction, a landing within one frame of the stop and position within the annotated radius plus one pixel. The stricter scoring row also requires an included flick classified as accurate. Results matched at 20 and 30 fps. The synthetic trials cover three outline colors at 20, 30 and 60 fps, including diagonal motion, strafing, cuts, glides, sweeps, lamps and orbs.
 
-The demo frames were used during fitting. The player checks used separate images but informed detector tuning. These results do not estimate accuracy on an unseen match. The red check still misses 16 marked heads. No equivalent labeled purple-head test is available. Camera cuts, through-wall reveals and player-shaped decoys such as Yoru’s Fakeout can still fool the detector.
+The player checks above informed tuning. The ability calibration images also contributed to fitting. These results describe the fixtures. Scripted movements lack real mouse acceleration, motion blur and target animation. There is no labeled real-match flick set or equivalent purple head-position set here.
+
+### Separate gameplay check
+
+[120 further images](../tools/detector/holdout.txt) were selected from the validation split of the same public dataset. Their filenames are from an earlier time interval and the image hashes are distinct from the fitting and tuning images. They were kept out of model fitting. Every image has at least one enemy. The labels are whole-enemy boxes. The check matches one ring per box and one box per ring, so a ring on a torso can count as a match. It cannot measure precise head placement, flick quality or false alarms in empty rooms.
+
+| All labeled enemies, including small and cropped players | Previous | Current |
+| --- | ---: | ---: |
+| Precision | 69/75 (92.0%) | 84/90 (93.3%) |
+| Recall | 69/125 (55.2%) | 84/125 (67.2%) |
+| Missed enemies | 56 | 41 |
+| Extra rings | 6 | 6 |
+| Frames without extra or missing rings | 62/120 | 75/120 |
+| Recall inside the original body filter’s size and position bounds | 61/85 | 69/85 |
+| Recall outside those bounds | 8/40 | 15/40 |
+
+The 96% target remains unmet on this sample. Check the marker in slow motion, especially for small or partly visible enemies. Camera cuts, through-wall reveals and player-shaped decoys such as Yoru’s Fakeout can still fool the detector.
+
 
 ### Review labels and confidence
 
@@ -43,12 +62,31 @@ These developer tools are optional. The first command downloads roughly 600 MB o
 python3 tools/detector/prepare.py ../optisense-frames
 node --import tsx tools/detector/check.mjs ../optisense-frames
 node --import tsx tools/detector/motion.mjs ../optisense-frames
+node --import tsx tools/detector/contrast.mjs
+node --import tsx tools/detector/cost.mjs ../optisense-frames
 node --import tsx tools/detector/sweep.mjs ../optisense-frames
+python3 tools/detector/holdout.py ../optisense-holdout
+node --import tsx tools/detector/holdout.mjs ../optisense-holdout
 ```
 
-The ability video sweep sampled 26,459 frames from the 120 demos at 20 fps. It scored zero flicks across red, yellow and purple outlines. The demos include actual players and have no ground truth for flicks, so this check cannot measure missed flicks. To compare a previous detector, pass a path to its standalone `vision.ts` as the second argument to `check.mjs` or `motion.mjs`. Keep its local imports in the same directory.
+The ability video sweep sampled 26,459 frames from the 120 demos at 20 fps. The only event across the three colors occurred 3.6 seconds into Chamber’s Headhunter demo. The proposed ring at (331, 176) overlaps the visible red enemy’s head. The demos include actual players and have no ground truth for flicks, so this check cannot measure missed flicks. To compare a previous detector, pass a path to its standalone `vision.ts` as the second argument to `check.mjs` or `motion.mjs`. Keep its local imports in the same directory.
 
-The shipped weights are from the original fit in `c704605`. Candidate generation has changed since that fit. To refit with the current candidates, run `node --import tsx tools/detector/features.mjs ../optisense-frames` and then `python3 tools/detector/fit.py ../optisense-frames`. This replaces `src/personWeights.ts`. Recheck the measurements and replay fixtures before using new weights. The app ships only the fitted weights.
+The body filter weights are from the original fit in `c704605`. Candidate generation has changed since that fit. To refit with the current candidates, run `node --import tsx tools/detector/features.mjs ../optisense-frames` and then `python3 tools/detector/fit.py ../optisense-frames`. This replaces `src/personWeights.ts`. Recheck the measurements and replay fixtures before using new weights. The app ships only the fitted weights.
+
+### Refitting the red head search
+
+The commands below regenerate the two sets of head weights. The first fit proposes difficult background windows for the second fit. These commands overwrite the generated TypeScript files. Run them on a development checkout and rerun the checks above. The recorded fit used scikit-learn 1.8.0. Its tree export uses the version-specific histogram predictor format. The ranker uses a fixed 28 training epochs and exports signed 8-bit weights.
+
+```sh
+export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1
+node --import tsx tools/detector/headFeatures.mjs ../optisense-frames
+python3 tools/detector/fitHeads.py ../optisense-frames
+node --import tsx tools/detector/headFeatures.mjs ../optisense-frames --mine
+python3 tools/detector/fitHeads.py ../optisense-frames --mine
+python3 tools/detector/rank.py ../optisense-frames
+```
+
+Analysis runs after recording. On this Linux worker, the median of three warm runs of `cost.mjs` on 140 player images and 120 ability frames was 5.52 ms of CPU time per red frame, up from 2.79 ms on the previous version. Other jobs ran during the benchmark, so times will vary. This excludes video decoding and rendering. It does not predict in-game FPS. The app retains its paced Eco mode and runs the analysis in a worker.
 
 ### Reference sources
 
