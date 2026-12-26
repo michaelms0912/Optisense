@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
 import { applyFeedback } from './feedback'
 import { identify } from './context'
-import { clock, defaults, fingerprint, playedAt, reach, recordingTypes } from './data'
+import { clock, fingerprint, playedAt, reach, recordingTypes, sampleSettings } from './data'
 import sampleClip from './sample.mp4'
 import { Landing, jumpTo } from './landing'
 import { Warmup, QueueWarmup } from './warmup'
@@ -406,7 +406,7 @@ export function Setup({
       }
       return
     }
-    if (demo) s = { ...defaults, quality: 'balanced', mode: 'Practice range', width: 960, height: 540 }
+    if (demo) s = sampleSettings
     else if (!file)
       return warn(
         editing

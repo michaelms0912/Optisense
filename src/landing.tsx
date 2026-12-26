@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cm360, colors, edpi, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
-import events from './sample-events.json'
+import example from './sample-events.json'
+import { MatchReview } from './matchReview'
 import { AccentChoices, MousePhoto } from './appearance'
 import { FlickTarget } from './charts'
 import mark from '../desktop/mark.svg'
 
+const { events } = example
 const reduceMotion = '(prefers-reduced-motion: reduce)'
 
 export function jumpTo(id: string) {
@@ -18,15 +20,19 @@ export function jumpTo(id: string) {
 
 const sections = [
   ['home', 'Overview'],
-  ['breakdown', 'Flick breakdown'],
-  ['session', 'New session'],
+  ['why', 'Why Optisense', 'Why'],
+  ['breakdown', 'Flick breakdown', 'Breakdown'],
+  ['session', 'New session', 'Session'],
 ]
 
 export function SiteNav({ active, showGuide }: { active: boolean; showGuide: () => void }) {
   const [current, select] = useState('home')
   useEffect(() => {
     if (active) return
-    const parts = ['session', 'breakdown'].map((id) => document.getElementById(id))
+    const parts = sections
+      .slice(1)
+      .reverse()
+      .map(([id]) => document.getElementById(id))
     let observer: IntersectionObserver
     function watchSections() {
       // A pixel margin keeps the boundary at the same height on wide displays.
@@ -50,14 +56,23 @@ export function SiteNav({ active, showGuide }: { active: boolean; showGuide: () 
   }, [active])
   return (
     <nav className="siteNav" aria-label="Explore Optisense">
-      {sections.map(([id, label]) => (
+      {sections.map(([id, label, short]) => (
         <button
           key={id}
+          aria-label={label}
+          aria-controls={active && id !== 'session' ? undefined : id}
           aria-current={id === (active ? 'session' : current) ? 'location' : undefined}
           disabled={active && id !== 'session'}
           onClick={() => jumpTo(id)}
         >
-          {label}
+          {short ? (
+            <>
+              <span className="fullLabel">{label}</span>
+              <span className="shortLabel">{short}</span>
+            </>
+          ) : (
+            label
+          )}
         </button>
       ))}
       <button onClick={showGuide}>Guide</button>
@@ -406,7 +421,7 @@ export function Landing({
               <div className="openingCopy">
                 <h1 id="introTitle">
                   <span>
-                    <span>Dial in your</span>
+                    <span>Find your</span>
                   </span>{' '}
                   <span>
                     <span>
@@ -414,7 +429,10 @@ export function Landing({
                     </span>
                   </span>
                 </h1>
-                <p>See where your Valorant flicks land. Test a sensitivity based on your recordings.</p>
+                <p>
+                  Import a Valorant recording after your match. See where your flicks land as you strafe
+                  and peek, then compare sensitivities.
+                </p>
                 <div className="startActions">
                   <button className="btn primary" onClick={choose} disabled={!!problem}>
                     <svg
@@ -464,14 +482,15 @@ export function Landing({
               <AccentChoices compact />
               <button
                 className="jump"
-                aria-label="Scroll to flick breakdown"
-                onClick={() => jumpTo('breakdown')}
+                aria-label="Scroll to Why Optisense"
+                onClick={() => jumpTo('why')}
               >
-                <span>Flick breakdown</span>
+                <span>Why Optisense</span>
                 <Chevron />
               </button>
             </div>
           </section>
+          <MatchReview showFlick={() => jumpTo('breakdown')} />
           <Breakdown />
         </>
       )}

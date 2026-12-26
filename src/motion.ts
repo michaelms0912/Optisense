@@ -26,7 +26,7 @@ export function usePageMotion(root: RefObject<HTMLElement | null>, view: string)
 
     const blocks = page.querySelectorAll(
       page.classList.contains('startPage')
-        ? '.exampleBar,.illustration,.entry > h2,.sessionSetup'
+        ? '.matchIntro,.matchStory figure,.exampleBar,.illustration,.entry > h2,.sessionSetup'
         : ':scope > header,:scope > section,:scope > .pair:not(.replays) > section,:scope > .halves > section,.practicePlan,.recordLine,.skillList,.skillDetail',
     )
     for (const el of blocks) {

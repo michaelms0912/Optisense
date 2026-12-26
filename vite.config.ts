@@ -76,7 +76,8 @@ function offline(): Plugin {
         tag: 'meta',
         attrs: {
           name: 'description',
-          content: 'Review your Valorant flicks from a recording. Videos stay on your computer.',
+          content:
+            'Find your Valorant sensitivity from recorded matches. See where flicks land as you move and compare settings after you play. Videos stay on your device.',
         },
         injectTo: 'head',
       },

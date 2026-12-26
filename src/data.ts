@@ -13,6 +13,14 @@ export const defaults: Settings = {
   quality: 'eco',
 }
 
+export const sampleSettings: Settings = {
+  ...defaults,
+  quality: 'balanced',
+  mode: 'Practice range',
+  width: 960,
+  height: 540,
+}
+
 export const labels = { accurate: 'Accurate', over: 'Overflick', under: 'Underflick' }
 export const colors = { accurate: '#b7f769', over: '#ff806e', under: '#6dc9ec' }
 export const clock = (seconds: number) =>

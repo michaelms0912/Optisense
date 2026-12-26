@@ -44,6 +44,9 @@ body:has(.startPage) {
 .front .siteNav {
   gap: clamp(24px, 3.2vw, 50px);
 }
+.siteNav .shortLabel {
+  display: none;
+}
 .topbar nav button,
 .topbar .utility button {
   font-weight: 470;
@@ -998,6 +1001,12 @@ main.startPage {
   }
 }
 @media (max-width: 500px) {
+  .siteNav .shortLabel {
+    display: inline;
+  }
+  .siteNav .fullLabel {
+    display: none;
+  }
   .topbar .brand {
     gap: 7px;
     font-size: 19px;
@@ -1032,6 +1041,14 @@ main.startPage {
   .sessionSetup .fields input,
   .sessionSetup .fields select {
     font-size: 14px;
+  }
+}
+@media (min-width: 380px) {
+  .siteNav [aria-controls='why'] .fullLabel {
+    display: inline;
+  }
+  .siteNav [aria-controls='why'] .shortLabel {
+    display: none;
   }
 }
 @media (max-width: 380px) {

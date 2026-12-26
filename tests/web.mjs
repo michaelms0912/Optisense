@@ -53,13 +53,32 @@ try {
   assert.match(await scale.innerText(), /51\.03\s*cm\/360°/)
   await scale.press('Enter')
   assert.match(await scale.innerText(), /256\s*eDPI/)
-  await click('Flick breakdown')
+  await click('Scroll to Why Optisense')
+  await page.locator('.siteNav [aria-current="location"]').filter({ hasText: 'Why Optisense' }).waitFor()
+  const story = page.locator('#why')
+  assert.equal(await button('Swing').getAttribute('aria-pressed'), 'true')
+  await click('Hold')
+  assert.equal(await button('Hold').getAttribute('aria-pressed'), 'true')
+  await story.getByText(/reaction|react/).waitFor()
+  await click('Swing')
+  await story.getByText(/stop strafing/).waitFor()
+  await story.getByText('Sample · 36 flicks').waitFor()
+  assert.deepEqual(await story.locator('.missCounts span').allTextContents(), ['13 long', '3 short'])
+  assert.deepEqual(await story.locator('dd').allTextContents(), ['0.320', '0.296'])
+  await click('Watch a sample flick')
   await page.locator('.illustration[data-entered="true"]').waitFor()
   await page
     .locator('.siteNav [aria-current="location"]')
     .filter({ hasText: 'Flick breakdown' })
     .waitFor()
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await click('Why Optisense')
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'why')
+  assert.equal(
+    await story.locator('.sidestep').evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  await click('Flick breakdown')
   await click('Underflick')
   await text('Flick 6 of 36')
   const scrubber = page.getByRole('slider', { name: 'Sample flick time' })
@@ -87,6 +106,16 @@ try {
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    assert.ok(
+      await story.locator('figure').evaluateAll((figures) =>
+        figures.every((figure) => {
+          const visual = figure.firstElementChild.getBoundingClientRect()
+          const caption = figure.lastElementChild.getBoundingClientRect()
+          return visual.right <= caption.left || visual.bottom <= caption.top
+        }),
+      ),
+      'Illustrations must leave space for their captions at ' + width,
+    )
     if (width === 390) {
       await screenshot('mobile-home')
       await click('Guide')

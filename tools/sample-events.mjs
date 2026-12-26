@@ -1,5 +1,5 @@
 // Run `node tools/sample-events.mjs` from the project root.
-// Store only the motion up to each landing so opening the site needs no decoding.
+// Precompute the sample suggestion and paths so opening the site needs no decoding.
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
@@ -15,14 +15,24 @@ try {
   const url = server.resolvedUrls.local[0]
   await page.route(url, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
   await page.goto(url)
-  const events = await page.evaluate(async () => {
+  const sample = await page.evaluate(async () => {
     const { analyze } = await import('/src/video.ts')
-    const { defaults } = await import('/src/data.ts')
+    const { sampleSettings } = await import('/src/data.ts')
+    const { recommend } = await import('/src/optimizer.ts')
     const { default: clip } = await import('/src/sample.mp4?url')
     const blob = await (await fetch(clip)).blob()
     const file = new File([blob], 'Practice sample.mp4', { type: 'video/mp4' })
-    const { events } = await analyze(file, { ...defaults, quality: 'balanced' }, () => {}).result
-    return events.map(({ time, outcome, direction, flickMs, x, y, trace }) => ({
+    const analysis = await analyze(file, sampleSettings, () => {}).result
+    const session = {
+      ...sampleSettings,
+      ...analysis,
+      id: 'sample',
+      name: file.name,
+      date: 0,
+      demo: true,
+    }
+    const { sensitivity } = recommend(session, [])
+    const events = analysis.events.map(({ time, outcome, direction, flickMs, x, y, trace }) => ({
       time,
       outcome,
       direction,
@@ -32,14 +42,16 @@ try {
       // flickMs is rounded to the nearest millisecond.
       trace: trace.filter((p) => p.time >= time - (flickMs + 0.5) / 1000 && p.time <= time),
     }))
+    return { current: session.sensitivity, suggested: sensitivity, events }
   })
+  const { events } = sample
   const outcomes = events.map((e) => e.outcome[0].toUpperCase()).join('')
   assert.equal(outcomes, 'OAAOAUAOAAOA'.repeat(3).slice(0, -1) + 'O')
   for (const e of events) {
     assert.equal(e.trace.at(-1).time, e.time)
     assert.equal(Math.round((e.time - e.trace[0].time) * 1000), e.flickMs)
   }
-  const json = JSON.stringify(events, (_, v) => (typeof v === 'number' ? +v.toFixed(5) : v))
+  const json = JSON.stringify(sample, (_, v) => (typeof v === 'number' ? +v.toFixed(5) : v))
   await writeFile(new URL('../src/sample-events.json', import.meta.url), json + '\n')
   console.log(events.length, 'sample flicks written')
 } finally {

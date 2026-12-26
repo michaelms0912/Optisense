@@ -1,7 +1,7 @@
 {
   "name": "Optisense",
   "short_name": "Optisense",
-  "description": "Review your Valorant flicks from a recording.",
+  "description": "Compare sensitivities using flicks from your own recorded Valorant matches.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

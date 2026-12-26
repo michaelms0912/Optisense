@@ -1,0 +1,251 @@
+.matchStory {
+  display: grid;
+  grid-template-columns: 1.62fr repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 1.5vw, 26px);
+  padding-block: clamp(74px, 8vw, 134px);
+  counter-reset: example;
+}
+.matchIntro {
+  padding-right: 10%;
+  align-self: center;
+}
+.matchIntro > span,
+.matchStory figcaption::before {
+  color: var(--lime);
+  font:
+    500 13px/1.4 Plex,
+    monospace;
+}
+.landing .matchIntro h2 {
+  display: block;
+  margin-block: 22px;
+  font-size: clamp(40px, 3.6vw, 52px);
+  font-weight: 520;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.matchStory p {
+  font-size: clamp(14px, 1.09vw, 16px);
+  line-height: 1.52;
+  letter-spacing: -0.016em;
+  color: #a7a7ae;
+  text-wrap: pretty;
+}
+.matchIntro p {
+  font-size: clamp(16px, 1.28vw, 19px);
+  line-height: 1.6;
+}
+.matchIntro button {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 26px;
+  font-size: 16px;
+  font-weight: 520;
+  letter-spacing: -0.02em;
+}
+.matchIntro button:is(:hover, :focus-visible) {
+  color: var(--lime);
+}
+.matchStory figure {
+  margin: 0;
+  counter-increment: example;
+}
+.matchStory figcaption::before {
+  content: counter(example, decimal-leading-zero);
+  display: block;
+  margin: 20px 0 12px;
+}
+.matchStory h3 {
+  font-size: clamp(18px, 1.46vw, 22px);
+  font-weight: 540;
+  letter-spacing: -0.035em;
+  margin-bottom: 10px;
+}
+.matchVisual {
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  aspect-ratio: 4/5;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: clip;
+  border-radius: 5px;
+}
+.angleExample {
+  background-color: #343c44;
+}
+.angleExample svg {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+}
+.angleSwitch {
+  display: flex;
+  background: #1b2127;
+}
+.angleSwitch button {
+  flex: 1;
+  text-align: center;
+  padding-block: 0.85em;
+  min-height: 42px;
+  font-size: clamp(13px, 5.6cqw, 16px);
+  color: #d1d4da;
+  outline-offset: -3px;
+}
+.angleSwitch button:hover {
+  background-color: #ffffff0f;
+}
+.angleSwitch button[aria-pressed='true'] {
+  color: var(--lime);
+  box-shadow: inset 0 -2px;
+}
+.matchHeat,
+.matchTest {
+  align-items: center;
+  background: #101012;
+  padding-block: 8%;
+  font:
+    500 clamp(12px, 5.2cqw, 15px)/1.3 Plex,
+    monospace;
+}
+.matchVisual > span,
+.missCounts {
+  font-size: clamp(12px, 5.25cqw, 16px);
+}
+.matchHeat > span {
+  color: #cdccd1;
+}
+.matchHeat svg {
+  width: 100%;
+  margin-block: 4cqw;
+  mix-blend-mode: screen;
+  min-height: 0;
+  flex: 1;
+}
+.missCounts {
+  display: flex;
+  gap: 1.3em;
+}
+.matchTest {
+  background-color: var(--lime);
+  color: #101012;
+}
+.matchTest dl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  margin: 0;
+  font:
+    500 clamp(12px, 5.8cqw, 18px)/1.25 Public,
+    sans-serif;
+  letter-spacing: -0.015em;
+}
+.matchTest dd {
+  margin: 0;
+  font-size: 23cqw;
+  letter-spacing: -0.06em;
+}
+.matchTest dd + dt {
+  border-top: 1px solid #10101250;
+  margin-top: 7cqw;
+  padding-top: 8cqw;
+  width: 78%;
+  text-align: center;
+}
+@media (max-width: 1099px) {
+  .matchStory {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 36px;
+  }
+  .matchIntro {
+    grid-column: 1/-1;
+    max-width: 660px;
+    padding: 0;
+  }
+  .landing .matchIntro h2 {
+    margin-block: 16px;
+  }
+  .matchIntro button {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 680px) {
+  .matchStory {
+    grid-template-columns: 1fr;
+    padding-block: 50px;
+    gap: 24px;
+  }
+  .landing .matchIntro h2 {
+    font-size: clamp(32px, 7.5vw, 38px);
+  }
+  .matchStory figure {
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    align-items: center;
+    gap: 5%;
+  }
+  .matchStory figcaption::before {
+    margin: 0 0 7px;
+  }
+  .matchStory h3 {
+    margin-bottom: 6px;
+  }
+  .matchVisual {
+    min-height: 176px;
+  }
+  .missCounts {
+    gap: 0.7em;
+  }
+}
+@media (max-width: 379px) {
+  .matchStory figure {
+    grid-template-columns: 45% 1fr;
+    gap: 4%;
+  }
+  .matchStory h3 {
+    font-size: 16px;
+  }
+  .matchStory figcaption p {
+    font-size: 13px;
+  }
+  .matchTest dl,
+  .missCounts,
+  .matchVisual > span {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matchStory figure[data-entered='true'] {
+    animation: arrive 0.54s var(--settle) backwards;
+  }
+  .matchStory figure[data-entered='true']:nth-of-type(2) {
+    animation-delay: 70ms;
+  }
+  .matchStory figure[data-entered='true']:nth-of-type(3) {
+    animation-delay: 140ms;
+  }
+  .matchStory [data-entered='true'] .sidestep {
+    animation: stepOut 0.85s 0.24s var(--settle) backwards;
+  }
+  .matchStory [data-entered='true'] .sightLine {
+    animation: appear 0.3s 0.68s backwards;
+  }
+  .matchIntro button svg {
+    transition: translate 0.35s var(--settle);
+  }
+  .matchIntro button:hover svg {
+    translate: 3px 3px;
+  }
+}
+@keyframes stepOut {
+  from {
+    transform: translateX(-90px);
+  }
+}
