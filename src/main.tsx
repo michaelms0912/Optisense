@@ -12,6 +12,7 @@ import { SiteNav } from './landing'
 import { hasAccounts, useAccount, useLibrary } from './library'
 import { Progress } from './progress'
 import { Replays } from './replays'
+import { Duels } from './duels'
 import { StatusIcon } from './status'
 import { trackTrial } from './trial'
 import type { Session, AimEvent } from './types'
@@ -35,7 +36,16 @@ const AccountDialog = hasAccounts
   ? lazy(() => import('./account').then((m) => ({ default: m.AccountDialog })))
   : () => null
 
-const pages = ['Overview', 'Replays', 'Library', 'Practice', 'Progress', 'Optimizer', 'History'] as const
+const pages = [
+  'Overview',
+  'Replays',
+  'Duels',
+  'Library',
+  'Practice',
+  'Progress',
+  'Optimizer',
+  'History',
+] as const
 type Page = (typeof pages)[number]
 type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'edit' | 'delete' | 'account'
 
@@ -189,7 +199,7 @@ function App() {
     if (file) videos.current.set(session.id, file)
     setWelcome(false)
     select(undefined)
-    navigate('Overview')
+    navigate(session.events.length ? 'Overview' : 'Duels')
   }
   async function keep(session: Session, file: File) {
     await library.put([session], { insertOnly: true }).catch((error) => {
@@ -441,6 +451,10 @@ function App() {
                       <i />
                       <span>
                         {s.events.length} {s.events.length === 1 ? 'flick' : 'flicks'}
+                        {!!s.encounters?.length &&
+                          ' · ' +
+                            s.encounters.length +
+                            (s.encounters.length === 1 ? ' encounter' : ' encounters')}
                       </span>
                       <i />
                       {!s.reviewOnly && (
@@ -473,15 +487,30 @@ function App() {
                 </button>
               </div>
             </header>
-            {!s.events.length && (page === 'Overview' || page === 'Optimizer') && (
-              <section className="notes card">
-                <h2>No flicks included</h2>
-                <p>Restore a flick in Replays or analyze another recording.</p>
-                <button className="btn" onClick={() => navigate('Replays')}>
-                  Review excluded flicks
-                </button>
-              </section>
-            )}
+            {!raw.events.length &&
+              (page === 'Overview' || page === 'Optimizer' || page === 'Replays') && (
+                <section className="notes card">
+                  <h2>Targets near the crosshair</h2>
+                  <p>
+                    These encounters had too little measured motion to score as flicks. Review the
+                    footage and mark shots in Duels.
+                  </p>
+                  <button className="btn" onClick={() => navigate('Duels')}>
+                    Review duels
+                  </button>
+                </section>
+              )}
+            {!!raw.events.length &&
+              !s.events.length &&
+              (page === 'Overview' || page === 'Optimizer') && (
+                <section className="notes card">
+                  <h2>No flicks included</h2>
+                  <p>Restore a flick in Replays or analyze another recording.</p>
+                  <button className="btn" onClick={() => navigate('Replays')}>
+                    Review excluded flicks
+                  </button>
+                </section>
+              )}
             {page === 'Overview' &&
               (showRecordingSize || !!s.skippedSeconds || raw.events.length > s.events.length) && (
                 <div className="scanSummary">
@@ -514,6 +543,7 @@ function App() {
                 session={s}
                 advice={advice}
                 open={() => navigate('Optimizer')}
+                duels={() => navigate('Duels')}
                 replay={(e) => {
                   select(e)
                   navigate('Replays')
@@ -577,7 +607,17 @@ function App() {
                 }}
               />
             )}
-            {page === 'Replays' && (
+            {page === 'Duels' && (
+              <Duels
+                key={s.id}
+                session={raw}
+                revise={revise}
+                file={videos.current.get(s.id)}
+                attach={(file) => attach(raw, file)}
+                replay={() => navigate('Replays')}
+              />
+            )}
+            {page === 'Replays' && !!raw.events.length && (
               <Replays
                 key={s.id}
                 session={raw}

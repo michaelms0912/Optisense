@@ -1,4 +1,4 @@
-import type { AimEvent, HeadSample } from './types'
+import type { AimEvent, HeadSample, ReviewTarget } from './types'
 
 // Container and video clocks can round a frame timestamp differently.
 const EPSILON = 1e-9
@@ -7,7 +7,7 @@ const MAX_INTERPOLATION = 0.075 + EPSILON
 
 /** Look up the head estimate for the *displayed* video frame. */
 export function estimateHead(
-  event: AimEvent,
+  event: ReviewTarget,
   time: number,
 ): (HeadSample & { interpolated: boolean }) | undefined {
   if (!Number.isFinite(time)) return

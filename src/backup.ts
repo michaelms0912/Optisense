@@ -1,6 +1,19 @@
 import { cm360, defaults, edpi } from './data'
 import { flickDistance } from './fixes'
-import type { AimEvent, Area, HeadSample, Session, Settings, Trial } from './types'
+import { MAX_SHOTS, shotError } from './duelLogic'
+import {
+  engagements,
+  shotTypes,
+  terrains,
+  type AimEvent,
+  type Area,
+  type Duel,
+  type HeadSample,
+  type Session,
+  type Settings,
+  type Shot,
+  type Trial,
+} from './types'
 
 // Saved data can come from an edited file or another device. Rebuild every
 // record from known fields, so nothing unexpected reaches the dashboard.
@@ -31,9 +44,50 @@ const cleanSample = (p: Raw): HeadSample => ({
   radius: num(p.radius, 0, 1),
 })
 
-function cleanEvent(e: Raw): AimEvent {
+function cleanDuel(v: unknown, duration: number): Duel {
+  if (!isObject(v)) throw new Invalid()
+  const duel: Duel = {}
+  if (v.appeared !== undefined) duel.appeared = num(v.appeared, 0, duration)
+  if (v.responded !== undefined && duel.appeared !== undefined)
+    duel.responded = num(v.responded, duel.appeared, duration)
+  if (v.terrain !== undefined) duel.terrain = one(v.terrain, terrains)
+  if (v.engagement !== undefined) duel.engagement = one(v.engagement, engagements)
+  if (v.end !== undefined) {
+    if (!isObject(v.end)) throw new Invalid()
+    duel.end = { time: num(v.end.time, 0, duration), kind: one(v.end.kind, ['Kill', 'Whiff'] as const) }
+  }
+  if (v.shots !== undefined) {
+    duel.shots = []
+    for (const raw of rows(v.shots, MAX_SHOTS)) {
+      const shot: Shot = { kind: one(raw.kind, shotTypes), time: num(raw.time, 0, duration) }
+      if (raw.head !== undefined) {
+        if (!isObject(raw.head)) throw new Invalid()
+        const head = cleanSample(raw.head)
+        if (
+          !head.radius ||
+          Math.abs(shot.time - head.time) > 0.001 ||
+          head.x < 0 ||
+          head.x > 1 ||
+          head.y < 0 ||
+          head.y > 1
+        )
+          throw new Invalid()
+        shot.head = head
+      }
+      if (shotError(duel, shot)) throw new Invalid()
+      duel.shots.push(shot)
+    }
+    duel.shots.sort((a, b) => a.time - b.time)
+  }
+  return duel
+}
+
+function cleanEvent(e: Raw, duration: number): AimEvent {
+  // Corrupt optional notes should never prevent recovering the underlying clip.
+  const duel = e.duel !== undefined && attempt(() => cleanDuel(e.duel, duration))
   const detected = isObject(e.detected) ? e.detected : undefined
   return {
+    ...(duel && { duel }),
     time: num(e.time, 0),
     outcome: one(e.outcome, outcomes),
     direction: one(e.direction, ['left', 'right', 'up', 'down'] as const),
@@ -106,8 +160,23 @@ export function cleanSession(v: unknown): Session | undefined {
   return attempt(() => {
     if (!isObject(v) || typeof v.id !== 'string' || !ID.test(v.id)) throw new Invalid()
     if (typeof v.name !== 'string') throw new Invalid()
-    const events = rows(v.events, 50000).map(cleanEvent)
-    if (!events.length) throw new Invalid()
+    const duration = num(v.duration, 0)
+    const events = rows(v.events, 50000).map((e) => cleanEvent(e, duration))
+    const encounters = attempt(() =>
+      rows(v.encounters, 10000).map((raw) => {
+        const time = num(raw.time, 0, duration)
+        const trace = rows(raw.trace, 128).map(cleanSample)
+        const head = trace.find((p) => Math.abs(p.time - time) <= 0.001)
+        if (!head || !head.radius) throw new Invalid()
+        const duel = raw.duel !== undefined && attempt(() => cleanDuel(raw.duel, duration))
+        return { time, x: 0.5 - head.x, y: 0.5 - head.y, trace, ...(duel && { duel }) }
+      }),
+    )
+    const shotCues = attempt(() => {
+      if (!Array.isArray(v.shotCues) || v.shotCues.length > 50000) throw new Invalid()
+      return v.shotCues.map((time) => num(time, 0, duration)).sort((a, b) => a - b)
+    })
+    if (!events.length && !encounters?.length) throw new Invalid()
     // A damaged optional rating shouldn't discard an otherwise usable recording.
     const warmup = v.warmup
     return {
@@ -115,8 +184,10 @@ export function cleanSession(v: unknown): Session | undefined {
       id: v.id,
       name: v.name.slice(0, 300),
       date: num(v.date, 0, 8.64e15),
-      duration: num(v.duration, 0),
+      duration,
       events: events.sort((a, b) => a.time - b.time),
+      ...(encounters?.length && { encounters }),
+      ...(shotCues?.length && { shotCues }),
       ...(typeof warmup === 'number' &&
         Number.isInteger(warmup) &&
         warmup >= 1 &&

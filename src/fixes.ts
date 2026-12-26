@@ -1,4 +1,4 @@
-import type { AimEvent, HeadSample, Outcome, Session } from './types'
+import type { AimEvent, HeadSample, ReviewTarget, Outcome, Session } from './types'
 
 // Manual corrections. Positions are fractions of the frame, as in HeadSample.
 // Aspect is frame width divided by height.
@@ -53,7 +53,7 @@ export function judge(
   return land.x * from.x + land.y * from.y < 0 ? 'over' : 'under'
 }
 
-export function landingHead(event: AimEvent): HeadSample {
+export function landingHead(event: ReviewTarget): HeadSample {
   const sample = event.trace?.find((p) => Math.abs(p.time - event.time) < 0.001)
   return { time: event.time, x: 0.5 - event.x, y: 0.5 - event.y, radius: sample?.radius ?? 0.009 }
 }

@@ -1,0 +1,36 @@
+.previewAnchor {
+  margin-top: 16px;
+}
+.previewSeek {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  color: var(--hint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.previewSeek button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  background: #28282b;
+  border-radius: 5px;
+}
+.previewSeek button:enabled:hover {
+  color: var(--lime);
+  background: #323236;
+}
+.previewSeek input[type='range'] {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  padding-inline: 5px;
+  accent-color: var(--lime);
+  cursor: pointer;
+}
+.previewReadout {
+  color: var(--sub);
+  font-size: 12px;
+}

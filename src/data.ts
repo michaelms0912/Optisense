@@ -23,6 +23,11 @@ export const clock = (seconds: number) =>
   Math.floor(seconds % 60)
     .toString()
     .padStart(2, '0')
+export function preciseClock(seconds: number) {
+  const ms = Math.round(seconds * 1000)
+  return clock(ms / 1000) + '.' + String(ms % 1000).padStart(3, '0')
+}
+
 export const shortDate = (ms: number) =>
   new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 export const sens = (value: number) => value.toFixed(3)

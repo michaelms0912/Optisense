@@ -9,7 +9,40 @@ export interface Area {
   height: number
 }
 
+export const terrains = ['Level', 'Stairs', 'Ramp', 'Elevation change'] as const
+export const engagements = ['Swing', 'Hold'] as const
+export const shotTypes = ['First bullet', 'Burst', 'Spray', 'Transfer'] as const
+
+export interface Shot {
+  time: number
+  kind: (typeof shotTypes)[number]
+  head?: HeadSample // Optional manual placement, otherwise use the track at this frame.
+}
+
+export interface Duel {
+  appeared?: number
+  responded?: number
+  terrain?: (typeof terrains)[number]
+  engagement?: (typeof engagements)[number]
+  shots?: Shot[]
+  end?: { time: number; kind: 'Kill' | 'Whiff' }
+}
+
+/** A target seen near the crosshair. A flick is a separate, stricter measurement. */
+export interface Encounter {
+  time: number
+  x: number
+  y: number
+  duel?: Duel
+  trace: HeadSample[]
+  ignored?: false
+  added?: false
+}
+
+export type ReviewTarget = AimEvent | Encounter
+
 export interface AimEvent {
+  duel?: Duel
   feedback?: 'enemy' | 'ability' | 'teammate' | 'map'
   confidence?: 'high' | 'medium' | 'low'
   signature?: string
@@ -71,6 +104,8 @@ export interface Session extends Settings {
   duration: number // seconds
   timeOrigin?: number // Add to session-relative event and trace times for media playback.
   events: AimEvent[]
+  encounters?: Encounter[]
+  shotCues?: number[]
   demo?: boolean
   reviewOnly?: boolean
 }

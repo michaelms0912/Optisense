@@ -2,10 +2,13 @@ import DecodeWorker from './decode.worker?worker&inline'
 import type { AimEvent, Area, Session, Settings } from './types'
 
 type Source = Pick<Session, 'sourceFps' | 'sourceWidth' | 'sourceHeight'>
-interface Analysis extends Source, Pick<Session, 'agentKey' | 'mapKey' | 'skippedSeconds'> {
+interface Analysis
+  extends Source, Pick<Session, 'agentKey' | 'mapKey' | 'skippedSeconds' | 'encounters' | 'shotCues'> {
   events: AimEvent[]
   duration: number
   timeOrigin: number
+  outlineFrames: number
+  firstOutlineTime?: number
 }
 
 export type Command =
@@ -17,7 +20,7 @@ export type Command =
       ignore?: Area[]
       skipDowntime?: boolean
     }
-  | { type: 'preview'; file: File }
+  | { type: 'preview'; file: File; time?: number }
   | { type: 'pause' | 'resume' }
 
 /** One sampled frame, scaled to the size the detector uses. */
@@ -28,8 +31,13 @@ export interface PreviewFrame extends Source {
   pixels: Uint8ClampedArray<ArrayBuffer>
 }
 
+export interface PreviewResult {
+  frames: PreviewFrame[]
+  duration: number
+}
+
 export type Reply =
-  | { type: 'frames'; frames: PreviewFrame[] }
+  | ({ type: 'frames' } & PreviewResult)
   | { type: 'progress'; fraction: number }
   | { type: 'complete'; analysis: Analysis }
   | { type: 'error'; message: string }
@@ -45,18 +53,19 @@ export function unsupported(): string | undefined {
     return 'This browser cannot analyze recordings. Use a current version of Chrome or Edge on a computer.'
 }
 
-/** Read a few frames across the recording, so settings can be checked first. */
-export function sampleFrames(file: File) {
+/** Read a sample across the recording, or just the frame at the chosen time. */
+export function sampleFrames(file: File, time?: number) {
   const worker = new DecodeWorker()
   let cancel = () => {}
-  const result = new Promise<PreviewFrame[]>((resolve, reject) => {
+  const result = new Promise<PreviewResult>((resolve, reject) => {
     cancel = () => reject(new DOMException('Preview cancelled', 'AbortError'))
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-      if (data.type === 'frames') resolve(data.frames)
+      if (data.type === 'frames') resolve(data)
       else if (data.type === 'error') reject(new Error(data.message))
     }
     worker.onerror = () => reject(new Error('Could not read a preview of this recording.'))
-    worker.postMessage({ type: 'preview', file } satisfies Command)
+    worker.onmessageerror = () => reject(new Error('Could not read the preview frames.'))
+    worker.postMessage({ type: 'preview', file, time } satisfies Command)
   }).finally(() => worker.terminate())
   return { result, cancel: () => cancel() }
 }

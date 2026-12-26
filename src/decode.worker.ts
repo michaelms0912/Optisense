@@ -1,6 +1,16 @@
-import { BlobSource, Input, MATROSKA, MP4, QTFF, WEBM, VideoSampleSink } from 'mediabunny'
+import {
+  BlobSource,
+  EncodedPacketSink,
+  Input,
+  MATROSKA,
+  MP4,
+  QTFF,
+  WEBM,
+  VideoSampleSink,
+} from 'mediabunny'
 import type { Command, PreviewFrame, Reply } from './video'
 import { Analyzer, MAX_TRACK_GAP } from './vision'
+import { ShotCues } from './shotCues'
 import { SceneCheck } from './context'
 
 const send = (reply: Reply) => self.postMessage(reply)
@@ -19,9 +29,9 @@ self.onmessage = ({ data }: MessageEvent<Command>) => {
   } else if (data.type === 'start') {
     decode(data).then((analysis) => send({ type: 'complete', analysis }), fail)
   } else if (data.type === 'preview') {
-    preview(data.file).then(
-      (frames) =>
-        self.postMessage({ type: 'frames', frames } satisfies Reply, {
+    preview(data.file, data.time).then(
+      ({ frames, duration }) =>
+        self.postMessage({ type: 'frames', frames, duration } satisfies Reply, {
           transfer: frames.map((frame) => frame.pixels.buffer),
         }),
       fail,
@@ -60,7 +70,23 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
       throw new RecordingError('Unsupported video codec. Export the recording as H.264 MP4 or VP9 WebM.')
     }
 
-    const origin = Math.max(0, await input.getFirstTimestamp())
+    const first = await input.getFirstTimestamp()
+    const mediaOrigin = Math.max(0, first)
+    let origin = mediaOrigin
+    // A trimmed MOV can leave a partial frame across the edit point. Chromium
+    // discards the negative preroll and plays the first whole frame at zero.
+    // Use that same frame as zero for preview, analysis and saved marks.
+    if (first < 0 && [QTFF, MP4].includes(await input.getFormat())) {
+      const packets = new EncodedPacketSink(track)
+      const edge = await packets.getPacket(0, { metadataOnly: true })
+      if (edge && edge.timestamp < 0) {
+        const start = edge.timestamp + edge.duration
+        if (start > 0 && start < 0.12) {
+          const frame = await packets.getPacket(start + 1e-6, { metadataOnly: true })
+          if (frame && frame.timestamp > 0) origin = frame.timestamp
+        }
+      }
+    }
     const duration =
       ((await track.getDurationFromMetadata()) ?? (await track.computeDuration())) - origin
     if (!Number.isFinite(duration) || duration <= 0) {
@@ -82,6 +108,7 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
     if (!context) throw new RecordingError('Could not allocate a video analysis canvas.')
     return await read({
       sink: new VideoSampleSink(track),
+      mediaOrigin,
       origin,
       duration,
       width,
@@ -96,6 +123,7 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
 }
 interface Opened {
   sink: VideoSampleSink
+  mediaOrigin: number
   origin: number
   duration: number
   width: number
@@ -110,14 +138,17 @@ interface Opened {
 const FRAMES = 32
 const PREVIEW_MS = 20000
 
-const preview = (file: File) =>
+const preview = (file: File, time?: number) =>
   open(file, async ({ sink, origin, duration, width, height, context, sourceWidth, sourceHeight }) => {
-    const times = Array.from({ length: FRAMES }, (_, i) => origin + (duration * (i + 0.5)) / FRAMES)
+    const times =
+      time === undefined
+        ? Array.from({ length: FRAMES }, (_, i) => origin + (duration * (i + 0.5)) / FRAMES)
+        : [origin + Math.max(0, Math.min(time, duration - 0.000001))]
     const frames = new Map<number, PreviewFrame>()
     const started = performance.now()
     // Cover the whole recording once before filling in between. Files with few
     // keyframes are slow to seek, so a partial preview should still be spread out.
-    scan: for (const pass of [0, 1]) {
+    scan: for (const pass of time === undefined ? [0, 1] : [0]) {
       for await (const sample of sink.samplesAtTimestamps(times.filter((_, i) => i % 2 === pass))) {
         try {
           if (sample) {
@@ -144,7 +175,7 @@ const preview = (file: File) =>
       }
     }
     if (!frames.size) throw new RecordingError('No video frames could be read.')
-    return [...frames.values()].sort((a, b) => a.time - b.time)
+    return { frames: [...frames.values()].sort((a, b) => a.time - b.time), duration }
   })
 
 const decode = ({
@@ -154,97 +185,124 @@ const decode = ({
   ignore,
   skipDowntime = true,
 }: Extract<Command, { type: 'start' }>) =>
-  open(file, async ({ sink, origin, duration, width, height, context, sourceWidth, sourceHeight }) => {
-    const analyzer = new Analyzer(color, ignore)
-    const scene = new SceneCheck(width, height, ignore)
-    let skipped = 0,
-      skipStart: number | undefined,
-      decoded = 0
-    let firstTime: number | undefined
-    const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
-    let lastBin = -1
-    let frames = 0
-    let previousTime: number | undefined
-    let gaps = 0
-    let fastIntervals = 0
-    let lastProgress = 0
-    let lastYield = performance.now()
-    let lastTime = 0
-    // Inter-frame codecs still need their reference frames decoded. Skip the
-    // resize, pixel readback and vision pass before allocating any image data.
-    for await (const sample of sink.samples(origin)) {
-      const time = sample.timestamp - origin
-      try {
-        if (time < 0) continue
-        firstTime ??= time
-        decoded++
-        // A sampled broadcast or slideshow can have no pair of observations
-        // within the 120 ms tracking window. Check actual presentation times.
-        if (previousTime !== undefined) {
-          const dt = time - previousTime
-          if (dt > MAX_TRACK_GAP) gaps++
-          else if (dt > 0) fastIntervals++
-        }
-        previousTime = time
-        if (gaps >= 15 && fastIntervals === 0)
-          throw new RecordingError(
-            'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
-          )
-
-        // WebM timestamps often have millisecond precision (e.g. 33 ms
-        // instead of 33.333 ms). Keep nominal 30 Hz frames in separate bins.
-        const bin = Math.floor((time + 0.001) * rate)
-        if (!rate || bin > lastBin) {
-          sample.draw(context, 0, 0, width, height)
-          const pixels = context.getImageData(0, 0, width, height).data
-          if (scene.skip(time, pixels) && skipDowntime) skipStart ??= time
-          else {
-            if (skipStart !== undefined) {
-              skipped += time - skipStart
-              skipStart = undefined
-            }
-            analyzer.push(time, pixels, width, height)
-          }
-          lastBin = bin
-          frames++
-        }
-      } finally {
-        sample.close()
-      }
-
-      const now = performance.now()
-      if (now - lastProgress >= 200) {
-        send({ type: 'progress', fraction: Math.min(time / duration, 0.99) })
-        lastProgress = now
-      }
-      // Eco targets at most 1× playback, with extra idle time after costly
-      // batches. This is cooperative throttling, not a cap on codec CPU use.
-      const elapsed = now - lastYield
-      const eco = quality === 'eco'
-      const pace = Math.min(50, (time - lastTime) * 1000) - elapsed
-      if (eco ? elapsed >= 20 || pace >= 8 : elapsed >= 40) {
-        await delay(eco ? Math.max(Math.min(elapsed * 2, 60), pace) : 0)
-        while (paused) await paused
-        lastYield = performance.now()
-        lastTime = time
-      }
-    }
-    if (!frames) throw new RecordingError('No video frames could be read.')
-    if (gaps >= 2 && fastIntervals === 0)
-      throw new RecordingError(
-        'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
-      )
-    send({ type: 'progress', fraction: 1 })
-    if (skipStart !== undefined) skipped += Math.max(0, duration - skipStart)
-    const elapsed = (previousTime ?? 0) - (firstTime ?? 0)
-    return {
-      events: analyzer.finish(),
+  open(
+    file,
+    async ({
+      sink,
+      origin,
+      mediaOrigin,
       duration,
-      timeOrigin: origin,
+      width,
+      height,
+      context,
       sourceWidth,
       sourceHeight,
-      sourceFps: elapsed > 0 ? Math.round(((decoded - 1) * 10) / elapsed) / 10 : undefined,
-      skippedSeconds: Math.min(duration, Math.round(skipped * 10) / 10),
-      ...scene.keys(),
-    }
-  })
+    }) => {
+      const analyzer = new Analyzer(color, ignore, true)
+      const shots = new ShotCues()
+      const scene = new SceneCheck(width, height, ignore)
+      let skipped = 0,
+        skipStart: number | undefined,
+        decoded = 0
+      let firstTime: number | undefined
+      const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
+      let lastBin = -1
+      let frames = 0
+      let outlineFrames = 0
+      let firstOutlineTime: number | undefined
+      let previousTime: number | undefined
+      let gaps = 0
+      let fastIntervals = 0
+      let lastProgress = 0
+      let lastYield = performance.now()
+      let lastTime = 0
+      // Inter-frame codecs still need their reference frames decoded. Skip the
+      // resize, pixel readback and vision pass before allocating any image data.
+      for await (const sample of sink.samples(origin)) {
+        const time = sample.timestamp - origin
+        try {
+          if (time < 0) continue
+          firstTime ??= time
+          decoded++
+          // A sampled broadcast or slideshow can have no pair of observations
+          // within the 120 ms tracking window. Check actual presentation times.
+          if (previousTime !== undefined) {
+            const dt = time - previousTime
+            if (dt > MAX_TRACK_GAP) gaps++
+            else if (dt > 0) fastIntervals++
+          }
+          previousTime = time
+          if (gaps >= 15 && fastIntervals === 0)
+            throw new RecordingError(
+              'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
+            )
+
+          // WebM timestamps often have millisecond precision (e.g. 33 ms
+          // instead of 33.333 ms). Keep nominal 30 Hz frames in separate bins.
+          const bin = Math.floor((time + 0.001) * rate)
+          if (!rate || bin > lastBin) {
+            sample.draw(context, 0, 0, width, height)
+            const pixels = context.getImageData(0, 0, width, height).data
+            if (scene.skip(time, pixels) && skipDowntime) skipStart ??= time
+            else {
+              if (skipStart !== undefined) {
+                skipped += time - skipStart
+                skipStart = undefined
+              }
+              shots.push(time, pixels, width, height)
+              if (analyzer.push(time, pixels, width, height)) {
+                outlineFrames++
+                firstOutlineTime ??= time
+              }
+            }
+            lastBin = bin
+            frames++
+          }
+        } finally {
+          sample.close()
+        }
+
+        const now = performance.now()
+        if (now - lastProgress >= 200) {
+          send({ type: 'progress', fraction: Math.min(time / duration, 0.99) })
+          lastProgress = now
+        }
+        // Eco targets at most 1× playback, with extra idle time after costly
+        // batches. This is cooperative throttling, not a cap on codec CPU use.
+        const elapsed = now - lastYield
+        const eco = quality === 'eco'
+        const pace = Math.min(50, (time - lastTime) * 1000) - elapsed
+        if (eco ? elapsed >= 20 || pace >= 8 : elapsed >= 40) {
+          await delay(eco ? Math.max(Math.min(elapsed * 2, 60), pace) : 0)
+          while (paused) await paused
+          lastYield = performance.now()
+          lastTime = time
+        }
+      }
+      if (!frames) throw new RecordingError('No video frames could be read.')
+      if (gaps >= 2 && fastIntervals === 0)
+        throw new RecordingError(
+          'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
+        )
+      send({ type: 'progress', fraction: 1 })
+      if (skipStart !== undefined) skipped += Math.max(0, duration - skipStart)
+      const elapsed = (previousTime ?? 0) - (firstTime ?? 0)
+      const events = analyzer.finish()
+      const shotCues = shots.finish()
+      const encounters = analyzer.encounters(events, shotCues)
+      return {
+        events,
+        ...(encounters.length && { encounters }),
+        ...(shotCues.length && { shotCues }),
+        outlineFrames,
+        firstOutlineTime,
+        duration,
+        timeOrigin: mediaOrigin,
+        sourceWidth,
+        sourceHeight,
+        sourceFps: elapsed > 0 ? Math.round(((decoded - 1) * 10) / elapsed) / 10 : undefined,
+        skippedSeconds: Math.min(duration, Math.round(skipped * 10) / 10),
+        ...scene.keys(),
+      }
+    },
+  )

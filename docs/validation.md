@@ -33,6 +33,22 @@ On the marked red heads, precision was 66/67 (98.5%) and recall was 66/68 (97.1%
 
 The player checks above informed tuning. The ability calibration images also contributed to fitting. These results describe the fixtures. Scripted movements lack real mouse acceleration, motion blur and target animation. There is no labeled real-match flick set or equivalent purple head-position set here.
 
+### Distant yellow outlines
+
+A second yellow mask tests the ratio of the red and green channels to the remaining color contrast. Small shapes have to pass a lower-body contrast check as well as the player filter. A bright impact flash can hide the head, so the detector skips those observations.
+
+The [yellow stress check](../tools/detector/yellow.mjs) uses the same ten labeled images in each row. The changes simulate dim lighting and color loss. Each row had zero extra rings.
+
+| Input | Ring centers in the head box |
+| --- | ---: |
+| Original | 10/10 |
+| Brightness at 52% | 10/10 |
+| Saturation at 50% | 9/10 |
+| Brightness at 70% and saturation at 62% | 10/10 |
+| Averaged color in 2 × 2 blocks | 9/10 |
+
+These are tuning checks. Repeated versions of one image provide no independent evidence about accuracy in new matches. The yellow-only motion sweep over the 120 ability demos produced zero scored flicks across 26,459 sampled frames. A zero count cannot establish that every ability was rejected on every frame.
+
 ### Separate gameplay check
 
 [120 further images](../tools/detector/holdout.txt) were selected from the validation split of the same public dataset. Their filenames are from an earlier time interval and the image hashes are distinct from the fitting and tuning images. They were kept out of model fitting. Every image has at least one enemy. The labels are whole-enemy boxes. The check matches one ring per box and one box per ring, so a ring on a torso can count as a match. It cannot measure precise head placement, flick quality or false alarms in empty rooms.
@@ -62,6 +78,7 @@ These developer tools are optional. The first command downloads roughly 600 MB o
 python3 tools/detector/prepare.py ../optisense-frames
 node --import tsx tools/detector/check.mjs ../optisense-frames
 node --import tsx tools/detector/motion.mjs ../optisense-frames
+node --import tsx tools/detector/yellow.mjs ../optisense-frames
 node --import tsx tools/detector/contrast.mjs
 node --import tsx tools/detector/cost.mjs ../optisense-frames
 node --import tsx tools/detector/sweep.mjs ../optisense-frames
@@ -113,7 +130,7 @@ Direct YouTube playback was unavailable during this review. These checks used pu
 
 ## Earlier red detector checks
 
-Raising the red threshold everywhere broke a single weapon skin into several small shapes. Instead, the detector keeps weak edges connected while requiring at least two distinctly red cells in a component. It rejects large filled silhouettes when at least a quarter of the cells are surrounded by solid red. For all colors, it skips targets with an estimated head diameter under two analysis grid cells. That last check can miss distant enemies.
+Raising the red threshold everywhere broke a single weapon skin into several small shapes. Instead, the detector keeps weak edges connected while requiring at least two distinctly red cells in a component. It rejects large filled silhouettes when at least a quarter of the cells are surrounded by solid red. That version skipped targets with an estimated head diameter under two analysis grid cells. The current yellow detector also checks smaller shapes.
 
 The table counts **red outline candidates across all frames** before tracking or scoring. One target visible for ten frames can count ten times. The same inputs went through [version 0.1](https://github.com/michaelms0912/Optisense/blob/v0.1.0/src/vision.ts), the previous detector at [7e7b7df](https://github.com/michaelms0912/Optisense/blob/7e7b7df/src/vision.ts) and the initial player filter in `c704605`. The stills were cropped to the player with FFmpeg's `crop=864:486:16:66`. All three sources were scaled to 640 × 360 and decoded as RGBA. These counts use the outline stage directly so they also cover the broadcast rejected by the app.
 

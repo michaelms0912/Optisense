@@ -21,6 +21,7 @@ export class PersonFilter {
     center: number,
     top: number,
     height: number,
+    outlineFloor = 30,
   ) {
     const { light, outline, features } = this
     const stride = W + 2
@@ -41,7 +42,7 @@ export class PersonFilter {
             : color === 'yellow'
               ? Math.min(r, g) - b
               : Math.min(r, b) - g
-        outline[p++] = Math.min(100, Math.max(0, strength - 30))
+        outline[p++] = Math.min(100, Math.max(0, strength - outlineFloor))
       }
     }
     features.fill(0)

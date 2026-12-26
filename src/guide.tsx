@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
+import { FAST_KILL_MS } from './duelLogic'
 import { Modal } from './forms'
 import { hasAccounts } from './library'
 import { RUN_FLICKS } from './trial'
@@ -41,9 +42,13 @@ const topics = [
     body: (
       <>
         <p>
-          The preview samples up to 32 frames. Look for rings around enemy heads. If they land on a
-          facecam or weapon, drag over that part of the picture to ignore it. Keep the area small because
-          targets inside it will disappear too.
+          The preview samples up to 32 frames. A short peek can fall between samples. If you use yellow
+          outlines, set <b>Enemy outline</b> to <b>Yellow</b>, drag the slider to a visible enemy and
+          step through nearby frames. Check that the ring stays on the head.
+        </p>
+        <p>
+          If rings land on a facecam or weapon, drag over that area to ignore it. Keep the area small
+          because targets inside it will disappear too.
         </p>
         <h4>Clip details</h4>
         <p>
@@ -119,6 +124,55 @@ const topics = [
         <p>
           Choose <b>Add a missed flick</b> and mark the head at the start and landing. These two points
           give you timing and accuracy. Smoothness and shakiness need a longer track.
+        </p>
+      </>
+    ),
+  },
+  {
+    label: 'Duels',
+    title: 'Review a duel frame by frame',
+    body: (
+      <>
+        <p>
+          Select a time in the <b>Clip index</b>. An encounter is a target tracked near your crosshair
+          around a possible shot. You can review it even when there’s too little movement to score a
+          flick. Encounters stay out of the optimizer.
+        </p>
+        <p>
+          Drag the timeline or type a time like 01:12.500 and press Enter. When the ammo counter drops,
+          Duels may suggest a time. Step through the footage to verify when the shot fired.
+        </p>
+        <h4>Compare the first bullet with later shots</h4>
+        <p>
+          When the ammo counter is readable and the head is tracked, <b>Ammo estimates</b> groups drops
+          up to 250 ms apart. Two or three shots count as a burst and four or more as a spray. Switch to{' '}
+          <b>My marks</b> to see only the shots you checked.
+        </p>
+        <p>
+          Pause on the first shot. If the ring is missing or misplaced, click the head and adjust the
+          ring size. Choose <b>Mark first bullet</b>. For each later shot, select Burst, Spray or
+          Transfer and choose <b>Add shot</b>. Click the new target’s head before marking a transfer.
+        </p>
+        <p>
+          Aligned means the crosshair was inside the ring. Positive height means you aimed high. A shot
+          without a ring counts for timing only. Target movement can look like recoil.
+        </p>
+        <h4>Find a moment again</h4>
+        <p>
+          Pause on the result and choose <b>Mark whiff</b> or <b>Mark kill</b>. Fast kills took{' '}
+          {FAST_KILL_MS} ms or less from the marked first bullet. Drift spikes flag a sustained increase
+          in the gap between the crosshair and head. Select a filter to jump to those frames.
+        </p>
+        <h4>Compare angles</h4>
+        <p>
+          Tag Swing when you cleared an angle or Hold when you waited for a peek. Under{' '}
+          <b>Reaction time</b>, mark the enemy’s first appearance and your first aim movement to override
+          the estimate. The table shows the median and the 90th percentile (p90) for each group.
+        </p>
+        <p>
+          Tag the terrain to compare starting aim height on stairs, ramps or other elevation changes.
+          Select a heatmap count to cycle through the matching starts. Blind spots show where you
+          repeatedly took longer to flick a similar distance.
         </p>
       </>
     ),
@@ -255,9 +309,9 @@ const topics = [
         <p>
           Use <b>Edit</b> to correct the saved settings. To change the outline color, ignored areas or
           scan quality, choose the original file and run analysis again. Back up first. A successful
-          rescan clears your manual fixes and exclusions.
+          rescan clears your manual fixes, exclusions and duel annotations.
         </p>
-        <h4>Replays asks for the file again</h4>
+        <h4>Replays or Duels asks for the file again</h4>
         <p>
           Reselect the original video after restarting. You can still exclude or restore a flick without
           the file. Rescan older clips that only show a marker at landing.
@@ -272,7 +326,7 @@ const topics = [
       <>
         <p>
           Optisense analyzes recordings locally and never uploads them. Settings, filenames, partial file
-          fingerprints, ratings, labels, outline and HUD patterns and results are saved{' '}
+          fingerprints, ratings, labels, duel annotations, outline and HUD patterns and results are saved{' '}
           {__WEB__ ? 'in this browser' : 'on this device'}.
         </p>
         {hasAccounts && (

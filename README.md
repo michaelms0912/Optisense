@@ -48,13 +48,28 @@ Hover over a heatmap point or use the arrows below the chart to inspect a flick.
 | X | Exclude or restore the flick |
 | M, Z | Markers, 3× zoom |
 
-You can exclude or restore flicks even after a restart without reattaching the file. The recording is only needed for playback and rescanning.
+You can exclude or restore flicks even after a restart without reattaching the file. Reselect the original recording to play it, mark frames or run another scan.
+
+## Review a duel
+
+Open **Duels** and select a time in the clip index. Alongside included flicks, the index can show an encounter when the detector tracks a target near the crosshair around a possible shot. This lets you review an angle you were already holding without counting it as a flick in the optimizer.
+
+Scrub the whole recording or enter a time like `01:12.500` and press Enter. The standard white ammo counter in a 16:9 recording can provide jump points when the count drops by one. Cropped, shifted or obscured counters can leave gaps. Check the shot frame before marking it.
+
+When the first shot has a tracked head, **Ammo estimates** groups counter drops up to 250 ms apart. It treats two or three shots as a burst and four or more as a spray. A gap in the counter can split one sequence into several. Switch to **My marks** for shots you verified. These estimates stay separate from confirmed marks and sensitivity recommendations.
+
+1. Pause on the first shot. Check the ring or click the head to set it yourself, then choose **Mark first bullet**. For each later shot, choose Burst, Spray or Transfer and select **Add shot**. Place the ring on the new target for a transfer.
+2. Mark a kill or whiff on the result frame. **Fast kills** shows kills within 250 ms of the marked first bullet. **Drift spikes** jumps to sustained increases of more than 1.5 head radii in the crosshair-to-head gap within 350 ms of a landing or closest approach.
+3. Tag **Swing** when you cleared an angle or **Hold** when you waited for a peek. Under **Reaction time**, mark the first frame showing the enemy and the start of your aim movement to replace the estimate in the table. The median and 90th percentile (p90) use only available timings.
+4. Tag the terrain and filter **Head level by angle** to compare level ground, stairs, ramps and elevation changes. The grid shows where the target appeared on screen and how high you aimed at flick start or first detection. Select a count to cycle through those frames. **Blind spots** flags a direction after two flicks take at least 35 ms and 25% longer than the clip median for a similar distance, with at least five samples in that distance group.
+
+**First bullet vs. spray** compares the share of marked shots with the crosshair inside the ring and the median vertical offset in head radii. Positive values mean high aim. Shots without a ring contribute timing only. Recoil and target movement can both change alignment. The recording alone cannot confirm a hit.
 
 ## Correct a saved session
 
 In **History**, choose **Edit** next to the recording. You can fix sensitivity, DPI, resolution, polling rate, mode, recording date or review status without the video. Saving updates the optimizer groups and keeps the detections, exclusions and manual fixes. Your defaults for new recordings stay the same. Selecting the same recording for import also offers a shortcut to the editor.
 
-Changing the enemy outline, ignored areas or analysis quality requires the original recording. You can also choose **Run analysis again** with the same settings. A successful scan replaces the previous detections and clears exclusions and manual fixes. Cancelling, selecting a different video or getting no detections leaves the previous analysis intact.
+Changing the enemy outline, ignored areas or analysis quality requires the original recording. You can also choose **Run analysis again** with the same settings. Back up your history first. A successful scan replaces the previous detections and clears exclusions, manual fixes and duel annotations. Cancelling, selecting a different video or getting no detections leaves the previous analysis intact.
 
 Version 0.1 saved only the landing position. Through version 0.2.0, the app also omitted the original start timestamp from saved sessions. Run analysis again for a full track or to correct an older replay that shows the wrong frame after a trim or remux.
 
@@ -62,7 +77,7 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 1. Record with your usual screen recorder. Leave Optisense closed while playing. Capture the full game view with a centered crosshair. Try a short range drill with stationary targets first. Use H.264 MP4 at 30 fps or higher. WebM, MKV and MOV support depends on installed codecs.
 2. After playing, open the recording in Optisense. Enter the DPI, sensitivity, resolution and mouse polling rate you used. Match the game mode and enemy outline color. For streamer footage or edited highlights, select **Review only** to keep the session out of your optimizer.
-3. Look at the preview before the full scan. It checks 32 frames across the recording and draws a ring on every head it finds. If the rings are missing, try another outline color. If they sit on a facecam, weapon or overlay, drag over that part of the picture to ignore it.
+3. Check the preview before the full scan. It samples up to 32 frames, so it can miss a short peek. For yellow outlines, choose **Yellow** under **Enemy outline**. Scrub to a visible enemy and step through adjacent frames to check the ring. Distant or dim outlines can still be hard to track. Drag over a facecam, weapon or overlay to ignore that area.
 4. Start analysis. You can select several recordings at once and they are analyzed one after another. The detector checks the outline and body shape against a local model fitted with player images and frames from 120 ability demos. A decoy can still look like a player. Small or partly hidden enemies may go undetected. In Replays, press **X** to exclude a bad detection from your results. [See the validation notes](docs/validation.md) for measurements and limitations.
 5. Test any suggested change with the **Guided test** in Optimizer. It alternates two settings over four recordings, tells you what to play next and compares the results at the end. Each run needs at least 20 flicks. Keep weapon, movement, recording quality and target distance consistent. Optisense never changes your game settings.
 
@@ -111,7 +126,7 @@ Initial sensitivity adjustments require at least 30 comparable flicks, evidence 
 
 ## Privacy and game boundaries
 
-Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional clip details, detection labels, compact HUD and outline patterns, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
+Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional clip details, detection labels, duel annotations, compact HUD and outline patterns, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
 
 If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website contacts Google when you open the sign-in window or return while signed in. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
 

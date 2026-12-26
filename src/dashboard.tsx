@@ -13,6 +13,7 @@ import {
 import { Heatmap, Hint, Performance } from './charts'
 import { clock, colors, playedAt, reach, sens, shortDate } from './data'
 import { byDistance } from './fixes'
+import { reactions } from './duelLogic'
 import { compare, summarize, type Recommendation } from './optimizer'
 import { RUN_FLICKS, startTrial, trackTrial, trialResult } from './trial'
 import type { AimEvent, Session, Trial } from './types'
@@ -120,14 +121,17 @@ export function Overview({
   session,
   advice,
   open,
+  duels,
   replay,
 }: {
   session: Session
   advice: Recommendation
   open: () => void
+  duels: () => void
   replay: (e: AimEvent) => void
 }) {
   const m = summarize(session.events)
+  const reaction = reactions([...session.events, ...(session.encounters ?? [])])
   const groups = (['accurate', 'over', 'under'] as const).map((key) => ({
     key,
     count: session.events.filter((e) => e.outcome === key).length,
@@ -177,7 +181,12 @@ export function Overview({
           </h2>
           {(
             [
-              ['Reaction time', m.reactionMs === null ? '—' : m.reactionMs + ' ms'],
+              [
+                'Reaction · median / p90',
+                reaction.median === null || reaction.p90 === null
+                  ? '—'
+                  : Math.round(reaction.median) + ' / ' + Math.round(reaction.p90) + ' ms',
+              ],
               ['Flick time', m.flickMs + ' ms'],
               ['Tracking accuracy', m.measured ? m.tracking + '%' : '—'],
               ['Shakiness', m.measured ? m.jitter + '/100' : '—'],
@@ -194,6 +203,9 @@ export function Overview({
               <b>{value}</b>
             </div>
           ))}
+          <button className="link" onClick={duels}>
+            Review duels <ArrowRight size={15} />
+          </button>
         </section>
       </div>
       <div className="halves">

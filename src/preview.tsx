@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { SquareDashed, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, SquareDashed, X } from 'lucide-react'
 import { MAX_AREAS } from './backup'
-import { clock } from './data'
+import { preciseClock } from './data'
 import { thumbnails } from './thumbnails'
 import type { Area, Color } from './types'
-import { sampleFrames, type PreviewFrame } from './video'
+import { sampleFrames, type PreviewFrame, type PreviewResult } from './video'
 import { Outlines } from './vision'
 import { qualityCheck } from './context'
+import './preview.css'
 
 const palette: Color[] = ['red', 'purple', 'yellow']
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
@@ -27,26 +28,33 @@ export function Preview({
   setColor,
   areas,
   setAreas,
+  initialTime,
 }: {
   file: File
   color: Color
   setColor: (color: Color) => void
   areas: Area[]
   setAreas: (areas: Area[]) => void
+  initialTime?: number
 }) {
-  const [frames, setFrames] = useState<PreviewFrame[]>()
+  const [samples, setSamples] = useState<PreviewResult>()
+  const frames = samples?.frames
   const [error, setError] = useState('')
   const [picked, pick] = useState<PreviewFrame>()
+  const [requested, seek] = useState<number>()
+  const [seekError, setSeekError] = useState('')
   const [draft, setDraft] = useState<Area>()
   const origin = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
-    setFrames(undefined)
+    setSamples(undefined)
     setError('')
+    setSeekError('')
     pick(undefined)
+    seek(initialTime)
     const job = sampleFrames(file)
     let current = true
     job.result.then(
-      (next) => current && setFrames(next),
+      (next) => current && setSamples(next),
       (e) => current && setError(e instanceof Error ? e.message : 'Could not read a preview.'),
     )
     return () => {
@@ -54,6 +62,32 @@ export function Preview({
       job.cancel()
     }
   }, [file])
+  // Dragging the slider should not start a decoder for every pointer move.
+  useEffect(() => {
+    if (requested === undefined || !samples) return
+    let job: ReturnType<typeof sampleFrames> | undefined
+    let active = true
+    const delay = window.setTimeout(() => {
+      job = sampleFrames(file, requested)
+      job.result.then(
+        ({ frames }) => {
+          if (!active) return
+          pick(frames[0])
+          seek(undefined)
+        },
+        () => {
+          if (!active) return
+          setSeekError('Could not read that frame. Try a nearby time.')
+          seek(undefined)
+        },
+      )
+    }, 120)
+    return () => {
+      active = false
+      window.clearTimeout(delay)
+      job?.cancel()
+    }
+  }, [file, samples, requested])
   // Detection is cheap compared with decoding, so color and mask changes update at once.
   const found = useMemo(() => {
     const result = new Map(
@@ -67,6 +101,11 @@ export function Preview({
     )
     return result
   }, [frames, areas])
+  const selected = useMemo(() => {
+    if (!picked) return
+    const { time, pixels, width, height } = picked
+    return { frame: picked, heads: new Outlines(areas).detect(time, pixels, width, height, color) }
+  }, [picked, color, areas])
   const quality = useMemo(() => qualityCheck(frames ?? []), [frames])
 
   if (error)
@@ -75,7 +114,7 @@ export function Preview({
         No preview available. {error}
       </p>
     )
-  if (!frames)
+  if (!frames || !samples)
     return (
       <p className="previewNote" role="status">
         Checking a few frames…
@@ -85,9 +124,16 @@ export function Preview({
   const heads = found.get(color)!
   const count = (c: Color) => found.get(c)!.filter((list) => list.length).length
   const hits = count(color)
-  const better = palette.find((c) => c !== color && hits === 0 && count(c) >= 2)
+  const better =
+    !selected?.heads.length && palette.find((c) => c !== color && hits === 0 && count(c) >= 2)
   const ranked = thumbnails(frames.map((frame, i) => ({ frame, heads: heads[i] })))
-  const shown = ranked.find((r) => r.frame === picked) ?? ranked.find((r) => r.heads.length) ?? ranked[0]
+  const shown = selected ?? ranked.find((r) => r.heads.length) ?? ranked[0]
+  const time = requested ?? shown.frame.time
+  const next = shown.frame.time + 1 / (shown.frame.sourceFps || 30)
+  const jump = (target: number) => {
+    setSeekError('')
+    seek(Math.min(samples.duration, Math.max(0, target)))
+  }
 
   const point = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -128,20 +174,22 @@ export function Preview({
           {quality.warning ? ' · ' + quality.warning : ''}
         </p>
       )}
-      <p className={'previewNote' + (hits ? '' : ' warn')} role="status">
+      <p className={'previewNote' + (hits || shown.heads.length ? '' : ' warn')} role="status">
         {hits
           ? `Found ${color} outlines in ${hits} of ${frames.length} frames. Check that the rings sit on heads.`
-          : `No ${color} outlines in ${frames.length} frames across this recording.`}
+          : shown.heads.length
+            ? `Found ${color} outlines in this frame. The automatic sample missed them.`
+            : `No ${color} outlines in ${frames.length} sampled frames.`}
         {better ? (
           <>
             {' '}
-            There are {better} ones in {count(better)}.{' '}
+            Found {better} in {count(better)}.{' '}
             <button type="button" className="link" onClick={() => setColor(better)}>
               Use {better}
             </button>
           </>
         ) : (
-          !hits && ' Check the outline color, or continue if enemies rarely appear.'
+          !hits && !shown.heads.length && ' Scrub to a visible enemy to check the color.'
         )}
       </p>
       <div
@@ -216,14 +264,64 @@ export function Preview({
         ))}
         {draft && <div className="area draft" style={style(draft)} />}
       </div>
+      <div className="previewSeek">
+        <button
+          type="button"
+          aria-label="Previous preview frame"
+          disabled={requested !== undefined || time <= 0}
+          onClick={() => jump(time - 0.001)}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="Next preview frame"
+          disabled={requested !== undefined || next >= samples.duration - 0.000001}
+          onClick={() => jump(next + 0.000001)}
+        >
+          <ChevronRight size={16} />
+        </button>
+        <input
+          type="range"
+          aria-label="Check outline at time"
+          aria-valuetext={preciseClock(time)}
+          min={0}
+          max={samples.duration}
+          step="0.001"
+          value={time}
+          onKeyDown={(e) => {
+            // A one-millisecond slider step stays inside the displayed frame.
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            e.preventDefault()
+            if (requested === undefined) jump(e.key === 'ArrowLeft' ? time - 0.001 : next + 0.000001)
+          }}
+          onChange={(e) => {
+            e.stopPropagation()
+            jump(e.currentTarget.valueAsNumber)
+          }}
+        />
+        <span>{preciseClock(time)}</span>
+      </div>
+      <div className="previewReadout" role="status">
+        {requested !== undefined
+          ? 'Reading frame…'
+          : seekError ||
+            (shown.heads.length
+              ? `${shown.heads.length} possible ${color} ${shown.heads.length === 1 ? 'head' : 'heads'} in this frame`
+              : `No ${color} head detected here. Check the color${areas.length ? ' and ignored areas' : ''}.`)}
+      </div>
       <div className="thumbs">
         {ranked.map(({ frame, heads }) => (
           <button
             type="button"
             key={frame.time}
-            aria-pressed={frame === shown.frame}
-            aria-label={`Frame at ${clock(frame.time)}, ${heads.length} detected`}
-            onClick={() => pick(frame)}
+            aria-pressed={frame.time === shown.frame.time}
+            aria-label={`Frame at ${preciseClock(frame.time)}, ${heads.length} detected`}
+            onClick={() => {
+              seek(undefined)
+              setSeekError('')
+              pick(frame)
+            }}
           >
             <Frame frame={frame} />
             {heads.length > 0 && <i />}

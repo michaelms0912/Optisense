@@ -125,6 +125,15 @@ class Duplicate extends Error {
   }
 }
 
+class NoFlicks extends Error {
+  constructor(
+    message: string,
+    readonly firstOutlineTime?: number,
+  ) {
+    super(message)
+  }
+}
+
 /** The desktop page carries the sample inside it. The website loads it on request. */
 async function loadSample(signal: AbortSignal) {
   const type = 'video/mp4'
@@ -209,6 +218,8 @@ export function Setup({
   const busy = stage !== undefined
   const [progress, setProgress] = useState(0)
   const [error, warn] = useState('')
+  const [miss, setMiss] = useState<NoFlicks>()
+  const previewAnchor = useRef<HTMLDivElement>(null)
   const [paused, pause] = useState(false)
   const [aim, setAim] = useState(reach(initial))
   const [report, setReport] = useState<Result[]>()
@@ -258,6 +269,7 @@ export function Setup({
     setFiles(editing ? chosen.slice(0, 1) : chosen)
     if (inline) jumpTo('session')
     setDuplicate(undefined)
+    setMiss(undefined)
     warn('')
   }
 
@@ -309,15 +321,23 @@ export function Setup({
       },
       demo ? false : skip,
     ))
-    const analysis = await job.result.finally(() => (task.current = null))
-    if (!analysis.events.length)
-      throw new Error(
-        editing
-          ? 'No flicks found. Check the enemy outline color. Your previous analysis is unchanged.'
-          : analysis.skippedSeconds
-            ? 'No flicks found. Try turning off Skip downtime in Clip details and check the outline color.'
-            : 'No flicks found. Check the enemy outline color, try Balanced mode or use an uncut range clip with clearly visible targets. No session saved.',
-      )
+    const { outlineFrames, firstOutlineTime, ...analysis } = await job.result.finally(
+      () => (task.current = null),
+    )
+    if (!analysis.events.length && !analysis.encounters?.length) {
+      const result = outlineFrames
+        ? `Possible ${s.color} heads appeared in ${outlineFrames} ${outlineFrames === 1 ? 'frame' : 'frames'}, but no movement passed the tracking checks.`
+        : `No ${s.color} heads detected in the scanned frames.`
+      const advice = analysis.skippedSeconds
+        ? 'Try turning off Skip downtime in Clip details.'
+        : !outlineFrames
+          ? 'Check the enemy outline color' + (s.ignore?.length ? ' and ignored areas.' : '.')
+          : s.quality === 'full'
+            ? 'Try a continuous clip showing a full flick.'
+            : 'Try Full quality to check every frame.'
+      const saved = editing ? 'Your previous analysis is unchanged.' : 'No session saved.'
+      throw new NoFlicks(`No flicks found. ${result} ${advice} ${saved}`, firstOutlineTime)
+    }
     setStage('saving')
     const auto = demo ? {} : identify(recording.name, analysis, seen)
     const info = demo ? {} : (details[index] ?? {})
@@ -352,6 +372,7 @@ export function Setup({
       ...(areas.length > 0 && { ignore: areas }),
     }
     warn('')
+    setMiss(undefined)
     if (!demo && s.width < s.height) return warn('Use a landscape resolution.')
     if (!importing) {
       save(s)
@@ -430,7 +451,13 @@ export function Setup({
           const session = await scan(recording, s, false, reviewOnly, seen, warmups[index], index)
           await keep(session, recording)
           seen.push(session)
-          results.push({ name: recording.name, note: session.events.length + ' flicks', session })
+          results.push({
+            name: recording.name,
+            note: session.events.length
+              ? session.events.length + ' flicks'
+              : session.encounters?.length + ' encounters',
+            session,
+          })
         } catch (e) {
           if (stopped.current) break
           results.push({
@@ -452,6 +479,7 @@ export function Setup({
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       if (e instanceof Duplicate) setDuplicate(e.session)
+      if (!demo && e instanceof NoFlicks) return setMiss(e)
       warn(e instanceof Error ? e.message : 'This recording could not be analyzed.')
     } finally {
       check.current = null
@@ -506,6 +534,7 @@ export function Setup({
       ref={formElement}
       hidden={!!report}
       onChange={(e) => {
+        setMiss(undefined)
         updateAim(e.currentTarget)
         if (!editing) return
         setQuality(new FormData(e.currentTarget).get('quality') as Settings['quality'])
@@ -590,7 +619,22 @@ export function Setup({
             </>
           )}
           {importing && file && !active && !problem && (!editing || rescan) && (
-            <Preview file={file} color={color} setColor={setColor} areas={areas} setAreas={setAreas} />
+            <div className="previewAnchor" ref={previewAnchor} tabIndex={-1}>
+              <Preview
+                file={file}
+                initialTime={miss?.firstOutlineTime}
+                color={color}
+                setColor={(value) => {
+                  setMiss(undefined)
+                  setColor(value)
+                }}
+                areas={areas}
+                setAreas={(value) => {
+                  setMiss(undefined)
+                  setAreas(value)
+                }}
+              />
+            </div>
           )}
           {!importing && (
             <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
@@ -751,7 +795,7 @@ export function Setup({
               </label>
               <p className="editing">
                 {rescan
-                  ? 'A successful scan replaces flicks and clears exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
+                  ? 'A successful scan replaces flicks and clears duel marks, exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
                   : 'Your flicks, exclusions and manual fixes stay saved. Changing the outline color, ignored areas or analysis quality requires another scan.'}
               </p>
             </>
@@ -760,6 +804,21 @@ export function Setup({
             <LockKeyhole size={16} /> Your recording stays on this device.
           </p>
           {error && <p role="alert">{error}</p>}
+          {miss && (
+            <p role="alert">
+              {miss.message}{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  previewAnchor.current?.focus({ preventScroll: true })
+                  previewAnchor.current?.scrollIntoView({ block: 'center' })
+                }}
+              >
+                Check detection preview
+              </button>
+            </p>
+          )}
           {duplicate && edit && file ? (
             <button className="btn primary wide" type="button" onClick={() => edit(duplicate, file)}>
               Edit session
