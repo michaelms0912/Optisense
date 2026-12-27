@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
 import { applyFeedback } from './feedback'
 import { identify } from './context'
-import { clock, fingerprint, playedAt, reach, recordingTypes, sampleSettings } from './data'
-import sampleClip from './sample.mp4'
+import { clock, fingerprint, playedAt, reach, recordingTypes } from './data'
+import { loadSample } from './sample'
 import { Landing, jumpTo } from './landing'
 import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
@@ -134,19 +134,6 @@ class NoFlicks extends Error {
   }
 }
 
-/** The desktop page carries the sample inside it. The website loads it on request. */
-async function loadSample(signal: AbortSignal) {
-  const type = 'video/mp4'
-  if (sampleClip.startsWith('data:')) {
-    const bytes = Uint8Array.from(atob(sampleClip.split(',')[1]), (char) => char.charCodeAt(0))
-    return new File([bytes], 'Practice sample.mp4', { type })
-  }
-  const response = await fetch(sampleClip, { signal }).catch(() => undefined)
-  signal.throwIfAborted()
-  if (!response?.ok) throw new Error('Could not load the sample. Check your connection and try again.')
-  return new File([await response.blob()], 'Practice sample.mp4', { type })
-}
-
 // Dates in the form are whole days. Noon avoids shifting a day across time zones.
 const toDay = (ms: number) => {
   const date = new Date(ms)
@@ -183,7 +170,6 @@ export function Setup({
 }: Props) {
   const initial = editing ?? settings
   const [files, setFiles] = useState<File[]>(source ? [source] : [])
-  const formElement = useRef<HTMLFormElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   // Parallel to the queue. Replacing the queue must never carry ratings to new clips.
   const [warmups, setWarmups] = useState<(number | undefined)[]>([editing?.warmup])
@@ -214,7 +200,7 @@ export function Setup({
   const rescan = outdated || rerun
   const [saving, setSaving] = useState(false)
   const [place, setPlace] = useState({ index: 0, total: 1, name: '' })
-  const [stage, setStage] = useState<'checking' | 'scanning' | 'saving'>()
+  const [stage, setStage] = useState<'sample' | 'checking' | 'scanning' | 'saving'>()
   const busy = stage !== undefined
   const [progress, setProgress] = useState(0)
   const [error, warn] = useState('')
@@ -273,11 +259,26 @@ export function Setup({
     warn('')
   }
 
+  async function openSample() {
+    const controller = (check.current = new AbortController())
+    warn('')
+    setStage('sample')
+    try {
+      const { session, file } = await loadSample(controller.signal)
+      if (!controller.signal.aborted) await finish(session, file)
+    } catch {
+      if (!controller.signal.aborted)
+        warn('Could not load the sample. Check your connection and try again.')
+    } finally {
+      check.current = null
+      setStage(undefined)
+    }
+  }
+
   /** Analyze one recording. Every failure has a message fit for the screen. */
   async function scan(
     recording: File,
     s: Settings,
-    demo: boolean,
     reviewOnly: boolean,
     seen: Session[],
     warmup?: number,
@@ -319,7 +320,7 @@ export function Setup({
         previous = now
         fraction = value
       },
-      demo ? false : skip,
+      skip,
     ))
     const { outlineFrames, firstOutlineTime, ...analysis } = await job.result.finally(
       () => (task.current = null),
@@ -339,28 +340,27 @@ export function Setup({
       throw new NoFlicks(`No flicks found. ${result} ${advice} ${saved}`, firstOutlineTime)
     }
     setStage('saving')
-    const auto = demo ? {} : identify(recording.name, analysis, seen)
-    const info = demo ? {} : (details[index] ?? {})
+    const auto = identify(recording.name, analysis, seen)
+    const info = details[index] ?? {}
     return {
       ...s,
       ...analysis,
       ...info,
       map: info.map?.trim() || (editing ? undefined : auto.map),
       agent: info.agent?.trim() || (editing ? undefined : auto.agent),
-      events: demo ? analysis.events : applyFeedback(analysis.events, seen, s.color),
+      events: applyFeedback(analysis.events, seen, s.color),
       id,
       date: editing?.date ?? Date.now(),
-      recorded: editing ? editing.recorded : demo ? undefined : fileDate(recording),
+      recorded: editing ? editing.recorded : fileDate(recording),
       name: editing?.name ?? recording.name,
-      demo,
       reviewOnly,
       ...(warmup && { warmup }),
     } satisfies Session
   }
 
-  async function submit(form: HTMLFormElement, demo = false) {
+  async function submit(form: HTMLFormElement) {
     const values = new FormData(form)
-    let s: Settings = {
+    const s: Settings = {
       dpi: Number(values.get('dpi')),
       sensitivity: Number(values.get('sensitivity')),
       width: Number(values.get('width')),
@@ -373,13 +373,13 @@ export function Setup({
     }
     warn('')
     setMiss(undefined)
-    if (!demo && s.width < s.height) return warn('Use a landscape resolution.')
+    if (s.width < s.height) return warn('Use a landscape resolution.')
     if (!importing) {
       save(s)
       close()
       return
     }
-    const reviewOnly = !demo && values.has('reviewOnly')
+    const reviewOnly = values.has('reviewOnly')
     const day = values.get('recorded')
     const recorded =
       editing && typeof day === 'string' && day && day !== toDay(playedAt(editing))
@@ -406,16 +406,15 @@ export function Setup({
       }
       return
     }
-    if (demo) s = sampleSettings
-    else if (!file)
+    if (!file)
       return warn(
         editing
           ? 'Choose the original recording to run analysis again.'
           : 'Choose a finished recording first.',
       )
     stopped.current = false
-    const total = demo ? 1 : files.length
-    setPlace({ index: 0, total, name: demo ? 'Practice sample.mp4' : files[0].name })
+    const total = files.length
+    setPlace({ index: 0, total, name: file.name })
     setStage('checking')
     setProgress(0)
     pause(false)
@@ -423,20 +422,9 @@ export function Setup({
     const awake = navigator.wakeLock?.request('screen').catch(() => undefined)
     try {
       if (total === 1) {
-        const recording = demo
-          ? await loadSample((check.current = new AbortController()).signal)
-          : files[0]
-        if (stopped.current) return
-        const session = await scan(
-          recording,
-          s,
-          demo,
-          reviewOnly,
-          existing,
-          demo ? undefined : warmups[0],
-        )
-        await finish({ ...session, ...recorded }, recording)
-        if (!demo && !reviewOnly && !editing) save(s)
+        const session = await scan(file, s, reviewOnly, existing, warmups[0])
+        await finish({ ...session, ...recorded }, file)
+        if (!reviewOnly && !editing) save(s)
         close()
         return
       }
@@ -448,7 +436,7 @@ export function Setup({
         setProgress(0)
         pause(false)
         try {
-          const session = await scan(recording, s, false, reviewOnly, seen, warmups[index], index)
+          const session = await scan(recording, s, reviewOnly, seen, warmups[index], index)
           await keep(session, recording)
           seen.push(session)
           results.push({
@@ -479,7 +467,7 @@ export function Setup({
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       if (e instanceof Duplicate) setDuplicate(e.session)
-      if (!demo && e instanceof NoFlicks) return setMiss(e)
+      if (e instanceof NoFlicks) return setMiss(e)
       warn(e instanceof Error ? e.message : 'This recording could not be analyzed.')
     } finally {
       check.current = null
@@ -531,7 +519,6 @@ export function Setup({
   )
   const form = (
     <form
-      ref={formElement}
       hidden={!!report}
       onChange={(e) => {
         setMiss(undefined)
@@ -830,7 +817,15 @@ export function Setup({
           )}
         </div>
       </div>
-      {busy && (
+      {stage === 'sample' && (
+        <div className="busy">
+          <progress aria-label="Loading sample clip" />
+          <button type="button" className="btn" onClick={() => cancel(true)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {busy && stage !== 'sample' && (
         <div className="busy">
           <p>
             {place.total > 1 && `${place.index + 1} of ${place.total} · `}
@@ -915,9 +910,17 @@ export function Setup({
         active={active}
         choose={() => picker.current?.click()}
         drop={selectFiles}
-        sample={() => void submit(formElement.current!, true)}
+        sample={openSample}
       >
-        <h2>{busy ? 'Analyzing recording' : report ? 'Recordings analyzed' : 'New session'}</h2>
+        <h2>
+          {stage === 'sample'
+            ? 'Loading sample clip'
+            : busy
+              ? 'Analyzing recording'
+              : report
+                ? 'Recordings analyzed'
+                : 'New session'}
+        </h2>
         {results}
         {form}
       </Landing>

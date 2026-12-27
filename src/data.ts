@@ -13,7 +13,15 @@ export const defaults: Settings = {
   quality: 'eco',
 }
 
+// Mouse settings are illustrative. The match clip supplies the footage and timing.
 export const sampleSettings: Settings = {
+  ...defaults,
+  mode: 'Competitive',
+  color: 'yellow',
+  quality: 'full',
+}
+
+export const drillSettings: Settings = {
   ...defaults,
   quality: 'balanced',
   mode: 'Practice range',

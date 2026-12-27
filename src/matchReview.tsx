@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FlickTarget } from './charts'
-import { colors, sampleSettings, sens } from './data'
-import sample from './sample-events.json'
+import { colors, drillSettings, sens } from './data'
+import drill from './drill-events.json'
 import { engagements, type Outcome } from './types'
 import './matchReview.css'
 
@@ -78,10 +78,10 @@ function AngleExample() {
   )
 }
 
-const { current, suggested, events } = sample
+const { current, suggested, events } = drill
 const long = events.filter((event) => event.outcome === 'over').length
 const short = events.filter((event) => event.outcome === 'under').length
-const aspect = sampleSettings.height / sampleSettings.width
+const aspect = drillSettings.height / drillSettings.width
 // Use the same head-relative coordinates as the full heatmap, fitted to portrait.
 const scale = Math.min(
   3350,
@@ -92,7 +92,7 @@ function SampleHeatmap() {
   return (
     <figure>
       <div className="matchVisual matchHeat">
-        <span>Sample · {events.length} flicks</span>
+        <span>Drill · {events.length} flicks</span>
         <svg viewBox="-120 -110 240 220" aria-hidden="true">
           <g transform="scale(.66)">
             <FlickTarget />
@@ -128,7 +128,7 @@ function SampleTest() {
   return (
     <figure>
       <div className="matchVisual matchTest">
-        <span>Sample · {sampleSettings.dpi} DPI</span>
+        <span>Drill · {drillSettings.dpi} DPI</span>
         <dl>
           <dt>Starting sensitivity</dt>
           <dd>{sens(current)}</dd>
@@ -158,7 +158,7 @@ export function MatchReview({ showFlick }: { showFlick: () => void }) {
           suggestions on your recorded duels, even when you and your opponent are both moving.
         </p>
         <button type="button" onClick={showFlick}>
-          Watch a sample flick
+          Watch a practice flick
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
             <path d="M3 3l12 12M4 15h11V4" stroke="currentColor" strokeWidth="1.6" />
           </svg>

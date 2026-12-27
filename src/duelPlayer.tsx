@@ -16,6 +16,7 @@ interface Props {
   event: ReviewTarget
   onTime: (time: number) => void
   onReady?: (ready: boolean) => void
+  followTrack?: (time: number) => void
   onMark: (head?: HeadSample) => void
   mark?: HeadSample
 }
@@ -60,7 +61,17 @@ export function DuelPlayer(props: Props) {
   )
 }
 
-function Player({ session, file, seek, event, onTime, onReady, onMark, mark }: Props & { file: File }) {
+function Player({
+  session,
+  file,
+  seek,
+  event,
+  onTime,
+  onReady,
+  onMark,
+  mark,
+  followTrack,
+}: Props & { file: File }) {
   const video = useRef<HTMLVideoElement>(null)
   const [loaded, load] = useState(false)
   const [error, fail] = useState(false)
@@ -172,6 +183,10 @@ function Player({ session, file, seek, event, onTime, onReady, onMark, mark }: P
     if (pausedAt !== undefined) onTime(pausedAt)
     onReady?.(pausedAt !== undefined)
   }, [pausedAt, onTime, onReady])
+
+  useEffect(() => {
+    if (frame !== undefined && !seeking) followTrack?.(frame)
+  }, [followTrack, frame, seeking])
 
   const manual = ready && mark && Math.abs(mark.time - time) < 0.001 ? mark : undefined
   const estimate = !seeking && frame !== undefined ? shotHead(event, frame) : undefined

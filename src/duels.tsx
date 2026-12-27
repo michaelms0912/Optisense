@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { preciseClock } from './data'
 import {
   angleMap,
@@ -587,6 +587,15 @@ export function Duels({
   const [time, setTime] = useState(seek.time)
   const [ready, setReady] = useState(false)
   const [mark, setMark] = useState<HeadSample>()
+  // The sample shows one target at a time. Follow the displayed frame without
+  // seeking again. Keep this stable when the user selects a new index.
+  const followTrack = useCallback(
+    (time: number) => {
+      const next = events.findIndex((event) => shotHead(event, time))
+      if (next >= 0) setIndex(next)
+    },
+    [events],
+  )
   const stage = useRef<HTMLDivElement>(null)
   const row = groups.All[index] ?? groups.All[0]
   if (!row)
@@ -615,11 +624,18 @@ export function Duels({
   }
   return (
     <section className="duels" aria-label="Duel review">
-      {!!session.encounters?.length && (
+      {session.demo ? (
         <p className="duelExplain">
-          Encounters show targets near the crosshair without a confirmed flick. They stay out of your
-          sensitivity results.
+          Press play or select a time in the clip index. Use 3× zoom to check the head markers. This
+          sample stays out of your history.
         </p>
+      ) : (
+        !!session.encounters?.length && (
+          <p className="duelExplain">
+            Encounters show targets near the crosshair without a confirmed flick. They stay out of your
+            sensitivity results.
+          </p>
+        )
       )}
       <div className="duelBoard">
         <div className="duelStage" ref={stage}>
@@ -631,6 +647,7 @@ export function Duels({
             seek={seek}
             onTime={setTime}
             onReady={setReady}
+            followTrack={session.demo ? followTrack : undefined}
             mark={mark}
             onMark={setMark}
           />

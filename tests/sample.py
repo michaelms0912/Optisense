@@ -1,4 +1,4 @@
-"""Generate the in-app practice clip with Pillow and FFmpeg (libx264)."""
+"""Generate the homepage practice drill with Pillow and FFmpeg (libx264)."""
 
 import argparse
 import random

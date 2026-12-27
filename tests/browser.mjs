@@ -11,6 +11,7 @@ import { checkPausedReplay } from './replay.mjs'
 import { checkRecovery } from './recovery.mjs'
 import { checkHistory } from './history.mjs'
 import { checkReplayTiming } from './timing.mjs'
+import { checkMatchSample } from './sample.mjs'
 
 const scratch = mkdtempSync(join(tmpdir(), 'optisense-test-'))
 const clip = join(scratch, 'range.mp4')
@@ -69,29 +70,7 @@ try {
   await firstRun()
   assert.equal(await page.locator('.point').count(), 0)
   await screenshot('import')
-  await click('Try a sample recording')
-  await text('Sample clip')
-  const count = await page.locator('.point').count()
-  assert.ok(count >= 30 && count <= 36, 'Unexpected number of detections in the practice clip')
-  console.log('Practice clip:', count, 'of 36 scripted flicks detected')
-  const scripted = 'OAAOAUAOAAOA'.repeat(3).slice(0, -1) + 'O'
-  await screenshot('overview')
-  await click('Replays')
-  await marker.waitFor()
-  assert.equal(await flicks.count(), count)
-  const observed = await page.locator('.flicklist button span').allTextContents()
-  assert.equal(observed.map((value) => value[0]).join(''), scripted)
-  assert.equal(await page.locator('video').evaluate((el) => el.videoWidth), 960)
-  await screenshot('replay')
-  await click('Overview')
-  await select('Flick direction', 'Right flicks')
-  await click('Overflick')
-  const filtered = await page.locator('.point').count()
-  assert.ok(filtered > 0 && filtered < count)
-  await click('Open optimizer')
-  await text('Guided test')
-  await click('Close sample')
-  await firstRun()
+  await checkMatchSample(page, screenshot)
   await input.setInputFiles(clip)
   await click('Settings')
   await page.getByRole('dialog').locator('[name=dpi]').fill('1600')

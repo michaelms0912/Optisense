@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serve } from './serve.mjs'
+import { checkMatchSample } from './sample.mjs'
 
 // Features added with the website, checked as a guest on the built site.
 const scratch = mkdtempSync(join(tmpdir(), 'optisense-web-'))
@@ -62,10 +63,10 @@ try {
   await story.getByText(/reaction|react/).waitFor()
   await click('Swing')
   await story.getByText(/stop strafing/).waitFor()
-  await story.getByText('Sample · 36 flicks').waitFor()
+  await story.getByText('Drill · 36 flicks').waitFor()
   assert.deepEqual(await story.locator('.missCounts span').allTextContents(), ['13 long', '3 short'])
   assert.deepEqual(await story.locator('dd').allTextContents(), ['0.320', '0.296'])
-  await click('Watch a sample flick')
+  await click('Watch a practice flick')
   await page.locator('.illustration[data-entered="true"]').waitFor()
   await page
     .locator('.siteNav [aria-current="location"]')
@@ -125,7 +126,9 @@ try {
     }
   }
   await page.setViewportSize({ width: 1440, height: 940 })
-  step('homepage, sample breakdown and guide')
+  step('homepage, practice drill and guide')
+  await checkMatchSample(page, screenshot)
+  step('match sample, indexed head markers and history isolation')
 
   // Detection preview
   const [picker] = await Promise.all([page.waitForEvent('filechooser'), click('Analyze recording')])

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cm360, colors, edpi, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
-import example from './sample-events.json'
+import drill from './drill-events.json'
 import { MatchReview } from './matchReview'
 import { AccentChoices, MousePhoto } from './appearance'
 import { FlickTarget } from './charts'
 import mark from '../desktop/mark.svg'
 
-const { events } = example
+const { events } = drill
 const reduceMotion = '(prefers-reduced-motion: reduce)'
 
 export function jumpTo(id: string) {
@@ -450,12 +450,7 @@ export function Landing({
                     </svg>
                     Analyze recording
                   </button>
-                  <button
-                    className="tryRecording"
-                    onClick={sample}
-                    disabled={!!problem}
-                    aria-label="Try a sample recording"
-                  >
+                  <button className="tryRecording" onClick={sample} aria-label="Try a sample recording">
                     <PlaySymbol paused />
                     Try a sample
                   </button>

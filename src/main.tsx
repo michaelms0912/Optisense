@@ -199,7 +199,7 @@ function App() {
     if (file) videos.current.set(session.id, file)
     setWelcome(false)
     select(undefined)
-    navigate(session.events.length ? 'Overview' : 'Duels')
+    navigate(session.demo || !session.events.length ? 'Duels' : 'Overview')
   }
   async function keep(session: Session, file: File) {
     await library.put([session], { insertOnly: true }).catch((error) => {
@@ -459,7 +459,10 @@ function App() {
                       <i />
                       {!s.reviewOnly && (
                         <>
-                          <span>{s.dpi} DPI</span>
+                          <span>
+                            {s.demo && 'Example settings · '}
+                            {s.dpi} DPI
+                          </span>
                           <i />
                           <span>{s.polling} Hz</span>
                           <i />

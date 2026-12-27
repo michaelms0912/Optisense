@@ -16,13 +16,13 @@ The website has every feature. The download is an older version, 0.2.1, for peop
 
 The experimental Windows 10/11 x64 launcher is unsigned and needs a current installation of Microsoft Edge. It opens the dashboard in a dedicated app window. Windows may show a reputation warning. Native Windows launch, gameplay FPS impact and Vanguard compatibility remain unverified.
 
-![A sample overflick in Replays. The estimated head is just left of the crosshair.](docs/replay.png)
+![A practice drill overflick in Replays. The estimated head is just left of the crosshair.](docs/replay.png)
 
 ## Check a replay
 
-Select **Try a sample** to analyze the included practice clip. Its 36 scripted flicks stay separate from your history.
+Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Play it in slow motion or select a time in the clip index to inspect the head estimate. The sample has one scored flick and three other encounters. Its mouse settings are examples. Sample edits stay out of your history and your sensitivity results.
 
-**Flick breakdown** on the homepage lets you inspect the measured paths before running a scan. Choose an outcome or step through the flicks with the arrows. Play at one-fifth speed or drag the slider to see the crosshair position at a particular time. The dashed ring shows the estimated head area. The head illustration stays fixed so you can compare the paths.
+**Flick breakdown** on the homepage uses a separate practice drill with 36 scripted flicks. Choose an outcome or step through the flicks with the arrows. Play at one-fifth speed or drag the slider to see the crosshair position at a particular time. The dashed ring shows the estimated head area. The head illustration stays fixed so you can compare the paths.
 
 The dashboard draws charts as they come into view. Turn on reduced motion in your device settings to show results immediately and keep the sample paused until you press play.
 
@@ -148,6 +148,6 @@ npm run test:web
 
 Pushing to `main` tests and publishes the website with [GitHub Actions](.github/workflows/deploy.yml). In the repository's **Settings → Pages**, the source must be **GitHub Actions**. [Set up accounts](docs/accounts.md) to turn on sign-in and to test it locally.
 
-The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The bundled practice video is synthetic. You can regenerate it with Pillow and `python3 tests/sample.py src/sample.mp4`. After changing the sample or detector, run `node tools/sample-events.mjs` to refresh the homepage measurements from that video.
+The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing either clip or the detector, run `node tools/sample-events.mjs` to refresh the match markers and the practice charts. The sample opens with these measurements so visitors can review it without running the video scanner.
 
 `npm run build` produces a self-contained `dist/index.html` that cannot use the network and has no accounts. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.
