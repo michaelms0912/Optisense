@@ -292,12 +292,17 @@ try {
   await page.keyboard.press('ArrowLeft')
   await page.waitForFunction((t) => document.querySelector('video').currentTime < t - 0.005, landing)
   await page.keyboard.press('l')
-  await page.waitForFunction(
-    (t) => Math.abs(document.querySelector('video').currentTime - t) < 0.002,
-    landing,
-  )
+  await page.waitForFunction((t) => {
+    const video = document.querySelector('video')
+    return !video.seeking && Math.abs(video.currentTime - t) < 0.002
+  }, landing)
   await page.keyboard.press(' ')
-  await page.waitForFunction(() => !document.querySelector('video').paused)
+  // play() clears paused before Chromium has decoded a frame. Check that
+  // playback actually advanced from the beginning before pausing again.
+  await page.waitForFunction((t) => {
+    const video = document.querySelector('video')
+    return !video.paused && !video.seeking && video.currentTime > 0.02 && video.currentTime < t
+  }, landing)
   await page.keyboard.press(' ')
   await page.waitForFunction(() => document.querySelector('video').paused)
   const chosen = () => flicks.evaluateAll((all) => all.findIndex((b) => b.classList.contains('chosen')))
