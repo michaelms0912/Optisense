@@ -110,6 +110,9 @@ export function sessions(
         }
         const result = table.getAll()
         tx.oncomplete = () => resolve(result.result)
+        // All requests are queued. Start the write commit before an immediate
+        // reload can interrupt the round trip for getAll's success event.
+        if (change) tx.commit?.()
       } catch (error) {
         reject(error)
         // A write may already be queued when getAll() throws.

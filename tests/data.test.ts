@@ -14,6 +14,7 @@ function save(failAt?: 'transaction' | 'put' | 'getAll') {
   }
   const tx = {
     abort: () => step('abort'),
+    commit: () => step('commit'),
     objectStore: () => ({
       put: () => step('put'),
       getAll() {
@@ -79,5 +80,5 @@ test('successful transactions return newest sessions first', async () => {
     (await result).map((row) => row.id),
     ['b', 'a'],
   )
-  assert.deepEqual(calls, ['transaction', 'put', 'getAll', 'close'])
+  assert.deepEqual(calls, ['transaction', 'put', 'getAll', 'commit', 'close'])
 })
