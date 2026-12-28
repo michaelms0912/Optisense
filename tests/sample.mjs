@@ -65,7 +65,8 @@ export async function checkMatchSample(page, screenshot) {
   await page.getByText('Guided test', { exact: true }).waitFor()
   await button('Close sample').click()
   await start.waitFor()
-  // A saved sample would reopen its dashboard on reload.
+  // A saved sample would leave a dashboard available after reload.
   await page.reload()
   await start.waitFor()
+  assert.equal(await button('Dashboard').count(), 0)
 }

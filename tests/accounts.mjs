@@ -208,6 +208,7 @@ try {
   await a.text('Added 2 to your account.')
   await a.click('Close')
   await a.saved()
+  await a.click('Dashboard')
   assert.deepEqual(await names(a), ['Match 1.mp4', 'Match 2.mp4'])
   assert.ok(
     (await codes()).some((c) => c.email === 'player@example.com' && c.requestType === 'VERIFY_EMAIL'),
@@ -229,6 +230,7 @@ try {
   await b.enter('player@example.com', password)
   await b.text('Everything is saved to your account.')
   await b.click('Close')
+  await b.click('Dashboard')
   await eventually(async () => assert.deepEqual(await names(b), ['Match 1.mp4', 'Match 2.mp4']))
   await b.click('Edit Match 1.mp4')
   await b.dialog.locator('[name=dpi]').fill('1600')
@@ -245,6 +247,7 @@ try {
   await b.saved()
   await a.page.reload()
   await a.saved()
+  await a.click('Dashboard')
   await eventually(async () => assert.deepEqual(await names(a), ['Match 1.mp4']))
   await a.text('1600 DPI')
   await a.click('Settings')
@@ -258,6 +261,7 @@ try {
   await a.text('Backup restored: 1 added.')
   await a.page.locator('.accountButton [aria-label=Offline]').waitFor()
   await a.page.reload()
+  await a.click('Dashboard')
   await eventually(async () => assert.deepEqual(await names(a), ['Match 1.mp4', 'Match 3.mp4']))
   await a.account()
   await a.click('Sign out')
@@ -269,6 +273,7 @@ try {
   await a.saved()
   await b.page.reload()
   await b.saved()
+  await b.click('Dashboard')
   await eventually(async () => assert.deepEqual(await names(b), ['Match 1.mp4', 'Match 3.mp4']))
   step('offline changes')
 
@@ -364,6 +369,7 @@ try {
   await visitor.text('newplayer@example.com')
   await visitor.click('Close')
   await visitor.button('Try a sample recording').waitFor()
+  assert.equal(await visitor.button('Dashboard').count(), 0)
   assert.equal(await visitor.button('History').count(), 0)
   step('account isolation after storage failure')
 

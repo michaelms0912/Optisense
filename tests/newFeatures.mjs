@@ -248,6 +248,7 @@ try {
   console.log('  drill example opens its replay, confidence, custom marker and feedback')
 
   const excluded = async () => {
+    await click('Dashboard')
     await click('Library')
     await label('Review status').selectOption('excluded')
     await search.fill('ability')

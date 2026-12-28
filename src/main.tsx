@@ -119,7 +119,8 @@ function App() {
   const [scanning, setScanning] = useState(false)
   // The first import may save several recordings. Stay on it until it is done.
   const [welcome, setWelcome] = useState(false)
-  const [home, setHome] = useState(false)
+  // A shared website link always opens the homepage. The desktop app resumes the latest session.
+  const [home, setHome] = useState(__WEB__)
   const [, refresh] = useState(0)
   const videos = useRef(new Map<string, File>())
   const notify = (text: string, good = false) => setNotice({ text, good })
@@ -136,7 +137,7 @@ function App() {
     ask(undefined)
     show((dialog) => (dialog === 'account' ? dialog : undefined))
     setNotice(undefined)
-    setHome(false)
+    setHome(__WEB__)
     open(undefined)
     setDemo(undefined)
     setWelcome(false)
@@ -322,7 +323,7 @@ function App() {
           className="brand"
           disabled={scanning}
           onClick={() => {
-            setHome(!!raw)
+            setHome(true)
             window.scrollTo(0, 0)
           }}
         >
@@ -677,6 +678,8 @@ function App() {
   )
 }
 document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = __WEB__ ? './icon.svg' : mark
+// Don't restore the old dashboard's scroll position onto the homepage on reload.
+if (__WEB__ && 'scrollRestoration' in history) history.scrollRestoration = 'manual'
 createRoot(document.getElementById('root')!).render(<App />)
 // Offline use is a bonus, so a browser that refuses it changes nothing.
 if (__WEB__) navigator.serviceWorker?.register('./sw.js').catch(() => {})

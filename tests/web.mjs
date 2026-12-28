@@ -258,6 +258,9 @@ try {
   await click('Save changes')
   await text('Warm-up 8/10')
   await page.reload()
+  await button('Try a sample recording').waitFor()
+  await click('Dashboard')
+  await heading('Session overview')
   await click('Progress')
   const groups = page.getByRole('region', { name: 'Accuracy by warm-up rating' })
   await groups.getByText('8/10', { exact: true }).waitFor()
@@ -267,7 +270,7 @@ try {
   await click('Optisense')
   await click('Dashboard')
   await click('History')
-  step('separate warm-up ratings, editing and restored progress')
+  step('returning to the homepage and reopening saved warm-up ratings')
   await click('Analyze recording')
   await files.setInputFiles([clip, mirrored])
   await click('Analyze 2 recordings')
@@ -332,9 +335,10 @@ try {
   await page.keyboard.press('ArrowRight')
   await click('Save position')
   assert.equal(await label(0), 'Accurate')
-  // The newest recording opens first, so go back to the one being edited.
+  // Dashboard opens the newest recording, so go back to the one being edited.
   const reopen = async () => {
     await page.reload()
+    await click('Dashboard')
     await click('History')
     await click('range.mp4')
   }
@@ -590,6 +594,7 @@ try {
   await text('Run 2 of 4')
   await screenshot('guided')
   await page.reload()
+  await click('Dashboard')
   await click('Optimizer')
   await button('Analyze run 2').click()
   await text('Guided test, run 2 of 4: play at 0.296.')
@@ -602,6 +607,14 @@ try {
 
   // Every page must fit a phone without sideways scrolling.
   await page.setViewportSize({ width: 375, height: 812 })
+  // Returning via the public link starts on the homepage, even with saved recordings.
+  await page.goto(site.url)
+  await button('Try a sample recording').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375)
+  await click('Dashboard')
+  await heading('Session overview')
+  await text('6 flicks')
   for (const name of ['Overview', 'Replays', 'Duels', 'Progress', 'Optimizer', 'History']) {
     await click(name)
     await page.waitForTimeout(100)
@@ -620,6 +633,7 @@ try {
   site.close()
   await context.setOffline(true)
   await page.reload()
+  await click('Dashboard')
   await heading('Session overview')
   await text('6 flicks')
   await click('Analyze recording')
@@ -628,6 +642,8 @@ try {
   await click('Close')
   const other = await context.newPage()
   await other.goto(site.url)
+  await other.getByRole('button', { name: 'Try a sample recording' }).waitFor()
+  await other.getByRole('button', { name: 'Dashboard', exact: true }).click()
   await other.getByRole('heading', { name: 'Session overview' }).waitFor()
   step('offline')
 

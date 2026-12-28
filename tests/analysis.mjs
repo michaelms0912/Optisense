@@ -53,6 +53,7 @@ try {
     fixtures,
   )
   await page.reload()
+  await click('Dashboard')
   await page.locator('.distribution').waitFor()
   await page.locator('.stability').getByText('75/100').waitFor()
   await page
@@ -66,6 +67,7 @@ try {
   await click('Move Personal aim profile up')
   await click('Done')
   await page.reload()
+  await click('Dashboard')
   await button('Customize dashboard').waitFor()
   assert.equal(await page.locator('.heat').count(), 0)
   await click('Customize dashboard')
@@ -84,6 +86,7 @@ try {
   await click('Lock sensitivity')
   assert.equal(await button('Start test').count(), 0)
   await page.reload()
+  await click('Dashboard')
   await page.locator('.advice').getByText('Locked', { exact: true }).waitFor()
   await click('Optimizer')
   assert.equal(await page.getByLabel('Training priority').inputValue(), 'Accuracy')

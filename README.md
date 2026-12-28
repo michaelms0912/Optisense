@@ -1,6 +1,6 @@
 # Optisense
 
-### 🌐 Website: [michaelms0912.github.io/Optisense](https://michaelms0912.github.io/Optisense/)
+**[Open Optisense](https://michaelms0912.github.io/Optisense/)**
 
 Review your aim after a Valorant session. Optisense reads a finished recording on your computer and marks where it thinks each target's head was. Check the replays before using the results to compare sensitivity settings.
 
@@ -28,7 +28,7 @@ Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Pl
 
 The dashboard draws charts as they come into view. Turn on reduced motion in your device settings to show results immediately and keep the sample paused until you press play.
 
-Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. If you already have recordings, Optisense opens your dashboard. Select the Optisense logo to return to the homepage.
+Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. The website opens on the homepage every time. If you have saved recordings, select **Dashboard** to open your latest session. Select the Optisense logo to return to the homepage.
 
 Select the ruler under the mouse to switch between effective DPI and the distance in centimeters for a full turn. Choose the DPI or sensitivity label to edit the settings. The color swatches and **Tools → Dashboard accent** change the mouse lighting and dashboard together. Your choice stays on this device. Flick outcomes and head markers keep their own colors.
 
@@ -166,3 +166,9 @@ Pushing to `main` tests and publishes the website with [GitHub Actions](.github/
 The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing either clip or the detector, run `node tools/sample-events.mjs` to refresh the match markers and the practice charts. The sample opens with these measurements so visitors can review it without running the video scanner.
 
 `npm run build` produces a self-contained `dist/index.html` that cannot use the network and has no accounts. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.
+
+### Publish at a separate address
+
+To use a free `netlify.app` address, [import the existing GitHub repository into Netlify](https://app.netlify.com/start) and select the `main` branch. Pick an available project name, such as `optisense`. [netlify.toml](netlify.toml) sets the build command and publish directory. Netlify can rebuild on each push alongside GitHub Pages.
+
+Your saved sessions stay in the browser on the original site. To move them, choose **Dashboard → History → Back up** there and **Restore backup** on the new site. If you enable accounts, also add the new hostname to Firebase's authorized domains.
