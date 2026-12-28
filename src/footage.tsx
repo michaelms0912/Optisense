@@ -2,18 +2,21 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { preciseClock } from './data'
 import { loadSample } from './sample'
 import measured from './sample-analysis.json'
+import poster from './comparison.webp'
 import './footage.css'
 
 type Moment = (typeof measured.encounters)[number] | (typeof measured.events)[number]
 const moments: Moment[] = [...measured.encounters, ...measured.events].sort((a, b) => a.time - b.time)
-const cues = moments.map(({ trace, time }) =>
-  trace.reduce((a, b) => (Math.abs(time - a.time) < Math.abs(time - b.time) ? a : b)),
+const cueSteps = moments.map(({ trace, time }) =>
+  trace.reduce(
+    (best, frame, i) => (Math.abs(time - frame.time) < Math.abs(time - trace[best].time) ? i : best),
+    0,
+  ),
 )
-type Frame = (typeof cues)[number]
-const motion = '(prefers-reduced-motion: no-preference) and (min-height: 650px) and (min-width: 760px)'
+type Frame = Moment['trace'][number]
 
 // Seek only to measured frames. Keep the previous canvas and matching marker
-// visible during a seek. Rapid scrolling replaces the pending seek, never
+// visible during a seek. Rapid frame changes replace the pending seek, never
 // growing a queue of decodes or displaying one frame with another's ring.
 function Comparison({ frame }: { frame: Frame }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -161,85 +164,32 @@ function Comparison({ frame }: { frame: Frame }) {
 }
 
 export function Footage({ sample }: { sample: () => void }) {
-  const section = useRef<HTMLElement>(null)
-  const [near, load] = useState(false)
-  const [index, choose] = useState(0)
-  const [frame, seek] = useState(cues[0])
-  const [manual, pin] = useState(false)
-  useEffect(() => {
-    const node = section.current!
-    if (!window.IntersectionObserver) return load(true)
-    const observer = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          load(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '240px 0px' },
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-  useEffect(() => {
-    if (!near || manual) return
-    const media = matchMedia(motion)
-    const node = section.current!
-    let id = 0
-    const update = () => {
-      id = 0
-      if (!media.matches) return
-      const rect = node.getBoundingClientRect()
-      if (rect.top > innerHeight || rect.bottom < 0) return
-      const fraction = Math.max(
-        0,
-        Math.min(0.99999, (84 - rect.top) / Math.max(1, rect.height - innerHeight + 84)),
-      )
-      const step = fraction * moments.length
-      const n = Math.floor(step)
-      const { trace } = moments[n]
-      choose(n)
-      const p = step - n
-      // Hold the landing for the final third of each chapter.
-      const cue = trace.indexOf(cues[n])
-      seek(trace[Math.round(Math.min(1, p * 1.55) * cue)])
-    }
-    const scroll = () => {
-      if (!id && media.matches) id = requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener('scroll', scroll, { passive: true })
-    window.addEventListener('resize', scroll)
-    return () => {
-      cancelAnimationFrame(id)
-      window.removeEventListener('scroll', scroll)
-      window.removeEventListener('resize', scroll)
-    }
-  }, [near, manual])
-  const moment = moments[index]
+  const [selection, select] = useState<{ index: number; step: number } | null>(null)
+  const choose = (index: number) => select({ index, step: cueSteps[index] })
+  const moment = selection && moments[selection.index]
   return (
-    <section ref={section} className="footage" aria-labelledby="clipTitle">
-      <div className="footageSticky siteWidth">
+    <section className="footage" aria-labelledby="clipTitle">
+      <div className="footageLayout siteWidth">
         <div className="footageIntro">
           <h2 id="clipTitle">Check the ring.</h2>
           <p>
-            Drag the divider to see where Optisense placed the head in this recording. If the ring
+            Drag the divider to compare the original recording with the head estimate. If the ring
             misses, you can move it in Replays.
           </p>
           <div className="cueList" role="group" aria-label="Sample moments">
             {moments.map((m, i) => (
               <button
                 key={m.time}
-                aria-pressed={i === index}
-                onClick={() => {
-                  load(true)
-                  pin(true)
-                  choose(i)
-                  seek(cues[i])
-                }}
+                disabled={!selection}
+                aria-pressed={i === selection?.index}
+                onClick={() => choose(i)}
               >
                 <span>{preciseClock(m.time).slice(3)}</span>
-                <span>{'flickMs' in m ? 'Flick · ' + m.flickMs + ' ms' : 'Encounter ' + (i + 1)}</span>
+                <span>
+                  {'flickMs' in m
+                    ? 'Flick ' + m.direction + ' · ' + m.flickMs + ' ms'
+                    : 'Encounter ' + (i + 1) + ' · Unscored'}
+                </span>
               </button>
             ))}
           </div>
@@ -251,16 +201,48 @@ export function Footage({ sample }: { sample: () => void }) {
           </button>
         </div>
         <figure>
-          {near ? <Comparison frame={frame} /> : <div className="footageFrame" />}
+          {selection && moment ? (
+            <Comparison frame={moment.trace[selection.step]} />
+          ) : (
+            <img
+              className="footageFrame"
+              src={poster}
+              width="1152"
+              height="648"
+              loading="lazy"
+              alt="Original frame from the sample match"
+            />
+          )}
           <figcaption>
-            <span>
-              {'flickMs' in moment
-                ? 'Scored flick · ' + moment.direction
-                : 'Near the crosshair · No scored flick'}
-            </span>
-            <span className="scrollPrompt">
-              {manual ? <button onClick={() => pin(false)}>Follow scroll</button> : 'Scroll to scrub ↓'}
-            </span>
+            {selection && moment ? (
+              <div className="frameSteps" role="group" aria-label="Step through measured frames">
+                <button
+                  aria-label="Previous sample frame"
+                  disabled={selection.step === 0}
+                  onClick={() => select({ ...selection, step: selection.step - 1 })}
+                >
+                  ‹
+                </button>
+                <span aria-live="polite">
+                  Frame {selection.step + 1} / {moment.trace.length}
+                </span>
+                <button
+                  aria-label="Next sample frame"
+                  disabled={selection.step === moment.trace.length - 1}
+                  onClick={() => select({ ...selection, step: selection.step + 1 })}
+                >
+                  ›
+                </button>
+              </div>
+            ) : (
+              <span>Original recording · {measured.sourceFps} fps</span>
+            )}
+            <button
+              className={selection ? 'comparisonEnd' : 'comparisonStart'}
+              onClick={() => (selection ? select(null) : choose(0))}
+            >
+              {selection ? 'End comparison' : 'Start comparison'}
+            </button>
           </figcaption>
         </figure>
       </div>

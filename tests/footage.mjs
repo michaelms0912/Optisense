@@ -15,30 +15,66 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true })
   const label = (name) => page.getByLabel(name, { exact: true })
   await page.goto(site.url)
-  await page.locator('.footage').waitFor()
-  const scroll = async (progress) =>
-    page
-      .locator('.footage')
-      .evaluate(
-        (el, p) =>
-          window.scrollTo(0, el.offsetTop - 68 + (el.offsetHeight - window.innerHeight + 68) * p),
-        progress,
-      )
-  await scroll(0)
+  const footage = page.locator('.footage')
+  const start = button('Start comparison')
+  const cues = footage.locator('.cueList button')
+  const stamps = ['00:00.433', '00:03.000', '00:05.983', '00:10.267']
   const time = page.locator('.footageTime')
-  await time.waitFor()
-  for (const progress of [0.35, 0.55, 0.87, 0.36, 0.94]) await scroll(progress)
-  await time.filter({ hasText: '00:10.267' }).waitFor()
   const range = label('Compare recording with head estimate')
+  const scrollTo = (target) =>
+    target.evaluate(async (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' })
+      // Let scroll handlers and intersection observers run before checking the controls.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+  const past = page.locator('#session')
+  const assertIdle = async () => {
+    assert.ok(await start.isVisible())
+    assert.equal(await footage.locator('canvas').count(), 0)
+    assert.equal(await time.count(), 0)
+    assert.equal(await range.count(), 0)
+    for (const cue of await cues.all()) assert.ok(await cue.isDisabled())
+  }
+  await start.waitFor()
+  await assertIdle()
+  for (const target of [footage, past, footage]) {
+    await scrollTo(target)
+    await assertIdle()
+  }
+  await start.click()
+  await time.waitFor()
+  assert.equal(await time.textContent(), stamps[0])
+  await scrollTo(past)
+  await scrollTo(footage)
+  assert.equal(await time.textContent(), stamps[0])
+  await button('Previous sample frame').click()
+  await time.filter({ hasText: '00:00.417' }).waitFor()
+  await button('Next sample frame').click()
+  await time.filter({ hasText: stamps[0] }).waitFor()
+  await cues.nth(2).click()
+  await time.filter({ hasText: stamps[2] }).waitFor()
   await range.press('End')
   assert.equal(await range.inputValue(), '100')
   await range.press('Home')
   assert.equal(await range.inputValue(), '0')
+  for (const target of [past, footage]) {
+    await scrollTo(target)
+    assert.equal(await time.textContent(), stamps[2])
+    assert.equal(await range.inputValue(), '0')
+  }
+  await button('End comparison').click()
+  await assertIdle()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 860 })
+  await scrollTo(footage)
+  await assertIdle()
+  await start.press('Enter')
+  await time.waitFor()
+  assert.equal(await time.textContent(), stamps[0])
+  assert.equal(await range.inputValue(), '29')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390)
-  for (const [i, stamp] of ['00:00.433', '00:03.000', '00:05.983', '00:10.267'].entries()) {
-    await page.locator('.cueList button').nth(i).click()
+  for (const [i, stamp] of stamps.entries()) {
+    await cues.nth(i).click()
     await time.filter({ hasText: stamp }).waitFor()
   }
   await button('Review the full clip').click()

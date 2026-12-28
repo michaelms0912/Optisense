@@ -20,7 +20,7 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 ## Check a replay
 
-On the homepage, scroll to **Check the ring** or pick a timestamp. Drag the divider to compare the original frame with the head estimate and a magnified view. Selecting a timestamp pauses scroll control. The timestamp buttons work with reduced motion and on smaller screens.
+Under **Check the ring** on the homepage, select **Start comparison**. Drag the divider to compare the original recording with the head estimate and a magnified view. Pick a timestamp or use the arrows to step through measured frames. Scrolling leaves your frame and divider in place. **End comparison** returns to the still image.
 
 Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Play it in slow motion or select a time in the clip index to inspect the head estimate. The sample has one scored flick and three other encounters. Its mouse settings are examples. Sample edits stay out of your history and your sensitivity results.
 

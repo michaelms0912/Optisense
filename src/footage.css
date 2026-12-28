@@ -2,7 +2,7 @@
   border-top: 1px solid #ffffff21;
   background: #0c0d0f;
 }
-.footageSticky {
+.footageLayout {
   display: grid;
   grid-template-columns: minmax(245px, 0.75fr) minmax(0, 2fr);
   align-items: center;
@@ -23,6 +23,7 @@
   max-width: 48ch;
 }
 .footage figure {
+  position: relative;
   margin: 0;
   min-width: 0;
 }
@@ -36,7 +37,8 @@
 .footage figcaption {
   color: var(--hint);
   font-size: 13px;
-  margin-top: 16px;
+  margin-top: 6px;
+  min-height: 44px;
 }
 .cueList {
   border-top: 1px solid var(--line);
@@ -51,6 +53,9 @@
   border-bottom: 1px solid var(--line);
   color: var(--hint);
 }
+.cueList button:disabled {
+  opacity: 0.75;
+}
 .cueList button span:first-child,
 .footageTime {
   font:
@@ -58,8 +63,9 @@
     monospace;
 }
 .cueList button[aria-pressed='true'],
-.cueList button:hover,
-.scrollPrompt button {
+.cueList button:enabled:hover,
+.comparisonEnd,
+.frameSteps button:enabled:hover {
   color: var(--lime);
 }
 .cueList button[aria-pressed='true']::after {
@@ -207,25 +213,56 @@
   outline: 2px solid var(--lime);
   outline-offset: 4px;
 }
-.scrollPrompt {
-  display: none;
+img.footageFrame {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0.65;
 }
-@media (prefers-reduced-motion: no-preference) and (min-height: 650px) and (min-width: 760px) {
-  .footage {
-    height: 220svh;
-  }
-  .footageSticky {
-    position: sticky;
-    top: var(--top-height);
-    height: calc(100svh - var(--top-height));
-    padding: 0;
-  }
-  .scrollPrompt {
-    display: inline;
-  }
+.comparisonStart {
+  position: absolute;
+  inset: 0 0 50px;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: fit-content;
+  height: 50px;
+  padding: 0 21px;
+  background: var(--lime);
+  color: #080809;
+  border-radius: 5px;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  font-weight: 620;
+}
+.comparisonStart::before {
+  content: '';
+  border-left: 10px solid currentColor;
+  border-block: 6px solid transparent;
+}
+.comparisonStart:is(:hover, :focus-visible) {
+  background: white;
+  color: black;
+}
+.comparisonEnd {
+  min-height: 44px;
+}
+.frameSteps {
+  display: flex;
+  align-items: center;
+  margin-left: -10px;
+  font-variant-numeric: tabular-nums;
+}
+.frameSteps button {
+  width: 40px;
+  height: 44px;
+  text-align: center;
+  font-size: 24px;
+  line-height: 1;
 }
 @media (max-width: 759px) {
-  .footageSticky {
+  .footageLayout {
     grid-template-columns: 100%;
     gap: 22px;
   }
