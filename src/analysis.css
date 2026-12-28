@@ -1,0 +1,210 @@
+/* The controls stay outside the configurable sections, even with every chart hidden. */
+main .overviewToolbar {
+  margin-block: calc(14px - var(--gap));
+  color: var(--sub);
+  font-size: 13px;
+}
+.overviewToolbar b {
+  color: white;
+  font:
+    500 14px Plex,
+    monospace;
+  margin-left: 5px;
+}
+.overviewToolbar .link {
+  font-size: 13px;
+  min-height: 34px;
+}
+.overviewToolbar section {
+  margin-block: 12px 18px;
+  padding: var(--inset);
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.overviewToolbar ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--gap);
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+.overviewToolbar li,
+.overviewToolbar label,
+.priorityChoice,
+.optimizerSettings,
+.optimizerSettings .smallBtn,
+.stability > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.overviewToolbar li {
+  border-top: 1px solid var(--line);
+  padding-block: 6px;
+}
+.overviewToolbar label {
+  cursor: pointer;
+  flex: 1;
+  min-height: 34px;
+  color: var(--hint);
+}
+.overviewToolbar label:has(input:checked) {
+  color: white;
+}
+.overviewToolbar input {
+  width: 16px;
+  height: 16px;
+  margin: 0 4px 0 0;
+}
+.overviewToolbar .icon {
+  width: 34px;
+  height: 34px;
+}
+.overviewToolbar .icon:enabled:hover {
+  color: var(--lime);
+  background: #ffffff0d;
+}
+main:has(> .sessionReadings) .pair.overviewRow:has(> section:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+main:has(> .sessionReadings) .pair.overviewRow > section + section,
+main .analysisRow > section + section {
+  border-top: 0;
+  padding-top: 0;
+}
+@media (min-width: 861px) {
+  main:has(> .sessionReadings) .pair.overviewRow:has(> section + .heat) {
+    grid-template-columns: minmax(345px, 1fr) minmax(0, 1.5fr);
+  }
+}
+@media (max-width: 860px) {
+  main:has(> .sessionReadings) .pair.overviewRow > section + section,
+  main .analysisRow > section + section {
+    border-top: 1px solid var(--line);
+    padding-top: var(--gap);
+  }
+}
+@media (max-width: 690px) {
+  .overviewToolbar ol {
+    grid-template-columns: 1fr;
+  }
+}
+
+.optimizerSettings,
+.priorityChoice {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.optimizerSettings {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: var(--inset);
+}
+.optimizerSettings > div {
+  flex: 1 1 450px;
+}
+main .optimizerSettings p {
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 8px;
+}
+.stability {
+  color: var(--hint);
+}
+.stability b {
+  margin-left: auto;
+  font:
+    500 13px Plex,
+    monospace;
+  color: var(--lime);
+}
+.stability small {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+main .analysisRow,
+main > .warmupOptimizer {
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
+}
+.aimProfile,
+.fatigueTimeline {
+  container-type: inline-size;
+}
+.profileStats,
+.timelineSegments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--hint);
+}
+.profileStats > div,
+.timelineSegments > div {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+}
+.profileStats > div {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.profileStats strong {
+  font-size: clamp(23px, 4.3cqw, 32px);
+  font-weight: 510;
+  letter-spacing: -0.05em;
+  color: white;
+}
+.aimProfile summary,
+.warmupTarget {
+  color: var(--lime);
+  font-size: 14px;
+}
+.warmupTarget {
+  display: block;
+}
+.aimProfile details p {
+  margin-top: 8px;
+}
+.timelineSegments .track {
+  margin: 5px 0;
+}
+.timelineSegments strong,
+.timelineSegments b {
+  font-weight: 540;
+  color: white;
+}
+.timelineSegments time {
+  color: var(--sub);
+  font:
+    500 11px Plex,
+    monospace;
+}
+.timelineSegments span {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+@container (max-width: 450px) {
+  .profileStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .profileStats span {
+    font-size: 12px;
+  }
+  .timelineSegments {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .timelineSegments span {
+    flex-direction: column;
+  }
+  .timelineSegments time {
+    font-size: 10px;
+  }
+}

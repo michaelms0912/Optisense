@@ -175,3 +175,23 @@
     font-size: 12px;
   }
 }
+.correctionLog {
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+}
+.correctionLog summary {
+  cursor: pointer;
+}
+.correctionLog[open] summary {
+  color: var(--lime);
+}
+.correctionLog p {
+  max-width: 76ch;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.correctionLog h3 {
+  font-size: 15px;
+  margin-top: 20px;
+}

@@ -97,8 +97,9 @@ function SampleHeatmap() {
           <g transform="scale(.66)">
             <FlickTarget />
           </g>
-          {events.map((event) => (
+          {events.map((event, index) => (
             <circle
+              style={{ animationDelay: 160 + index * 21 + 'ms' }}
               key={event.time}
               cx={event.x * scale}
               cy={event.y * scale * aspect}

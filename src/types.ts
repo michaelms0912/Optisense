@@ -11,6 +11,16 @@ export interface Area {
 
 export const terrains = ['Level', 'Stairs', 'Ramp', 'Elevation change'] as const
 export const engagements = ['Swing', 'Hold'] as const
+export const movements = [
+  'Wide swing',
+  'Close peek',
+  'Stationary hold',
+  'Strafing duel',
+  'Crouch spray',
+  'Target transfer',
+  'Vertical adjustment',
+] as const
+export type Movement = (typeof movements)[number]
 export const shotTypes = ['First bullet', 'Burst', 'Spray', 'Transfer'] as const
 
 export interface Shot {
@@ -23,6 +33,7 @@ export interface Duel {
   appeared?: number
   responded?: number
   terrain?: (typeof terrains)[number]
+  movement?: Movement | 'Unclassified'
   engagement?: (typeof engagements)[number]
   shots?: Shot[]
   end?: { time: number; kind: 'Kill' | 'Whiff' }
@@ -43,7 +54,8 @@ export type ReviewTarget = AimEvent | Encounter
 
 export interface AimEvent {
   duel?: Duel
-  feedback?: 'enemy' | 'ability' | 'teammate' | 'map'
+  feedback?: 'enemy' | 'ability' | 'teammate' | 'map' | 'corpse'
+  reviewReason?: 'similar'
   confidence?: 'high' | 'medium' | 'low'
   signature?: string
   trace?: HeadSample[]
@@ -106,6 +118,7 @@ export interface Session extends Settings {
   events: AimEvent[]
   encounters?: Encounter[]
   shotCues?: number[]
+  detector?: string
   demo?: boolean
   reviewOnly?: boolean
 }

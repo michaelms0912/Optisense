@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import { checkPausedReplay } from './replay.mjs'
+import { checkReplayStudio } from './replayStudio.mjs'
 import { checkRecovery } from './recovery.mjs'
 import { checkHistory } from './history.mjs'
 import { checkReplayTiming } from './timing.mjs'
@@ -228,7 +229,10 @@ try {
     await text('6 flicks')
     await click('Replays')
     assert.deepEqual(await page.locator('.flicklist button span').allTextContents(), outcomes)
-    if (quality === 'full') await checkPausedReplay(page)
+    if (quality === 'full') {
+      await checkPausedReplay(page)
+      await checkReplayStudio(page, scratch)
+    }
     if (quality === 'balanced') {
       await click('Optimizer')
       await page.getByText(/does not affect your sensitivity results/).waitFor()
@@ -254,7 +258,7 @@ try {
   await local.getByText('6 flicks', { exact: true }).waitFor()
   assert.deepEqual(problems, [])
   console.log(
-    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, manual corrections, paused seeking, queue cancellation, storage recovery, concurrent imports, shifted timestamps, deletion, local processing, opening from disk.',
+    'Browser checks passed: sample, settings, invalid video, pause/resume/cancel, Eco auto-pause, all analysis modes, all 6 marker positions, frame stepping, zoom, exclusion and restore, slow replay, persistence, relink, session edits, reanalysis, manual corrections, paused seeking, aim trails, fullscreen, highlights, silent WebM export, queue cancellation, storage recovery, concurrent imports, shifted timestamps, deletion, local processing, opening from disk.',
   )
 } finally {
   await browser?.close()

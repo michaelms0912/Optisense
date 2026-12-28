@@ -11,3 +11,6 @@ declare const __FIREBASE__: {
 declare const __EMULATOR__: boolean
 /** True for the website, false for the single-file desktop page. */
 declare const __WEB__: boolean
+
+/** Build identity for the local detection rules and trained weights. */
+declare const __DETECTOR__: string

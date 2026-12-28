@@ -1,3 +1,4 @@
+import type { Workload } from './workload'
 import DecodeWorker from './decode.worker?worker&inline'
 import type { AimEvent, Area, Session, Settings } from './types'
 
@@ -19,6 +20,7 @@ export type Command =
       quality: Settings['quality']
       ignore?: Area[]
       skipDowntime?: boolean
+      gpu?: boolean
     }
   | { type: 'preview'; file: File; time?: number }
   | { type: 'pause' | 'resume' }
@@ -39,6 +41,7 @@ export interface PreviewResult {
 export type Reply =
   | ({ type: 'frames' } & PreviewResult)
   | { type: 'progress'; fraction: number }
+  | { type: 'workload'; info: Workload }
   | { type: 'complete'; analysis: Analysis }
   | { type: 'error'; message: string }
 
@@ -76,17 +79,30 @@ export function analyze(
   settings: Settings,
   progress: (fraction: number) => void,
   skipDowntime = true,
+  options:
+    | {
+        gpu: boolean
+        pauseAway: boolean
+        resources: (info: Workload) => void
+        away: (paused: boolean) => void
+      }
+    | undefined = undefined,
 ) {
   let worker: Worker | undefined
   let cancel = () => {}
   let manualPause = false
   const syncPause = () => {
-    const hidden = settings.quality === 'eco' && document.hidden
+    const hidden =
+      (settings.quality === 'eco' && document.hidden) ||
+      (!!options?.pauseAway && (document.hidden || !document.hasFocus()))
+    options?.away(hidden)
     worker?.postMessage({ type: manualPause || hidden ? 'pause' : 'resume' } satisfies Command)
   }
   const result = new Promise<Analysis>((resolve, reject) => {
     function stop() {
       document.removeEventListener('visibilitychange', syncPause)
+      window.removeEventListener('blur', syncPause)
+      window.removeEventListener('focus', syncPause)
       worker?.terminate()
       worker = undefined
     }
@@ -101,6 +117,7 @@ export function analyze(
       worker.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (!worker) return
         if (data.type === 'progress') progress(data.fraction)
+        else if (data.type === 'workload') options?.resources(data.info)
         else if (data.type === 'error') fail(new Error(data.message))
         else if (data.type === 'complete') {
           stop()
@@ -117,9 +134,14 @@ export function analyze(
         color: settings.color,
         ignore: settings.ignore,
         skipDowntime,
+        gpu: options?.gpu,
       } satisfies Command)
       document.addEventListener('visibilitychange', syncPause)
-      if (document.hidden) syncPause()
+      if (options?.pauseAway) {
+        window.addEventListener('blur', syncPause)
+        window.addEventListener('focus', syncPause)
+      }
+      if (document.hidden || options?.pauseAway) syncPause()
     } catch (error) {
       fail(error)
     }

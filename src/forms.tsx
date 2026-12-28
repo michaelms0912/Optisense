@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
+import { DetectorVersion } from './detectorVersion'
 import { applyFeedback } from './feedback'
 import { identify } from './context'
 import { clock, fingerprint, playedAt, reach, recordingTypes } from './data'
@@ -8,6 +9,7 @@ import { Landing, jumpTo } from './landing'
 import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
 import type { Area, Color, Session, Settings } from './types'
+import type { Workload } from './workload'
 import { analyze, unsupported } from './video'
 
 type ClipInfo = Pick<Session, 'map' | 'agent' | 'warmupMinutes' | 'playedMinutes'>
@@ -105,7 +107,7 @@ type Props = {
   /** Save one session of a queue without leaving this screen. */
   keep: (s: Session, file: File) => Promise<void>
   /** Leave a finished queue, opening a session if one was saved. */
-  done: (s?: Session) => void
+  done: (s?: Session, file?: File) => void
   working: (busy: boolean) => void
   close: () => void
   children?: ReactNode
@@ -186,6 +188,11 @@ export function Setup({
       : [],
   )
   const [skip, setSkip] = useState(true)
+  const [gpu, useGpu] = useState(false)
+  const [pauseAway, setPauseAway] = useState(false)
+  const [away, setAway] = useState(false)
+  const [resources, setResources] = useState<Workload>()
+  const [personal, personalize] = useState(true)
   const [remaining, estimate] = useState<number>()
   const file = files[0] as File | undefined
   const [color, setColor] = useState(initial.color)
@@ -300,6 +307,8 @@ export function Setup({
     if (match && !editing) throw new Duplicate(match)
     controller.signal.throwIfAborted()
     setStage('scanning')
+    setResources(undefined)
+    setAway(false)
     estimate(undefined)
     let previous = performance.now(),
       fraction = 0,
@@ -321,6 +330,7 @@ export function Setup({
         fraction = value
       },
       skip,
+      { gpu, pauseAway, resources: setResources, away: setAway },
     ))
     const { outlineFrames, firstOutlineTime, ...analysis } = await job.result.finally(
       () => (task.current = null),
@@ -345,10 +355,11 @@ export function Setup({
     return {
       ...s,
       ...analysis,
+      detector: __DETECTOR__,
       ...info,
       map: info.map?.trim() || (editing ? undefined : auto.map),
       agent: info.agent?.trim() || (editing ? undefined : auto.agent),
-      events: applyFeedback(analysis.events, seen, s.color),
+      events: personal && !reviewOnly ? applyFeedback(analysis.events, seen, s.color) : analysis.events,
       id,
       date: editing?.date ?? Date.now(),
       recorded: editing ? editing.recorded : fileDate(recording),
@@ -755,6 +766,40 @@ export function Setup({
               )}
             </details>
           )}
+          {importing && (!editing || rescan) && (
+            <details className="scanOptions">
+              <summary>Scan options</summary>
+              <DetectorVersion />
+              <label className="skip">
+                <input
+                  type="checkbox"
+                  checked={pauseAway}
+                  onChange={(e) => setPauseAway(e.target.checked)}
+                />
+                Pause when I switch to a game or another window
+              </label>
+              <label className="skip">
+                <input type="checkbox" checked={gpu} onChange={(e) => useGpu(e.target.checked)} />
+                Use WebGL for outline filtering
+              </label>
+              <p>
+                Optional. On some devices, moving pixels to the GPU can slow the scan. CPU filtering
+                takes over if WebGL is unavailable.
+              </p>
+              <label className="skip">
+                <input
+                  type="checkbox"
+                  checked={personal}
+                  onChange={(e) => personalize(e.target.checked)}
+                />
+                Check for shapes I rejected in earlier clips
+              </label>
+              <p>
+                Similar outlines go to review. See your labels in Library. Review-only clips stay
+                separate.
+              </p>
+            </details>
+          )}
           {areas.length > 0 && (!importing || !file) && (
             <p className="editing">
               {areas.length === 1 ? '1 area' : areas.length + ' areas'} of the screen ignored.{' '}
@@ -806,10 +851,21 @@ export function Setup({
               </button>
             </p>
           )}
+          {duplicate && duplicate.detector !== __DETECTOR__ && (
+            <p className="editing">
+              Saved with {duplicate.detector ? 'a different' : 'an unversioned'} detector. Open those
+              results or edit the session to scan again.
+            </p>
+          )}
           {duplicate && edit && file ? (
-            <button className="btn primary wide" type="button" onClick={() => edit(duplicate, file)}>
-              Edit session
-            </button>
+            <div className="actions">
+              <button className="btn primary" type="button" onClick={() => done(duplicate, file)}>
+                Open saved results
+              </button>
+              <button className="btn" type="button" onClick={() => edit(duplicate, file)}>
+                Edit session
+              </button>
+            </div>
           ) : (
             <button className="btn primary wide" type="submit" disabled={saving || !!problem}>
               {saving ? 'Saving…' : submitLabel}
@@ -838,21 +894,32 @@ export function Setup({
                 ? 'Saving…'
                 : paused
                   ? 'Paused'
-                  : 'Scanning for flicks…'}
+                  : away
+                    ? 'Paused while away'
+                    : 'Scanning for flicks…'}
             <b>{Math.floor(progress * 100)}%</b>
           </div>
           <progress max={1} value={progress} />
-          {stage === 'scanning' && !paused && (
+          {stage === 'scanning' && !paused && !away && (
             <p>
               {remaining === undefined
                 ? 'Estimating time left…'
                 : 'About ' + clock(remaining) + ' left in this clip'}
             </p>
           )}
+          {stage === 'scanning' && resources && (
+            <p className="scanWorkload">
+              {resources.hardware ? 'Hardware decoding requested' : 'Browser decoding'} ·{' '}
+              {resources.gpu ? 'WebGL filter' : gpu ? 'CPU filter (WebGL unavailable)' : 'CPU filter'} ·
+              Estimated frame buffers {resources.frameMiB} MiB
+            </p>
+          )}
           <p>
-            {__WEB__
-              ? 'Keep this tab open. Eco pauses while the tab is hidden. Pause before you start another match.'
-              : 'Pause before you start another match. Eco pauses when you minimize the window.'}
+            {pauseAway
+              ? 'Analysis pauses when this window loses focus. Return here to continue.'
+              : __WEB__
+                ? 'Keep this tab open. Eco pauses while the tab is hidden. Pause before you start another match.'
+                : 'Pause before you start another match. Eco pauses when you minimize the window.'}
           </p>
           <div className="actions">
             <button

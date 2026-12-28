@@ -74,8 +74,19 @@ const topics = [
           <dd>Checks every decoded frame. Use it for quick movements in high frame rate video.</dd>
         </dl>
         <p>
-          Video decoding still uses CPU or GPU time. Pause the scan before you play again. Changing
-          quality between sessions can affect which flicks the optimizer compares.
+          Under <b>Scan options</b>, turn on automatic pause to stop work when you switch windows.
+          Optisense checks window focus. It never checks which game is open. Eco still pauses when
+          hidden. The memory estimate covers frame buffers only.
+        </p>
+        <p>
+          Optisense requests hardware decoding when supported. The optional WebGL filter moves outline
+          color checks to the GPU. Leave it off if a scan takes longer. Changing quality between sessions
+          can affect which flicks the optimizer compares.
+        </p>
+        <p>
+          {__WEB__ &&
+            'Check for updates compares your detector with the latest website build. Reload to use a new version. '}
+          Saved results stay as they were until you choose to scan again.
         </p>
       </>
     ),
@@ -99,6 +110,8 @@ const topics = [
             ['X', 'Exclude or restore a flick'],
             ['M', 'Show or hide markers'],
             ['Z', 'Toggle 3× zoom'],
+            ['T', 'Toggle the aim trail'],
+            ['F', 'Toggle fullscreen'],
           ].map(([keys, action]) => (
             <div key={keys}>
               <dt>
@@ -110,16 +123,25 @@ const topics = [
             </div>
           ))}
         </dl>
+        <p>
+          The trail shows crosshair travel relative to the target. Automatic bookmarks pick moments such
+          as the largest overshoot. Choose <b>Play highlights</b> to review them in time order. Download
+          a clip or a reel with the markers and trail as a silent half-speed WebM. Export needs a browser
+          with VP8 encoding.
+        </p>
         <h4>Correct a detection</h4>
         <p>
           Choose <b>Move ring</b> to drag the marker onto the head at landing, or change the outcome
           directly. <b>Undo manual fix</b> restores the estimate. Use <b>Detected target</b> to label an
-          enemy, ability, teammate or map object. Only enemy labels keep the flick in your results.
+          enemy, ability, teammate, fallen agent or map object. Only enemy labels keep the flick in your
+          results.
         </p>
         <p>
-          Confidence describes the outline and track quality. Low-confidence flicks start excluded.
-          Choose <b>Enemy</b> or <b>Restore flick</b> to count one. A close match to rejected shapes can
-          also flag a future flick. Your footage stays on this device.
+          The percentage summarizes how much evidence supports the track. It cannot predict hit chance.
+          Low-confidence flicks start excluded. Choose <b>Enemy</b> or <b>Restore flick</b> to count one.
+          A close match to rejected shapes can also flag a future flick. Open{' '}
+          <b>Library → Correction history</b> to see saved labels and similar outlines. Clear a label to
+          remove that example from future scans.
         </p>
         <p>
           Choose <b>Add a missed flick</b> and mark the head at the start and landing. These two points
@@ -162,6 +184,12 @@ const topics = [
           Pause on the result and choose <b>Mark whiff</b> or <b>Mark kill</b>. Fast kills took{' '}
           {FAST_KILL_MS} ms or less from the marked first bullet. Drift spikes flag a sustained increase
           in the gap between the crosshair and head. Select a filter to jump to those frames.
+        </p>
+        <h4>Compare movement</h4>
+        <p>
+          Choose <b>Movement</b> to tag a duel or correct an estimate. Screen travel can come from either
+          player. Confirm holds and peeks by watching the clip and tag crouch sprays yourself. Select
+          <b> Confirmed only</b> to hide estimates. Open a row to revisit its timestamps.
         </p>
         <h4>Compare angles</h4>
         <p>
@@ -219,6 +247,12 @@ const topics = [
           To change a rating later, open <b>History</b> and choose <b>Edit</b> beside the recording. Your
           rating leaves the score unchanged. The optimizer may ask you to retest after a cold start. Open{' '}
           <b>Clip details</b> to enter warm-up minutes and time already played.
+        </p>
+        <h4>Customize the overview</h4>
+        <p>
+          Choose <b>Customize dashboard</b> to move or hide sections. Your personal aim profile compares
+          skills across matching runs. The warm-up optimizer groups runs by minutes spent warming up. The
+          fatigue timeline compares early and late flicks. A drop can also mean the targets got harder.
         </p>
         <h4>Compare similar sessions</h4>
         <p>
@@ -278,8 +312,14 @@ const topics = [
           drill and rest between runs.
         </p>
         <p>
-          Keep mode, DPI, resolution, polling rate, outline color and scan quality the same. Accuracy
-          contributes 50% of the score, control 20%, speed 15% and timing consistency 15%.
+          Keep mode, DPI, resolution, polling rate, outline color and scan quality the same. The balanced
+          score uses 50% accuracy, 20% control, 15% speed and 15% timing consistency.
+          <b> Training priority</b> changes how tests rank settings. Your session scores stay balanced.
+        </p>
+        <p>
+          Stability measures how similar your test scores were. A setting can be stable and still miss
+          often. <b>Lock sensitivity</b> pauses recommendations and guided tests on this device until you
+          unlock. It leaves your game settings alone.
         </p>
         <h4>Reading your settings</h4>
         <p>
@@ -307,9 +347,10 @@ const topics = [
         </p>
         <h4>The recording is already in History</h4>
         <p>
-          Use <b>Edit</b> to correct the saved settings. To change the outline color, ignored areas or
-          scan quality, choose the original file and run analysis again. Back up first. A successful
-          rescan clears your manual fixes, exclusions and duel annotations.
+          Choose <b>Open saved results</b> to reattach the file without rescanning. Use <b>Edit</b> to
+          correct the saved settings. To change the outline color, ignored areas or scan quality, choose
+          the original file and run analysis again. Back up first. A successful rescan clears your manual
+          fixes, exclusions and duel annotations.
         </p>
         <h4>Replays or Duels asks for the file again</h4>
         <p>

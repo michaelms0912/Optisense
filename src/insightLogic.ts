@@ -44,6 +44,41 @@ export function readinessGroups(clips: Session[], field: Context): Band[] {
     }))
 }
 
+// Use the actual recorded duration bands. A lone fast run, a near-tie or a
+// systematically later start for the other group warrants another comparison.
+export function warmupPlan(clips: Session[]) {
+  const groups = readinessGroups(clips, 'warmupMinutes')
+  const [best, other] = groups.filter((g) => g.repeated).sort((a, b) => b.accuracy - a.accuracy)
+  const result = (note: string, target?: Band) => ({ groups, target, note })
+  if (!best || !other) {
+    const next = groups.find((g) => !g.repeated)
+    return result(
+      next
+        ? `Repeat the ${next.label.toLowerCase()} group on the same drill. Each duration needs at least two runs and 40 flicks total.`
+        : best
+          ? `Compare ${best.label.toLowerCase()} with a different duration. Log two more runs of 20 flicks each.`
+          : 'Record warm-up minutes in Clip details. Compare two durations with two runs of 20 flicks each.',
+    )
+  }
+  if (best.accuracy - other.accuracy < 5)
+    return result(
+      'The two leading durations are within five accuracy points. Repeat both before choosing one.',
+    )
+  const group = (band: Band) =>
+    clips.filter(
+      (s) =>
+        s.warmupMinutes !== undefined && interval('warmupMinutes', s.warmupMinutes).label === band.label,
+    )
+  if (conditionsDiffer(group(best), group(other), 'playedMinutes'))
+    return result(
+      'Time already played differed across the leading groups. Retest both after similar breaks.',
+    )
+  return result(
+    `${best.accuracy}% accuracy over ${best.clips} runs, compared with ${other.accuracy}% for ${other.label.toLowerCase()}. Alternate these durations on the same drill to check the lead.`,
+    best,
+  )
+}
+
 /** Report a repeated contrast rather than extrapolating the best time from a single clip. */
 export function readinessNote(bands: Band[], field: Context): string | undefined {
   const reliable = bands.filter((b) => b.repeated)
@@ -68,8 +103,9 @@ const contexts = [
 
 // If two sets were tested in clearly different conditions, the observed advantage
 // could be due to readiness instead of sensitivity. Missing inputs count as unknown.
-export function conditionsDiffer(a: Session[], b: Session[]) {
+export function conditionsDiffer(a: Session[], b: Session[], only?: Context) {
   for (const [field, gap, name] of contexts) {
+    if (only && field !== only) continue
     const values = (clips: Session[]) =>
       clips.flatMap((s) => (s.events.length >= 15 ? (s[field] ?? []) : []))
     const first = values(a),

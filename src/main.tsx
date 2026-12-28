@@ -30,6 +30,7 @@ import './workspace.css'
 import { usePageMotion } from './motion'
 import './motion.css'
 import './overview.css'
+import './analysis.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -289,14 +290,15 @@ function App() {
       setScanning(busy)
       if (!raw) setWelcome(busy)
     },
-    done(session?: Session) {
+    done(session?: Session, file?: File) {
+      if (file && session) attach(session, file)
       close()
       setWelcome(false)
       if (session) {
         setDemo(undefined)
         open(session.id)
         select(undefined)
-        navigate('Overview')
+        navigate(session.events.length ? 'Overview' : 'Duels')
       }
     },
     close,
@@ -543,6 +545,8 @@ function App() {
             {page === 'Overview' && !!s.events.length && (
               <Overview
                 key={s.id}
+                history={list}
+                uid={uid}
                 session={s}
                 advice={advice}
                 open={() => navigate('Optimizer')}
@@ -578,6 +582,7 @@ function App() {
             )}
             {page === 'Optimizer' && !!s.events.length && (
               <Optimizer
+                uid={uid}
                 session={s}
                 advice={advice}
                 history={list}

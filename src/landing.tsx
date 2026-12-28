@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cm360, colors, edpi, labels, sens } from './data'
 import type { Outcome, Settings } from './types'
 import drill from './drill-events.json'
+import { Footage } from './footage'
 import { MatchReview } from './matchReview'
 import { AccentChoices, MousePhoto } from './appearance'
 import { FlickTarget } from './charts'
@@ -486,6 +487,7 @@ export function Landing({
             </div>
           </section>
           <MatchReview showFlick={() => jumpTo('breakdown')} />
+          <Footage sample={sample} />
           <Breakdown />
         </>
       )}

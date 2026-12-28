@@ -15,9 +15,12 @@ import {
   startHead,
   ttk,
 } from './duelLogic'
+import { MovementReview } from './movementReview'
+import { readMovement } from './movement'
 import { DuelPlayer } from './duelPlayer'
 import {
   engagements,
+  movements,
   terrains,
   shotTypes,
   type Duel,
@@ -154,6 +157,7 @@ function Queue({
 }
 
 function Notes({
+  aspect,
   row,
   ready,
   time,
@@ -163,6 +167,7 @@ function Notes({
   cues,
 }: {
   cues: number[]
+  aspect: number
   row: Moment
   ready: boolean
   time: number
@@ -172,6 +177,7 @@ function Notes({
 }) {
   const { event, index, spike, ms } = row
   const duel = event.duel ?? {}
+  const movement = readMovement(event, aspect)
   const { shots = [], end, appeared, responded } = duel
   const [kind, setKind] = useState<Shot['kind']>('Burst')
   const [error, setError] = useState('')
@@ -220,7 +226,25 @@ function Notes({
             <option key={name}>{name}</option>
           ))}
         </select>
+        <select
+          aria-label="Movement"
+          value={duel.movement ?? ''}
+          onChange={(e) => update({ movement: (e.target.value as Duel['movement']) || undefined })}
+        >
+          <option value="">
+            {duel.movement || movement.kind === 'Unclassified'
+              ? 'Movement · Auto'
+              : 'Auto · ' + movement.kind}
+          </option>
+          {[...movements, 'Unclassified'].map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
       </div>
+      <p className="movementReason">
+        {movement.estimate && 'Estimate · '}
+        {movement.reason}
+      </p>
       {cues.length > 0 && (
         <div className="duelCues">
           <p>Possible shots from the ammo counter. Check each frame before marking it.</p>
@@ -652,6 +676,7 @@ export function Duels({
             onMark={setMark}
           />
           <Notes
+            aspect={aspect}
             key={row.event.time}
             row={row}
             cues={(session.shotCues ?? []).filter(
@@ -667,6 +692,14 @@ export function Duels({
         <Queue groups={groups} selected={row} jump={jump} />
       </div>
       <Breakdowns events={events} aspect={aspect} cues={session.shotCues} />
+      <MovementReview
+        events={events}
+        aspect={aspect}
+        open={(event) => {
+          jump(groups.All[events.indexOf(event)], event.time)
+          stage.current?.scrollIntoView({ block: 'start' })
+        }}
+      />
       <HeightMap
         events={events}
         aspect={aspect}

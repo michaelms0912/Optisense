@@ -1,0 +1,251 @@
+.footage {
+  border-top: 1px solid #ffffff21;
+  background: #0c0d0f;
+}
+.footageSticky {
+  display: grid;
+  grid-template-columns: minmax(245px, 0.75fr) minmax(0, 2fr);
+  align-items: center;
+  gap: clamp(30px, 5.4vw, 100px);
+  padding-block: clamp(54px, 8vw, 108px);
+}
+.landing .footage h2 {
+  display: block;
+  font-size: clamp(34px, 3.6vw, 54px);
+  font-weight: 540;
+}
+.footageIntro p {
+  margin: 18px 0 24px;
+  color: #acadb4;
+  font-size: clamp(15px, 1.19vw, 18px);
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+  max-width: 48ch;
+}
+.footage figure {
+  margin: 0;
+  min-width: 0;
+}
+.footage figcaption,
+.footageLabels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.footage figcaption {
+  color: var(--hint);
+  font-size: 13px;
+  margin-top: 16px;
+}
+.cueList {
+  border-top: 1px solid var(--line);
+}
+.cueList button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 24px;
+  font-size: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--hint);
+}
+.cueList button span:first-child,
+.footageTime {
+  font:
+    500 12px Plex,
+    monospace;
+}
+.cueList button[aria-pressed='true'],
+.cueList button:hover,
+.scrollPrompt button {
+  color: var(--lime);
+}
+.cueList button[aria-pressed='true']::after {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-left: auto;
+}
+.reviewSample {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 510;
+  min-height: 44px;
+  margin-top: 14px;
+}
+.reviewSample svg {
+  flex: none;
+}
+.reviewSample:hover {
+  color: var(--lime);
+}
+.footageFrame {
+  background: #151618;
+  position: relative;
+  aspect-ratio: 16/9;
+  overflow: clip;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.footageFrame canvas {
+  display: block;
+  width: 100%;
+}
+.footageOverlay,
+.footageFrame svg,
+.frameWait {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.footageFrame svg {
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 3;
+  filter: drop-shadow(0 1px 1px #111);
+}
+.footageOverlay {
+  clip-path: inset(0 0 0 var(--split));
+}
+.headDetail {
+  position: absolute;
+  width: 20%;
+  top: 13%;
+  right: 7%;
+  outline: 2px solid var(--lime);
+  background: #101112;
+}
+.headDetail span {
+  position: absolute;
+  width: calc(100% + 4px);
+  top: 100%;
+  left: -2px;
+  font-size: clamp(9px, 1.55cqw, 14px);
+  line-height: 2;
+  text-align: center;
+  letter-spacing: -0.015em;
+  background: var(--lime);
+  color: black;
+}
+.frameWait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.frameWait button {
+  color: var(--lime);
+}
+.footageLabels,
+.footageTime {
+  position: absolute;
+  font-size: clamp(10px, 1.65cqw, 14px);
+}
+.footageLabels {
+  left: 2%;
+  right: 2%;
+  top: 3.5%;
+}
+.footageTime {
+  bottom: 3.5%;
+  left: 2%;
+}
+.footageLabels span:not(:empty),
+.footageTime {
+  background: #070809df;
+  padding: 0.34em 0.66em;
+}
+.footageLabels span:last-child {
+  color: var(--lime);
+}
+.splitBar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  left: var(--split);
+  width: 2px;
+  translate: -50%;
+  background: #fff;
+}
+.splitBar span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 75%;
+  left: 50%;
+  translate: -50% -50%;
+  background: white;
+  color: black;
+  width: clamp(26px, 4.6cqw, 42px);
+  height: clamp(26px, 4.6cqw, 42px);
+  border-radius: 50%;
+  white-space: pre;
+  font:
+    620 clamp(15px, 2.7cqw, 24px)/1 Public,
+    sans-serif;
+}
+.footageFrame input.compareSlider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  border: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.footageFrame:has(input:focus-visible) {
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+}
+.scrollPrompt {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) and (min-height: 650px) and (min-width: 760px) {
+  .footage {
+    height: 220svh;
+  }
+  .footageSticky {
+    position: sticky;
+    top: var(--top-height);
+    height: calc(100svh - var(--top-height));
+    padding: 0;
+  }
+  .scrollPrompt {
+    display: inline;
+  }
+}
+@media (max-width: 759px) {
+  .footageSticky {
+    grid-template-columns: 100%;
+    gap: 22px;
+  }
+  .footageIntro {
+    display: contents;
+  }
+  .footageIntro p {
+    margin: 0;
+  }
+  .cueList {
+    order: 1;
+  }
+  .reviewSample {
+    order: 2;
+    margin-top: 0;
+  }
+  .footage figcaption {
+    font-size: 12px;
+  }
+  .footageFrame .headDetail span {
+    font-size: 2.3cqw;
+  }
+}

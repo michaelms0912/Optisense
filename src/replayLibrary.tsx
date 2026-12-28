@@ -1,3 +1,4 @@
+import { feedbackModel } from './feedback'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, fingerprint, labels, playedAt, recordingTypes, sens, shortDate } from './data'
 import { estimateHead } from './trace'
@@ -381,6 +382,19 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
     () => searchReplays(all, query, outcome, direction, status),
     [all, query, outcome, direction, status],
   )
+  const learning = useMemo(() => {
+    const labels = all.filter(({ event: e }) => e.feedback || e.added || e.detected)
+    const counts = (['red', 'purple', 'yellow'] as const).map((color) => ({
+      color,
+      examples: feedbackModel(history, color).length,
+    }))
+    return {
+      counts,
+      labels: labels.length,
+      flagged: all.filter(({ event: e }) => e.reviewReason === 'similar' && e.ignored && !e.feedback)
+        .length,
+    }
+  }, [history, all])
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1))
   const start = current * pageSize
   const selected = pins.map((id) => all.find((row) => row.id === id)).filter((row) => row !== undefined)
@@ -443,6 +457,52 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           </>
         )}
       </div>
+      <details className="correctionLog">
+        <summary>
+          Correction history · {learning.labels} reviewed or edited · {learning.flagged} similar to
+          review
+        </summary>
+        <p>
+          Replays keeps your latest labels and corrections. To change one, open its flick. Clear a label
+          to remove that example from future scans.
+        </p>
+        <div className="browseActions">
+          <button
+            className="smallBtn"
+            onClick={() => {
+              setStatus('labeled')
+              search('')
+              setDirection('')
+              setOutcome('')
+              go(0)
+            }}
+          >
+            Show corrections
+          </button>
+          <button
+            className="smallBtn"
+            onClick={() => {
+              setStatus('similar')
+              search('')
+              setDirection('')
+              setOutcome('')
+              go(0)
+            }}
+          >
+            Review similar outlines
+          </button>
+        </div>
+        <h3>Local detector</h3>
+        <p>
+          Personal examples ·{' '}
+          {learning.counts.map(({ color, examples }) => examples + ' ' + color).join(' / ')}
+        </p>
+        <p>
+          Each scan rebuilds a small pattern library from up to 256 labeled shapes per color. A close
+          enemy match protects a flick. One exact or two similar rejected shapes put it in review. Sample
+          and review-only clips never teach this filter.
+        </p>
+      </details>
       <div className="libraryFilters" onChangeCapture={() => go(0)}>
         <input
           type="search"
@@ -479,6 +539,8 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           <option value="included">Included</option>
           <option value="excluded">Excluded</option>
           <option value="manual">Manual edits</option>
+          <option value="labeled">Corrections and labels</option>
+          <option value="similar">Similar to rejected shapes</option>
           <option value="low">Low confidence</option>
         </select>
         <button
@@ -585,7 +647,12 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
                       <td>
                         {e.added
                           ? 'By hand'
-                          : (e.feedback ?? (e.confidence ? e.confidence + ' confidence' : '—'))}
+                          : (e.feedback ??
+                            (e.reviewReason === 'similar' && e.ignored
+                              ? 'Similar outline'
+                              : e.confidence
+                                ? e.confidence + ' confidence'
+                                : '—'))}
                       </td>
                     </tr>
                   )

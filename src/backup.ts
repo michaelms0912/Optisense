@@ -3,6 +3,7 @@ import { flickDistance } from './fixes'
 import { MAX_SHOTS, shotError } from './duelLogic'
 import {
   engagements,
+  movements,
   shotTypes,
   terrains,
   type AimEvent,
@@ -51,6 +52,7 @@ function cleanDuel(v: unknown, duration: number): Duel {
   if (v.responded !== undefined && duel.appeared !== undefined)
     duel.responded = num(v.responded, duel.appeared, duration)
   if (v.terrain !== undefined) duel.terrain = one(v.terrain, terrains)
+  if (v.movement !== undefined) duel.movement = one(v.movement, [...movements, 'Unclassified'] as const)
   if (v.engagement !== undefined) duel.engagement = one(v.engagement, engagements)
   if (v.end !== undefined) {
     if (!isObject(v.end)) throw new Invalid()
@@ -101,8 +103,9 @@ function cleanEvent(e: Raw, duration: number): AimEvent {
     jitter: maybe(e.jitter, 0, 100),
     placement: num(e.placement, 0, 100),
     ...(e.trace !== undefined && { trace: rows(e.trace, 128).map(cleanSample) }),
+    ...(e.reviewReason === 'similar' && { reviewReason: 'similar' as const }),
     ...(e.feedback !== undefined && {
-      feedback: one(e.feedback, ['enemy', 'ability', 'teammate', 'map'] as const),
+      feedback: one(e.feedback, ['enemy', 'ability', 'teammate', 'map', 'corpse'] as const),
     }),
     ...(e.confidence !== undefined && {
       confidence: one(e.confidence, ['high', 'medium', 'low'] as const),
@@ -182,6 +185,8 @@ export function cleanSession(v: unknown): Session | undefined {
     return {
       ...settingsOf(v),
       id: v.id,
+      ...(typeof v.detector === 'string' &&
+        /^[0-9a-f]{12}$/.test(v.detector) && { detector: v.detector }),
       name: v.name.slice(0, 300),
       date: num(v.date, 0, 8.64e15),
       duration,
@@ -333,6 +338,7 @@ export function makeCsv(sessions: Session[]) {
     ['map', (s) => s.map],
     ['agent', (s) => s.agent],
     ['feedback', (_, e) => e.feedback],
+    ['movement_tag', (_, e) => e.duel?.movement],
     ['detection_confidence', (_, e) => e.confidence],
     ['warmup_minutes', (s) => s.warmupMinutes],
     ['minutes_played', (s) => s.playedMinutes],

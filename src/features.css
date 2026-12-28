@@ -49,7 +49,7 @@ dialog:has(.aimTools) .dialogContent {
 }
 .detectionReview small,
 .scanSummary,
-.clipDetails p {
+:is(.clipDetails, .scanOptions) p {
   color: var(--sub);
   font-size: 13px;
   line-height: 1.5;
@@ -64,29 +64,29 @@ dialog:has(.aimTools) .dialogContent {
 .scanSummary .link {
   font-size: 13px;
 }
-.clipDetails {
+:is(.clipDetails, .scanOptions) {
   margin: 18px 0;
   border-block: 1px solid var(--line);
 }
-.clipDetails summary {
+:is(.clipDetails, .scanOptions) summary {
   padding-block: 13px;
   cursor: pointer;
   font-size: 14px;
   color: #e1e2e5;
 }
-.clipDetails summary:hover {
+:is(.clipDetails, .scanOptions) summary:hover {
   color: var(--lime);
 }
-.clipDetails .fields {
+:is(.clipDetails, .scanOptions) .fields {
   gap: 12px;
   margin-block: 14px;
 }
-.clipDetails .truncate {
+:is(.clipDetails, .scanOptions) .truncate {
   font-size: 13px;
   display: block;
   margin-top: 12px;
 }
-.clipDetails .skip {
+:is(.clipDetails, .scanOptions) .skip {
   margin-bottom: 14px;
 }
 @media (max-width: 1200px) {

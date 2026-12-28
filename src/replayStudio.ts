@@ -1,0 +1,76 @@
+import { labels } from './data'
+import { estimateHead } from './trace'
+import type { AimEvent, Session } from './types'
+
+/** Use the same clip bounds for the player, highlight reel and exported clips. */
+export function replayWindow(event: AimEvent, duration: number) {
+  const markedStart = event.added ? event.trace?.[0]?.time : undefined
+  return {
+    start: Math.max(0, Math.min(event.time - 0.6, markedStart ?? event.time)),
+    end: Math.min(duration, event.time + 0.45),
+  }
+}
+
+/**
+ * The crosshair is fixed in screen space. Anchor the previous aim offsets to
+ * the head in this frame, so the line ends at the crosshair even during a pan.
+ * This includes target movement. No input-device data is available.
+ */
+export function replayFrame(event: AimEvent, time: number) {
+  const sample = estimateHead(event, time)
+  const head = event.added && sample?.interpolated ? undefined : sample
+  const path: { x: number; y: number }[] = []
+  if (!head || event.added || !event.trace) return { head, path }
+  let last = head.time
+  for (let i = event.trace.length - 1; i >= 0; i--) {
+    const p = event.trace[i]
+    if (p.time >= head.time - 0.001) continue
+    // Stop at the same discontinuities the head interpolator rejects.
+    if (last - p.time > 0.075000001 || head.time - p.time > 0.3) break
+    path.push({ x: 0.5 + head.x - p.x, y: 0.5 + head.y - p.y })
+    last = p.time
+  }
+  if (path.length) path.reverse().push({ x: 0.5, y: 0.5 })
+  const previous = path.at(-2)
+  const movement = previous && {
+    x: 0.5 - previous.x,
+    y: 0.5 - previous.y,
+  }
+  return { head, path, movement }
+}
+
+export type Bookmark = { label: string; event: AimEvent }
+
+/** Each label names a real session extreme. A moment can only appear once. */
+export function replayBookmarks({
+  events,
+  width,
+  height,
+}: Pick<Session, 'events' | 'width' | 'height'>) {
+  const included = events.filter((e) => !e.ignored && (!e.feedback || e.feedback === 'enemy'))
+  if (included.length === 1) {
+    const [event] = included
+    return [{ label: labels[event.outcome] + ' · ' + event.flickMs + ' ms', event }]
+  }
+  const picks: Bookmark[] = []
+  function best(label: string, score: (e: AimEvent) => number | undefined) {
+    let top: AimEvent | undefined
+    let value = -Infinity
+    for (const e of included) {
+      const rank = score(e)
+      if (rank !== undefined && rank > value) {
+        top = e
+        value = rank
+      }
+    }
+    if (top && !picks.some((pick) => pick.event === top)) picks.push({ event: top, label })
+  }
+  const error = (e: AimEvent) => Math.hypot(e.x * width, e.y * height)
+  best('Fastest accurate flick', (e) => (e.outcome === 'accurate' ? -e.flickMs : undefined))
+  best('Largest overflick', (e) => (e.outcome === 'over' ? error(e) : undefined))
+  best('Largest underflick', (e) => (e.outcome === 'under' ? error(e) : undefined))
+  best('Most corrections', (e) => e.corrections || undefined)
+  best('Quickest response', (e) => (e.reactionMs == null ? undefined : -e.reactionMs))
+  best('Smoothest flick', (e) => e.smoothness ?? undefined)
+  return picks.sort((a, b) => a.event.time - b.event.time)
+}

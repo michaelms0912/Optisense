@@ -66,7 +66,7 @@ function policy(web: boolean, config: Config | null, emulator: boolean) {
 }
 
 /** Keep the website usable offline after the first visit. */
-function offline(): Plugin {
+function offline(detector: string): Plugin {
   return {
     name: 'offline-site',
     apply: 'build',
@@ -94,6 +94,7 @@ function offline(): Plugin {
           .replace('__VERSION__', version)
           .replace(' /* files */', files.map((name) => `, ${JSON.stringify('./' + name)}`).join(''))
         this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+        this.emitFile({ type: 'asset', fileName: 'detector.json', source: JSON.stringify({ detector }) })
       },
     },
   }
@@ -102,18 +103,37 @@ function offline(): Plugin {
 export default defineConfig(({ mode, command }) => {
   const web = mode === 'web' || mode === 'test'
   const config = accounts(mode)
+  // A detector update includes trained weights and the pre/post-processing
+  // rules. A styling-only release should never prompt a rescan.
+  const identity = createHash('sha256')
+  for (const name of [
+    'headRank',
+    'headSearch',
+    'headWeights',
+    'person',
+    'personWeights',
+    'vision',
+    'feedback',
+    'outlineMask',
+    'context',
+    'shotCues',
+    'decode.worker',
+  ])
+    identity.update(readFileSync('src/' + name + '.ts'))
+  const detector = identity.digest('hex').slice(0, 12)
   return {
     base: './',
     publicDir: web ? 'web/public' : false,
     optimizeDeps: { include: ['mediabunny'] },
     define: {
+      __DETECTOR__: JSON.stringify(detector),
       __WEB__: JSON.stringify(web),
       __EMULATOR__: JSON.stringify(mode === 'test'),
       __FIREBASE__: JSON.stringify(config),
     },
     plugins: [
       react(),
-      ...(web ? [offline()] : command === 'build' ? [viteSingleFile()] : []),
+      ...(web ? [offline(detector)] : command === 'build' ? [viteSingleFile()] : []),
       policy(web, config, mode === 'test'),
     ],
     worker: { format: 'iife' },

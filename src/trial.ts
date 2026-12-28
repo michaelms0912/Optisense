@@ -1,5 +1,5 @@
 import { playedAt } from './data'
-import { included, recommend, sameSetup, type Recommendation } from './optimizer'
+import { included, recommend, sameSetup, type Priority, type Recommendation } from './optimizer'
 import type { Session, Trial } from './types'
 
 /** Flicks needed before a run counts. Two such runs per setting qualify for a comparison. */
@@ -49,10 +49,10 @@ export function trackTrial(trial: Trial, history: Session[]) {
 }
 
 /** Judge a finished test from its own four runs only. */
-export function trialResult(steps: Step[]): Recommendation | undefined {
+export function trialResult(steps: Step[], priority?: Priority): Recommendation | undefined {
   const runs = steps.flatMap((step) => step.session ?? [])
   if (runs.length !== 4) return
-  return recommend(runs[0], runs)
+  return recommend(runs[0], runs, priority)
 }
 
 export function startTrial(session: Session, second: number, now = Date.now()): Trial {

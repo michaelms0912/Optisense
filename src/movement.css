@@ -1,0 +1,57 @@
+.movementReview {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
+}
+.movementReview label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.movementReview input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--lime);
+}
+.movementReview p,
+.duelNotes .movementReason {
+  margin-top: 10px;
+}
+.movementTable {
+  overflow: auto;
+  margin-block: 16px;
+}
+.movementTable table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.movementTable :is(td, th) {
+  text-align: right;
+  padding: 12px 12px 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 450;
+}
+.movementTable th:first-child {
+  text-align: left;
+}
+.movementTable thead th {
+  color: var(--sub);
+}
+.movementTable button {
+  font-size: 14px;
+  color: var(--lime);
+  padding: 5px 0;
+}
+.movementTable td {
+  font-family: Plex, monospace;
+}
+.movementClips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 144px;
+  overflow: auto;
+}

@@ -1,0 +1,115 @@
+.studioPlayer {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.studioPlayer .checks {
+  flex-wrap: wrap;
+  gap: 12px 18px;
+}
+.studioPlayer .reelControl {
+  margin-left: auto;
+  color: var(--lime);
+}
+.studioPlayer .screen .certainty {
+  text-transform: none;
+}
+.studioPlayer .aimTrail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.studioPlayer .aimTrail polyline {
+  vector-effect: non-scaling-stroke;
+}
+.replays .frameDetails,
+.replays .replayDownload {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--hint);
+}
+.replays .frameDetails {
+  font:
+    12px Plex,
+    monospace;
+  white-space: pre;
+}
+.frameDetails time {
+  color: white;
+}
+.frameDetails [role='status'] {
+  color: var(--lime);
+  margin-right: auto;
+}
+.replays .replayDownload small {
+  font-size: 12px;
+}
+.replayDownload progress {
+  max-width: 100%;
+  accent-color: var(--lime);
+}
+.replays .autoBookmarks {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.replays .autoBookmarks h2 {
+  margin: 0 0 12px;
+}
+.replays .autoBookmarks button {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  padding: 10px 0;
+  color: var(--hint);
+}
+.autoBookmarks time {
+  color: var(--sub);
+  font:
+    12px Plex,
+    monospace;
+}
+.replays .autoBookmarks button:is([aria-current='true'], :hover),
+.replays .autoBookmarks button:is([aria-current='true'], :hover) time {
+  color: var(--lime);
+}
+.studioPlayer:fullscreen {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 14px 3%;
+  gap: 10px;
+  background: #09090b;
+}
+.studioPlayer:fullscreen .studioViewport {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 130px;
+  container-type: size;
+}
+.studioPlayer:fullscreen .screen {
+  width: min(100cqw, calc(100cqh * var(--ratio)));
+}
+@media (max-width: 575px) {
+  .studioPlayer .controls input {
+    order: -1;
+    flex: 1 0 100%;
+    margin-inline: 0;
+  }
+  .studioPlayer .controls {
+    justify-content: space-between;
+  }
+  .studioPlayer .checks {
+    gap: 10px;
+  }
+}

@@ -28,6 +28,37 @@ function offset(a: Head): number {
   return Math.hypot(a.x, a.y)
 }
 
+// A colored costume or effect can pass the body model on a teammate.
+// Require an isolated green/cyan marker directly above the crown, with
+// colored pixels on both sides of its center. Spare full walls and effects.
+function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: Head) {
+  const r = Math.max(2, (head.radius * w) / 640)
+  const cx = Math.round(((head.x + 320) * w) / 640)
+  const cy = h / 2 + (head.y * w) / 640
+  const span = Math.ceil(3 * r)
+  if (cx < span || cx + span >= w) return false
+  let left = 0,
+    right = 0,
+    outside = 0,
+    rows = 0
+  for (let y = Math.max(0, Math.floor(cy - 4 * r)); y < cy - 1.5 * r; y++) {
+    const before = left + right
+    for (let x = -span; x <= span; x++) {
+      const i = 4 * (w * y + cx + x)
+      const red = pixels[i],
+        green = pixels[i + 1],
+        blue = pixels[i + 2]
+      if (green < 158 || green - red < 64 || blue - red < 44 || green < blue - 22) continue
+      if (Math.abs(x) > 1.6 * r) outside++
+      else if (x < 0) left++
+      else right++
+    }
+    if (left + right > before) rows++
+  }
+  const area = left + right
+  return rows >= 2 && Math.min(left, right) >= Math.max(3, r * r * 0.3) && outside * 4 < area
+}
+
 // Downsample only *after* checking chroma so thin, brightly colored contours
 // survive. A 2px cell also bridges small holes left by video compression.
 export class Outlines {
@@ -62,7 +93,14 @@ export class Outlines {
     }
   }
 
-  detect(t: number, rgba: Uint8ClampedArray, w: number, h: number, color: Color): Head[] {
+  detect(
+    t: number,
+    rgba: Uint8ClampedArray,
+    w: number,
+    h: number,
+    color: Color,
+    candidates?: Uint8Array,
+  ): Head[] {
     const step = Math.max(1, Math.round(w / 320))
     const cols = Math.ceil(w / step) + 2
     const rows = Math.ceil(h / step) + 2
@@ -96,6 +134,8 @@ export class Outlines {
     for (let y = y0; y < y1; y++) {
       const row = (Math.floor(y / step) + 1) * cols + 1
       for (let x = x0, i = (y * w + x0) * 4; x < w - x0; x++, i += 4) {
+        // Each bit in this optional GPU mask covers one pixel.
+        if (candidates && !(candidates[(i >> 2) >> 3] & (1 << (x & 7)))) continue
         const r = rgba[i],
           g = rgba[i + 1],
           b = rgba[i + 2]
@@ -200,6 +240,10 @@ export class Outlines {
         if (orange >= 5 && white >= 8) heads.splice(i, 1)
       }
     }
+    // Apply to both contour estimates and independent head-model proposals.
+    for (let i = heads.length - 1; i >= 0; i--)
+      if (friendlyMarker(rgba, w, h, heads[i])) heads.splice(i, 1)
+
     // A head can be centered inside an ignored area even when its visible
     // outline lies completely outside. Check again after merging estimates.
     if (this.ignore.length) {
@@ -405,26 +449,32 @@ export class Outlines {
           if (chroma > 65) hot++
           if (chroma > 30 && light > background + 20) rim++
         } else if (chroma > 48) spill++
-        if (light < 38) dark++
+        // Lifted shadows in a bright recording may never reach absolute black.
+        if (light < 38 || (light < 105 && light + 55 < background)) dark++
       }
       if (j > size * 0.45 && dark >= 2) legs++
     }
     if (hot < 4 || rim < size * 0.4 || legs < Math.round(size * 0.2) || spill > height * 0.6) return
     const threshold = height <= 12 || legs < size * 0.2 ? 3 : 2
     let match: Head | undefined
-    // Sliding the top one cell compensates for a crown lost to compression.
-    // Only score these small windows after checking the lower silhouette.
-    for (const top of [y, y - Math.round(2 / scale)]) {
-      for (const body of [estimate, estimate + 4, estimate - 4]) {
-        const score = this.person.score(pixels, w, h, 'yellow', x, top, body / scale)
-        if (score < threshold || (match && score <= (match.score ?? 0))) continue
-        match = {
-          score,
-          signature: this.person.signature?.(),
-          t,
-          x: x * scale - 320,
-          y: (y - h / 2) * scale + body * 0.1,
-          radius: body * 0.073,
+    // Compensate for a crown lost to compression or a one-pixel shift
+    // from quantizing a narrow outline. Keep the winning crop coordinates.
+    const step = Math.max(1, Math.round(1 / scale))
+    for (const center of [x, x - step, x + step]) {
+      for (const top of [y, y - Math.round(2 / scale)]) {
+        for (const body of [estimate, estimate + 4, estimate - 4]) {
+          const score = this.person.score(pixels, w, h, 'yellow', center, top, body / scale)
+          if (score < threshold || (match && score <= (match.score ?? 0))) continue
+          match = {
+            score,
+            signature: this.person.signature?.(),
+            t,
+            x: center * scale - 320,
+            // A recovered crown is only known to within one sampling cell.
+            // Use the midpoint of the best crop's top pixel for that edge.
+            y: (top + (top < y ? 0.5 : 0) - h / 2) * scale + body * 0.1,
+            radius: body * 0.073,
+          }
         }
       }
     }
@@ -516,10 +566,10 @@ export class Outlines {
         !strict &&
         height < unit / 0.073 &&
         height >= 10 &&
-        width >= 6 &&
         width <= height &&
-        n >= 7 &&
-        strongCells >= 3
+        // A peek can expose just two columns of cells. Require a dense
+        // bright contour before spending time on the body check.
+        ((width >= 6 && n >= 7 && strongCells >= 3) || (width >= 4 && n >= 6 && strongCells >= 5))
       ) {
         let sum = 0,
           count = 0
@@ -588,12 +638,18 @@ export class Outlines {
         shaftLeft = cols,
         shaftRight = 0,
         shaftBands = 0,
+        waistLeft = cols,
+        waistRight = 0,
         baseLeft = cols,
         baseRight = 0
       for (let j = 0; j < n; j++) {
         const cell = queue[j]
         const depth = (Math.floor(cell / cols) - top) / (bottom - top)
         const x = cell % cols
+        if (depth >= 0.35 && depth <= 0.7) {
+          waistLeft = Math.min(waistLeft, x)
+          waistRight = Math.max(waistRight, x)
+        }
         if (depth >= 0.85) {
           baseLeft = Math.min(baseLeft, x)
           baseRight = Math.max(baseRight, x)
@@ -615,11 +671,20 @@ export class Outlines {
       // Lamps and signposts have a narrow shaft between two wider ends.
       // Require pixels in all four bands along its length to spare broken outlines.
       const shaft = shaftRight - shaftLeft + 1
+      const crown = last - first + 1
+      const base = baseRight - baseLeft + 1
+      const waist = waistRight - waistLeft + 1
       if (
         shaftBands === 0b1111 &&
-        shaft * unit <= height * 0.14 &&
-        last - first + 1 >= shaft * 1.6 &&
-        baseRight - baseLeft + 1 >= shaft * 1.6
+        ((shaft * unit <= height * 0.14 && crown >= shaft * 1.6 && base >= shaft * 1.6) ||
+          // A heavy flat cap with no shoulder expansion, a single centered
+          // post, or a horizontal outline spreading along the floor.
+          (height >= 40 && crown * unit > 0.32 * height && crown >= shaft && crown >= base) ||
+          (height >= 40 &&
+            base * unit < 0.19 * height &&
+            base * 2 <= waist &&
+            Math.abs(baseLeft + baseRight - waistLeft - waistRight) <= 1) ||
+          (base * unit > height * 0.75 && base > waist * 1.6))
       )
         continue
       // Average the narrow crown so a single pale fragment on a shoulder
@@ -744,6 +809,20 @@ function measure(
   const a = path[start]
   const initial = offset(a)
   if (initial < Math.max(24, 3 * a.radius)) return null
+  // A short vertical kick can move the same aligned head away from center
+  // and immediately back. Require a prior hold to distinguish this from
+  // acquiring a new target above or below the crosshair.
+  if (Math.abs(a.x) < initial * 0.25 && initial <= 56) {
+    for (let i = start - 1; i > 0 && a.t - path[i].t <= 0.14; i--) {
+      const prior = path[i]
+      if (Math.abs(prior.x - a.x) > Math.max(8, 2 * a.radius)) break
+      if (
+        offset(prior) <= Math.max(5, prior.radius) &&
+        offset(path[i - 1]) <= Math.max(5, path[i - 1].radius)
+      )
+        return null
+    }
+  }
   let travel = 0,
     stillTravel = 0,
     largest = 0,
@@ -865,11 +944,62 @@ interface Track {
   appeared: boolean
   nextStart: number
   still: number
+  edges: { x: SceneEdges; y: SceneEdges }
 }
 
 const MAX_TARGETS = 8
 const STILL_X = 1
 const STILL_Y = 2
+
+// Sample the same edges at small displacements. Subtracting the paired
+// intensities cancels brightness changes from flashes. A few moving pixels
+// on one side of the screen cannot establish camera motion on their own.
+class SceneEdges {
+  private index = new Uint32Array(24 * 12)
+  private contrast = new Int16Array(24 * 12)
+  private count = 0
+  private left = 0
+
+  add(index: number, contrast: number, left: boolean) {
+    this.index[this.count] = index
+    this.contrast[this.count++] = contrast
+    if (left) this.left++
+  }
+
+  drifting(pixels: Uint8ClampedArray, w: number, dx: number, dy: number, skipped: boolean) {
+    const horizontal = Math.abs(dx) >= Math.abs(dy)
+    const step = Math.max(Math.abs(dx), Math.abs(dy))
+    if (
+      step < 8 ||
+      Math.abs(dx) > 56 ||
+      Math.abs(dy) * w > (pixels.length / w) * 24 ||
+      this.count < 24 ||
+      this.left < 6 ||
+      this.count - this.left < 6
+    )
+      return false
+    const gap = 4 * Math.max(1, Math.round(w / 160)) * (horizontal ? 1 : w)
+    const luma = (i: number) => (pixels[i] + 2 * pixels[i + 1] + pixels[i + 2]) >> 2
+    const agreement = (x: number, y: number) => {
+      const shift = 4 * (Math.round(x) + w * Math.round(y))
+      let matches = 0
+      for (let i = 0; i < this.count; i++) {
+        const a = this.index[i] + shift
+        if (Math.abs(luma(a) - luma(a + gap) - this.contrast[i]) <= 16) matches++
+      }
+      return matches / this.count
+    }
+    const scale = w / 640
+    const limit = Math.min(skipped ? 6 : 3, Math.floor((step * scale) / 4))
+    for (let d = -limit; d <= limit; d++) {
+      if (agreement(horizontal ? d : 0, horizontal ? 0 : d) < 0.75) continue
+      // Repeated patterns can match at several offsets. Withhold the veto
+      // if a displacement on the scale of the target is also plausible.
+      return ![1, 0.8, 1.25, -1].some((k) => agreement(dx * scale * k, dy * scale * k) > 2 / 3)
+    }
+    return false
+  }
+}
 
 function matchCost(path: Head[], p: Head) {
   const last = path[path.length - 1]
@@ -908,7 +1038,7 @@ export class Analyzer {
   // enough stable edges, a target walking to center isn't a camera flick.
   // A row of horizontal stripes, for example, can only rule out a vertical
   // pan. Sparse or flat backgrounds give no evidence either way.
-  private sceneStill(pixels: Uint8ClampedArray, w: number, h: number) {
+  private sceneStill(pixels: Uint8ClampedArray, w: number, h: number, edges: Track['edges']) {
     let edgesX = 0,
       edgesY = 0,
       changedX = 0,
@@ -934,6 +1064,8 @@ export class Analyzer {
           edgesY++
           if (Math.abs(prevA - a) + Math.abs(prevC - c) > 18) changedY++
         }
+        if (Math.abs(a - b) >= 22) edges.x.add(4 * (row * w + col), a - b, x < 12)
+        if (Math.abs(a - c) >= 22) edges.y.add(4 * (row * w + col), a - c, x < 12)
         this.texture[index++] = a
         this.texture[index++] = b
         this.texture[index++] = c
@@ -955,13 +1087,20 @@ export class Analyzer {
     this.outlines = new Outlines(ignore)
   }
 
-  push(timeSeconds: number, pixels: Uint8ClampedArray, width: number, height: number) {
+  push(
+    timeSeconds: number,
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+    candidates?: Uint8Array,
+  ) {
     if (width <= 0 || height <= 0 || pixels.length !== width * height * 4) {
       throw new Error('Expected a complete RGBA frame.')
     }
     if (!Number.isFinite(timeSeconds) || timeSeconds <= this.lastTime) return 0
     const continuous =
       timeSeconds - this.lastTime <= MAX_TRACK_GAP && this.height === (640 * height) / width
+    const previousTime = this.lastTime
     this.lastTime = timeSeconds
     this.tracks = this.tracks.filter((track) => {
       const last = track.path[track.path.length - 1]
@@ -973,8 +1112,10 @@ export class Analyzer {
 
     // Track multiple outlines so a stationary distractor cannot monopolize
     // the detector. Limit candidate pairs even for a very noisy frame.
-    const heads = this.outlines.detect(timeSeconds, pixels, width, height, this.color)
-    const still = heads.length || this.tracks.length ? this.sceneStill(pixels, width, height) : 0
+    const heads = this.outlines.detect(timeSeconds, pixels, width, height, this.color, candidates)
+    if (!heads.length && !this.tracks.length) return 0
+    const edges = { x: new SceneEdges(), y: new SceneEdges() }
+    const still = this.sceneStill(pixels, width, height, edges)
     if (heads.length > MAX_TARGETS) {
       heads.sort((a, b) => offset(a) - offset(b))
       heads.length = MAX_TARGETS
@@ -996,10 +1137,13 @@ export class Analyzer {
       const last = path[path.length - 1]
       if (taken.has(head) || last.t === timeSeconds) continue
       taken.add(head)
-      if (track.still) {
-        const axis = Math.abs(head.x - last.x) >= Math.abs(head.y - last.y) ? STILL_X : STILL_Y
-        head.staticScene = !!(track.still & axis)
-      }
+      const dx = head.x - last.x,
+        dy = head.y - last.y
+      const axis = Math.abs(dx) >= Math.abs(dy) ? STILL_X : STILL_Y
+      const prior = axis === STILL_X ? track.edges.x : track.edges.y
+      head.staticScene =
+        !!(track.still & axis) || prior.drifting(pixels, width, dx, dy, last.t !== previousTime)
+      track.edges = edges
       track.still = STILL_X | STILL_Y
       path.push(head)
       // Bound memory even if a target remains visible for an entire match.
@@ -1022,6 +1166,7 @@ export class Analyzer {
       if (!taken.has(head)) {
         this.tracks.push({
           path: [head],
+          edges,
           appeared: continuous,
           nextStart: -Infinity,
           still: STILL_X | STILL_Y,

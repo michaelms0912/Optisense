@@ -150,7 +150,7 @@
 }
 @keyframes productExit {
   to {
-    transform: translateY(10%) scale(1.04);
+    transform: perspective(1300px) translateY(10%) rotateY(-8deg) rotateZ(-3deg) scale(1.04);
     opacity: 0.22;
   }
 }

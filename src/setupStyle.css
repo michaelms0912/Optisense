@@ -89,17 +89,17 @@ dialog:has(.manual) {
 .clipSetup .info {
   margin-block: 19px;
 }
-.clipDetails summary {
+:is(.clipDetails, .scanOptions) summary {
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-weight: 510;
 }
-.clipDetails summary::-webkit-details-marker {
+:is(.clipDetails, .scanOptions) summary::-webkit-details-marker {
   display: none;
 }
-.clipDetails summary::after {
+:is(.clipDetails, .scanOptions) summary::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -108,7 +108,7 @@ dialog:has(.manual) {
   margin: 0 5px 3px;
   transform: rotate(45deg);
 }
-.clipDetails[open] summary::after {
+:is(.clipDetails, .scanOptions)[open] summary::after {
   transform: rotate(225deg);
   margin-block: 3px 0;
 }

@@ -6,6 +6,24 @@ export function labelDetection(event: AimEvent, feedback?: AimEvent['feedback'])
   return { ...rest, feedback, ...(feedback !== 'enemy' && { ignored: true }) }
 }
 
+const valid = (e: AimEvent) =>
+  !e.added && !!e.feedback && !!e.signature && /^[0-9a-f]{40}$/.test(e.signature)
+export function feedbackModel(history: Session[], color: Session['color']) {
+  // Sample by most recently updated recording. Keep review-only footage
+  // (e.g. another player's highlights) out of the personal classifier.
+  const examples: { key: string; enemy: boolean }[] = []
+  const rows = history
+    .filter((s) => !s.demo && !s.reviewOnly && s.color === color)
+    .sort((a, b) => (b.updated ?? b.date) - (a.updated ?? a.date))
+  for (const s of rows) {
+    for (const e of s.events) {
+      if (valid(e)) examples.push({ key: e.signature!, enemy: e.feedback === 'enemy' })
+      if (examples.length === 256) return examples
+    }
+  }
+  return examples
+}
+
 // A single approximate match should never remove a measurement. Two similar
 // rejected shapes, or an exact match, put the flick in the review queue.
 // Enemy labels veto suppression. Keep the sample bounded for long histories.
@@ -14,18 +32,11 @@ export function applyFeedback<T extends AimEvent>(
   history: Session[],
   color: Session['color'],
 ): T[] {
-  const examples: { key: string; enemy: boolean }[] = []
-  for (const s of history) {
-    if (s.demo || s.color !== color) continue
-    for (const e of s.events) {
-      if (e.feedback && e.signature) examples.push({ key: e.signature, enemy: e.feedback === 'enemy' })
-      if (examples.length === 256) break
-    }
-    if (examples.length === 256) break
-  }
+  const examples = feedbackModel(history, color)
   if (!examples.length) return events
   return events.map((e) => {
-    if (e.added || !e.signature || e.feedback || e.ignored) return e
+    if (e.added || !e.signature || !/^[0-9a-f]{40}$/.test(e.signature) || e.feedback || e.ignored)
+      return e
     let votes = 0
     for (const example of examples) {
       let distance = 0
@@ -36,6 +47,6 @@ export function applyFeedback<T extends AimEvent>(
       if (example.enemy) return e
       votes += distance === 0 ? 2 : 1
     }
-    return votes >= 2 ? { ...e, confidence: 'low', ignored: true } : e
+    return votes >= 2 ? { ...e, confidence: 'low', ignored: true, reviewReason: 'similar' } : e
   })
 }

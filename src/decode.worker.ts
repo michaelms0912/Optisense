@@ -10,6 +10,8 @@ import {
 } from 'mediabunny'
 import type { Command, PreviewFrame, Reply } from './video'
 import { Analyzer, MAX_TRACK_GAP } from './vision'
+import { outlineMask } from './outlineMask'
+import { bufferEstimate, restTime } from './workload'
 import { ShotCues } from './shotCues'
 import { SceneCheck } from './context'
 
@@ -106,22 +108,42 @@ async function open<T>(file: File, read: (video: Opened) => Promise<T>): Promise
       willReadFrequently: true,
     })
     if (!context) throw new RecordingError('Could not allocate a video analysis canvas.')
-    return await read({
-      sink: new VideoSampleSink(track),
-      mediaOrigin,
-      origin,
-      duration,
-      width,
-      height,
-      context,
-      sourceWidth,
-      sourceHeight,
-    })
+    const config = await track.getDecoderConfig()
+    const hardware =
+      !!config &&
+      (await VideoDecoder.isConfigSupported({ ...config, hardwareAcceleration: 'prefer-hardware' }).then(
+        (r) => !!r.supported,
+        () => false,
+      ))
+    const readWith = (accelerated: boolean) =>
+      read({
+        hardware: accelerated,
+        sink: new VideoSampleSink(track, {
+          hardwareAcceleration: accelerated ? 'prefer-hardware' : 'no-preference',
+        }),
+        mediaOrigin,
+        origin,
+        duration,
+        width,
+        height,
+        context,
+        sourceWidth,
+        sourceHeight,
+      })
+    // Some platforms advertise hardware decoding but have no free decoder.
+    // Start fresh with the browser default instead of returning a partial scan.
+    try {
+      return await readWith(hardware)
+    } catch (error) {
+      if (!hardware || error instanceof RecordingError) throw error
+      return await readWith(false)
+    }
   } finally {
     input.dispose()
   }
 }
 interface Opened {
+  hardware: boolean
   sink: VideoSampleSink
   mediaOrigin: number
   origin: number
@@ -184,6 +206,7 @@ const decode = ({
   quality,
   ignore,
   skipDowntime = true,
+  gpu = false,
 }: Extract<Command, { type: 'start' }>) =>
   open(
     file,
@@ -191,6 +214,7 @@ const decode = ({
       sink,
       origin,
       mediaOrigin,
+      hardware,
       duration,
       width,
       height,
@@ -198,6 +222,17 @@ const decode = ({
       sourceWidth,
       sourceHeight,
     }) => {
+      let mask = gpu ? outlineMask(width, height, color) : undefined
+      const report = () =>
+        send({
+          type: 'workload',
+          info: {
+            hardware,
+            gpu: !!mask,
+            frameMiB: bufferEstimate(sourceWidth, sourceHeight, height, !!mask),
+          },
+        })
+      report()
       const analyzer = new Analyzer(color, ignore, true)
       const shots = new ShotCues()
       const scene = new SceneCheck(width, height, ignore)
@@ -250,7 +285,12 @@ const decode = ({
                 skipStart = undefined
               }
               shots.push(time, pixels, width, height)
-              if (analyzer.push(time, pixels, width, height)) {
+              const candidates = mask?.(pixels)
+              if (mask && !candidates) {
+                mask = undefined
+                report()
+              }
+              if (analyzer.push(time, pixels, width, height, candidates)) {
                 outlineFrames++
                 firstOutlineTime ??= time
               }
@@ -270,10 +310,9 @@ const decode = ({
         // Eco targets at most 1× playback, with extra idle time after costly
         // batches. This is cooperative throttling, not a cap on codec CPU use.
         const elapsed = now - lastYield
-        const eco = quality === 'eco'
-        const pace = Math.min(50, (time - lastTime) * 1000) - elapsed
-        if (eco ? elapsed >= 20 || pace >= 8 : elapsed >= 40) {
-          await delay(eco ? Math.max(Math.min(elapsed * 2, 60), pace) : 0)
+        const rest = restTime(quality, elapsed, (time - lastTime) * 1000, navigator.hardwareConcurrency)
+        if (rest !== undefined) {
+          await delay(rest)
           while (paused) await paused
           lastYield = performance.now()
           lastTime = time

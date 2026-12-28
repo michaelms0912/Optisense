@@ -35,6 +35,8 @@ export function searchReplays(
     if (status === 'included' && e.ignored) return false
     if (status === 'excluded' && !e.ignored) return false
     if (status === 'manual' && !e.added && !e.detected) return false
+    if (status === 'labeled' && !e.feedback && !e.added && !e.detected) return false
+    if (status === 'similar' && (e.reviewReason !== 'similar' || !e.ignored || e.feedback)) return false
     if (status === 'low' && e.confidence !== 'low') return false
     if (!words.length) return true
     // Compute the searchable clip metadata only once for each recording.
@@ -54,7 +56,14 @@ export function searchReplays(
       terms = words.filter((word) => !name.includes(word))
     }
     if (!terms.length) return true
-    const description = [labels[e.outcome], e.direction, e.feedback, e.confidence, timestamp(e.time)]
+    const description = [
+      labels[e.outcome],
+      e.direction,
+      e.feedback,
+      e.duel?.movement,
+      e.confidence,
+      timestamp(e.time),
+    ]
       .join(' ')
       .toLowerCase()
     return terms.every((t) => description.includes(t))

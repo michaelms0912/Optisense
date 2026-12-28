@@ -333,6 +333,11 @@ export function useLibrary(
         async forget() {
           await sync?.forget()
           await dropStore(owner)
+          try {
+            localStorage.removeItem(storeName(owner) + '.dashboard')
+          } catch {
+            // Storage may be disabled on this device.
+          }
         },
       }
     },

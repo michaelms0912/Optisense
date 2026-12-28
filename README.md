@@ -20,6 +20,8 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 ## Check a replay
 
+On the homepage, scroll to **Check the ring** or pick a timestamp. Drag the divider to compare the original frame with the head estimate and a magnified view. Selecting a timestamp pauses scroll control. The timestamp buttons work with reduced motion and on smaller screens.
+
 Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Play it in slow motion or select a time in the clip index to inspect the head estimate. The sample has one scored flick and three other encounters. Its mouse settings are examples. Sample edits stay out of your history and your sensitivity results.
 
 **Flick breakdown** on the homepage uses a separate practice drill with 36 scripted flicks. Choose an outcome or step through the flicks with the arrows. Play at one-fifth speed or drag the slider to see the crosshair position at a particular time. The dashed ring shows the estimated head area. The head illustration stays fixed so you can compare the paths.
@@ -47,12 +49,19 @@ Hover over a heatmap point or use the arrows below the chart to inspect a flick.
 | N, P | Next or previous flick |
 | X | Exclude or restore the flick |
 | M, Z | Markers, 3× zoom |
+| T, F | Aim trail, fullscreen |
+
+The trail shows the crosshair relative to the moving head over the last 300 ms. It breaks across gaps. The detection percentage reflects track evidence, including sample count and consistency of apparent size. It cannot tell you whether a shot hit.
+
+**Auto bookmarks** selects distinct moments such as the largest overshoot and fastest accurate flick. **Play highlights** visits them in time order. Choose **Download clip** for a single annotated replay or **Download reel** for multiple bookmarks. The browser encodes a silent WebM locally at 0.5× speed, up to 720p at 30 fps. Export needs WebCodecs and VP8 encoding support.
 
 You can exclude or restore flicks even after a restart without reattaching the file. Reselect the original recording to play it, mark frames or run another scan.
 
 ## Review a duel
 
 Open **Duels** and select a time in the clip index. Alongside included flicks, the index can show an encounter when the detector tracks a target near the crosshair around a possible shot. This lets you review an angle you were already holding without counting it as a flick in the optimizer.
+
+In **Movement comparison**, choose a row to revisit its duels. The estimates use relative screen motion and your Swing or Hold tags. You can confirm or correct wide swings, close peeks, stationary holds, strafing duels, transfers and vertical adjustments. Tag crouch sprays by hand. **Confirmed only** uses your movement tags and marked transfers. **Unclassified** declines an estimate. Only included flicks count toward flick speed and accuracy.
 
 Scrub the whole recording or enter a time like `01:12.500` and press Enter. The standard white ammo counter in a 16:9 recording can provide jump points when the count drops by one. Cropped, shifted or obscured counters can leave gaps. Check the shot frame before marking it.
 
@@ -85,6 +94,8 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 ## Follow your progress
 
+**Customize dashboard** lets you move and hide overview sections on this device. The personal aim profile compares recorded skills at the same sensitivity. The fatigue timeline shows how the first, middle and final thirds of your flicks compare. The warm-up optimizer groups matching runs by warm-up minutes. Each duration needs at least two runs of 15 or more included flicks and 40 total. A lead of five accuracy points prompts another test when the available playing-time data is comparable.
+
 **How warmed up were you?** Give a recording a rating from 1 (cold) to 10 (fully warmed up), or leave it blank. In a batch, set the rating beside each filename. To change or clear it later, choose **History → Edit**. You don't need to reattach the recording.
 
 In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating leaves the score unchanged. A cold start or a repeated drop under similar conditions can prompt a retest before a sensitivity change. Open **Clip details** to add warm-up minutes and minutes played before the clip.
@@ -97,12 +108,14 @@ In **Progress**, compare flick accuracy at each warm-up rating. Each included fl
 
 - **Clip details** accepts map and agent names. Blank fields on import use names in the filename or a strong match between the current HUD and a labelled recording. Check guesses in **History → Edit**. Rotating minimaps, HUD changes and ambiguous matches can leave fields blank.
 - The preview checks resolution, frame rate and lighting. **Skip downtime** leaves out nearly blank or frozen frames, likely replay screens and long HUD disappearances. It preserves the video and timeline. Turn it off to scan unusual footage. Remaining time is estimated per recording.
-- **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
-- **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity.
+- **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability, fallen agent or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
+- **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity. **Correction history** shows the latest edits and labels per flick, the number of personal examples and matches awaiting review. Changing a label affects future scans. Demo and review-only sessions stay separate.
 - **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The checklist lasts for the current tab.
 - **Optimizer** plots results at tested sensitivities. It looks for conflicting evidence across runs and checks whether placement, movement or reaction time could explain misses.
 - **Progress** lists personal bests and offers a downloadable weekly report. Weeks begin on Monday in your local time zone.
 - **Tools** includes a sensitivity converter, mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
+
+When you choose a recording already in History, **Open saved results** reattaches the file without another scan. **Scan options → Check for updates** compares the detector build identifier with the website. Reload to use a new release. Saved sessions keep their previous results. The standalone build bundles its detector and works offline.
 
 ## CPU use
 
@@ -111,6 +124,8 @@ In **Progress**, compare flick accuracy at each warm-up rating. Each included fl
 | Eco (default) | Up to 20 frames/s | Paces work around playback speed with extra idle time. Pauses while its window or tab is hidden. |
 | Balanced | Up to 30 frames/s | Scans faster and samples more of a quick flick. |
 | Full | Every decoded frame | Gives the best time resolution with the highest workload. |
+
+**Scan options** can pause any quality level when the window loses focus. The browser requests hardware decoding when supported. Optional WebGL filtering checks outline colors in parallel and falls back to CPU on failure. Transferring pixels can outweigh the benefit on some systems. The scan displays an approximate frame buffer budget, excluding total browser memory, and an estimate of time remaining. Balanced and Full give extra idle time to slow batches and small CPUs.
 
 One worker analyzes 640-pixel-wide frames and exits when the job ends or you cancel. Video codecs may still decode intervening frames and use additional CPU threads or GPU resources. Eco has no fixed CPU cap. Pause, cancel or close the app before playing again. Recording overhead depends on your recorder.
 
@@ -122,7 +137,7 @@ Smoothness measures path efficiency. Shakiness, tracking and corrections use up 
 
 A local decision tree looks for links between misses and movement in earlier runs, then checks whether the same pattern recurs. Additional coaching rules cover limited history, directional differences and possible fatigue. A late drop in both score and control can prompt a break.
 
-Initial sensitivity adjustments require at least 30 comparable flicks, evidence in both directions and a clear imbalance. Changes are capped at 7.5% for these exploratory tests. Repeated trials can identify a better tested setting or range. The score weights accuracy at 50%, control at 20%, speed at 15% and timing consistency at 15%. Mode, DPI, resolution, polling rate, outline color and analysis quality must match. Confidence reflects available evidence. It cannot predict your chance of improving.
+Initial sensitivity adjustments require at least 30 comparable flicks, evidence in both directions and a clear imbalance. Changes are capped at 7.5% for these exploratory tests. Repeated trials can identify a better tested setting or range. **Training priority** changes how repeated tests rank settings. **Lock sensitivity** pauses recommendations and guided tests on this device until you unlock it. The stability score is 100 minus twice the population standard deviation of test scores for comparable runs at that setting. A high score means consistent performance and can occur even at low accuracy. The balanced session score weights accuracy at 50%, control at 20%, speed at 15% and timing consistency at 15%. Mode, DPI, resolution, polling rate, outline color and analysis quality must match. Confidence reflects available evidence. It cannot predict your chance of improving.
 
 ## Privacy and game boundaries
 

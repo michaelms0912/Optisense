@@ -8,13 +8,13 @@ The detector finds outlines at a working width of 640 pixels. It connects broken
 
 The classifier was fitted using 335 labeled gameplay stills, one frame from each of 120 ability demos, extra crops of difficult effects and objects, and generated shapes. An exclusion rectangle keeps visible players out of the negative examples in 38 demo frames. This covers four equipped abilities per agent across the 30 agents in the [reference list](../tools/detector/abilities.tsv). Alternate modes, every viewing angle and future updates are outside that coverage.
 
-### Current detector
+### Detector design
 
 For red outlines, a second model checks a neighborhood around strong color matches at several scales. It uses boosted decision trees to narrow the search to at most 48 windows. A small neural network ranks those windows using local brightness, color and edge measurements. The detector combines neighboring estimates, checks for a plausible body and merges the results with the contour detector. A strong head estimate can recover a broken outline. The second model uses [218 annotated training heads](../tools/detector/train-heads.tsv) from 214 frames, along with shifted examples, backgrounds and hard negatives found in the training images and ability demos. All fitting is offline.
 
 The yellow detector can join a faded crown to visible shoulders. A shape with a thin post between a wide top and base is unlikely to be a person. A final check keeps ring centers out of ignored regions. The tracker checks speed over multiple frames and looks for background motion across short gaps in a track. Moving targets on a stationary background and slow camera glides can otherwise look like flicks.
 
-The table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04115d) with this revision on the same inputs. A misplaced ring counts as an extra detection and a missed head.
+The historical table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04115d) with the detector before the new motion and distant-target checks on the same inputs. A misplaced ring counts as an extra detection and a missed head.
 
 | Check | Previous | Current |
 | --- | ---: | ---: |
@@ -31,7 +31,7 @@ The table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04
 
 On the marked red heads, precision was 66/67 (98.5%) and recall was 66/68 (97.1%). The motion fixture shifts each still by 96 pixels over 200 ms to bring the annotated head to the center. A match requires the correct direction, a landing within one frame of the stop and position within the annotated radius plus one pixel. The stricter scoring row also requires an included flick classified as accurate. Results matched at 20 and 30 fps. The synthetic trials cover three outline colors at 20, 30 and 60 fps, including diagonal motion, strafing, cuts, glides, sweeps, lamps and orbs.
 
-The player checks above informed tuning. The ability calibration images also contributed to fitting. These results describe the fixtures. Scripted movements lack real mouse acceleration, motion blur and target animation. There is no labeled real-match flick set or equivalent purple head-position set here.
+The player checks above informed tuning. The ability calibration images also contributed to fitting. These results describe the fixtures. Scripted movements lack real mouse acceleration, motion blur and target animation. The only labeled match below has one flick. There is no equivalent purple head-position set here.
 
 ### Distant yellow outlines
 
@@ -47,7 +47,23 @@ The [yellow stress check](../tools/detector/yellow.mjs) uses the same ten labele
 | Brightness at 70% and saturation at 62% | 10/10 |
 | Averaged color in 2 × 2 blocks | 9/10 |
 
-These are tuning checks. Repeated versions of one image provide no independent evidence about accuracy in new matches. The yellow-only motion sweep over the 120 ability demos produced zero scored flicks across 26,459 sampled frames. A zero count cannot establish that every ability was rejected on every frame.
+These are tuning checks. Repeated versions of one image provide no independent evidence about accuracy in new matches. The earlier yellow-only motion sweep over the 120 ability demos produced zero scored flicks across 26,459 sampled frames. A zero count cannot establish that every ability was rejected on every frame.
+
+### Match recording and flick timing
+
+Run `node tools/detector/replay.mjs --details` to evaluate the included match clip. For another video, use `node tools/detector/replay.mjs recording.mp4 labels.json --details`. The [example annotations](../tools/detector/sample-labels.json) use zero-based decoded frame indices, with x, y and radius specified at a width of 640 pixels. Label every visible head on every selected frame, including overlapping targets. A frame without a head label is counted as empty. Flick labels also specify direction. A head needs a center within the marked radius plus one pixel on the same frame. A flick must match that location, its direction and the landing time within one frame. Low-confidence flicks held for review are reported separately.
+
+The test samples every fifth frame of the 676-frame yellow-outline clip, including empty frames, and runs flick tracking on all frames. The new detector searches adjacent crop centers for small yellow shapes, uses the winning crop to place the marker and checks a narrow partial outline against the lower body. It also checks for isolated teammate markers, post-like silhouettes and motion inconsistent with a flick. This is a development check. The recording informed those changes and nearby frames are correlated.
+
+| Measurement | Matched | Extra | Missed | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Head positions before the crop refinements | 14 | 6 | 10 | 70.0% | 58.3% |
+| Head positions after the crop refinements | 20 | 3 | 4 | 87.0% | 83.3% |
+| Included flicks after the changes | 1 | 0 | 0 | 100% | 100% |
+
+In a separate import check, the original MOV yielded three encounters and one left flick at all quality settings. The landing was at 10.267 seconds in Full and Balanced, and 10.300 seconds in Eco. Flick duration ranged from 133 to 200 ms with sampling quality. The table above uses the silent MP4 bundled with the website.
+
+A single labeled flick cannot establish performance on new clips. The 36-flick practice drill tests scripted behavior. To check generalization, use separate, unedited recordings from additional players with varied outline colors and independent frame annotations. Keep the recordings local.
 
 ### Separate gameplay check
 
@@ -68,7 +84,7 @@ The 96% target remains unmet on this sample. Check the marker in slow motion, es
 
 ### Review labels and confidence
 
-High, medium and low are evidence bands based on the classifier margin, observations, gaps and scale changes. They are not probabilities. Low-confidence detections start excluded. On a later scan, one exact or two close rejected shapes can also flag a flick, unless a matching shape was labelled as an enemy. Matching considers up to 256 labelled shapes of the same outline color in saved history. These are compact edge and color measurements. The local classifier weights stay fixed. Restore a flick or label it as an enemy to include it. Use **Add a missed flick** for missed detections.
+High, medium and low are evidence bands based on the classifier margin, observations, gaps and scale changes. The displayed percentage combines the band with sampling density, continuity and head-size consistency during the approach. The scale is ordinal. It has no calibration against hit probability. Manual flicks and incomplete traces have no percentage. Low-confidence detections start excluded. On a later scan, one exact or two close rejected shapes can also flag a flick, unless a matching shape was labelled as an enemy. Matching considers up to 256 labelled shapes of the same outline color, starting with recently updated personal recordings. It skips sample and review-only sessions. Clear labels in Replays to remove them from future matching. These are compact edge and color measurements. The local classifier weights stay fixed. Restore a flick or label it as an enemy to include it. Use **Add a missed flick** for missed detections.
 
 ### Reproducing the image checks
 
@@ -86,7 +102,7 @@ python3 tools/detector/holdout.py ../optisense-holdout
 node --import tsx tools/detector/holdout.mjs ../optisense-holdout
 ```
 
-The ability video sweep sampled 26,459 frames from the 120 demos at 20 fps. The only event across the three colors occurred 3.6 seconds into Chamber’s Headhunter demo. The proposed ring at (331, 176) overlaps the visible red enemy’s head. The demos include actual players and have no ground truth for flicks, so this check cannot measure missed flicks. To compare a previous detector, pass a path to its standalone `vision.ts` as the second argument to `check.mjs` or `motion.mjs`. Keep its local imports in the same directory.
+The earlier ability video sweep sampled 26,459 frames from the 120 demos at 20 fps. The only event across the three colors occurred 3.6 seconds into Chamber’s Headhunter demo. The proposed ring at (331, 176) overlaps the visible red enemy’s head. The demos include actual players and have no ground truth for flicks, so this check cannot measure missed flicks. To compare a previous detector, pass a path to its standalone `vision.ts` as the second argument to `check.mjs` or `motion.mjs`. Keep its local imports in the same directory.
 
 The body filter weights are from the original fit in `c704605`. Candidate generation has changed since that fit. To refit with the current candidates, run `node --import tsx tools/detector/features.mjs ../optisense-frames` and then `python3 tools/detector/fit.py ../optisense-frames`. This replaces `src/personWeights.ts`. Recheck the measurements and replay fixtures before using new weights. The app ships only the fitted weights.
 

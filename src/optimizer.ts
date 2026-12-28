@@ -25,6 +25,9 @@ export interface Comparison {
   sensitivity: number
   sessions: number
   count: number
+  fullRuns: number
+  fullFlicks: number
+  stability: number | null
   accurate: number
   flickMs: number
   smoothness: number | null
@@ -42,6 +45,16 @@ export interface Recommendation {
 }
 
 type Events = readonly AimEvent[]
+// Accuracy, control, speed and consistency, respectively. Keep recorded session
+// scores on the same balanced scale even if the player's training goal changes.
+export const priorities = {
+  Balanced: [50, 20, 15, 15],
+  Accuracy: [70, 15, 5, 10],
+  Control: [40, 40, 5, 15],
+  Speed: [45, 10, 30, 15],
+} as const
+export type Priority = keyof typeof priorities
+
 const clamp = (value: number) => Math.min(100, Math.max(0, value))
 const mean = (values: number[]) =>
   values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : 0
@@ -52,7 +65,7 @@ const rate = (events: Events, outcome: AimEvent['outcome']) =>
   events.length ? (events.filter((e) => e.outcome === outcome).length * 100) / events.length : 0
 
 // Treat speed as a secondary signal. Frame timing and target distance both affect it.
-function performanceScore(events: Events) {
+function performanceScore(events: Events, priority: Priority = 'Balanced') {
   if (!events.length) return 0
   const times = events.map((e) => e.flickMs)
   const average = mean(times)
@@ -63,9 +76,50 @@ function performanceScore(events: Events) {
     e.smoothness === null || e.jitter === null ? [] : [(e.smoothness + 100 - e.jitter) / 2],
   )
   const accuracy = rate(events, 'accurate')
-  const base = 0.5 * accuracy + 0.15 * speed + 0.15 * consistency
+  const [aim, path, pace, timing] = priorities[priority]
+  const base = aim * accuracy + pace * speed + timing * consistency
   // Without any measured path, share the control weight among the other parts.
-  return control.length ? base + 0.2 * mean(control) : base / 0.8
+  return control.length ? (base + path * mean(control)) / 100 : base / (100 - path)
+}
+
+function thirds(events: Events) {
+  const ordered = [...events].sort((a, b) => a.time - b.time)
+  const size = Math.floor(events.length / 3)
+  return [ordered.slice(0, size), ordered.slice(size, -size), ordered.slice(-size)]
+}
+
+// The timeline and the recommendation must agree, even on out-of-order imports.
+function fatigueSignal(first: Events, last: Events) {
+  if (
+    first.length < 12 ||
+    last.at(-1)!.time - first[0].time < 120 ||
+    first.filter(measured).length < 8 ||
+    last.filter(measured).length < 8
+  )
+    return null
+  return (
+    performanceScore(first) - performanceScore(last) >= 10 &&
+    (mean(known(last, 'jitter')) - mean(known(first, 'jitter')) >= 8 ||
+      mean(known(first, 'smoothness')) - mean(known(last, 'smoothness')) >= 8)
+  )
+}
+
+export function fatigueTimeline(session: Session) {
+  const { events } = included(session)
+  if (events.length < 9) return { signal: null, segments: [] }
+  const parts = thirds(events)
+  return {
+    signal: fatigueSignal(parts[0], parts[2]),
+    segments: parts.map((part) => ({
+      start: part[0],
+      end: part.at(-1)!.time,
+      accuracy: Math.round(rate(part, 'accurate')),
+      score: Math.round(performanceScore(part)),
+      count: part.length,
+      smoothness: part.some(measured) ? Math.round(mean(known(part, 'smoothness'))) : null,
+      jitter: part.some(measured) ? Math.round(mean(known(part, 'jitter'))) : null,
+    })),
+  }
 }
 
 export function summarize(events: Events): Summary {
@@ -74,18 +128,9 @@ export function summarize(events: Events): Summary {
   const reaction = events.flatMap((e) => (e.reactionMs === null ? [] : [e.reactionMs]))
   let fatigue = false
   if (events.length >= 36) {
-    const ordered = [...events].sort((a, b) => a.time - b.time)
-    const size = Math.floor(events.length / 3)
-    const first = ordered.slice(0, size)
-    const last = ordered.slice(-size)
+    const [first, , last] = thirds(events)
     // A score drop alone can reflect harder targets. Require deteriorating control too.
-    fatigue =
-      ordered[ordered.length - 1]!.time - ordered[0]!.time >= 120 &&
-      first.filter(measured).length >= 8 &&
-      last.filter(measured).length >= 8 &&
-      performanceScore(first) - performanceScore(last) >= 10 &&
-      (mean(known(last, 'jitter')) - mean(known(first, 'jitter')) >= 8 ||
-        mean(known(first, 'smoothness')) - mean(known(last, 'smoothness')) >= 8)
+    fatigue = fatigueSignal(first, last) === true
   }
   return {
     count: events.length,
@@ -133,7 +178,11 @@ export function matched(current: Session, history: Session[]) {
     )
 }
 
-export function compare(current: Session, history: Session[]): Comparison[] {
+export function compare(
+  current: Session,
+  history: Session[],
+  priority: Priority = 'Balanced',
+): Comparison[] {
   const groups = new Map<number, Session[]>()
   for (const session of matched(current, history)) {
     const group = groups.get(session.sensitivity) ?? []
@@ -143,20 +192,26 @@ export function compare(current: Session, history: Session[]): Comparison[] {
   return [...groups]
     .map(([sensitivity, group]) => {
       const repeats = group.filter((s) => s.events.length >= 15)
-      const qualified = repeats.length >= 2 && repeats.reduce((n, s) => n + s.events.length, 0) >= 40
+      const fullFlicks = repeats.reduce((n, s) => n + s.events.length, 0)
+      const qualified = repeats.length >= 2 && fullFlicks >= 40
       const events = group.flatMap((s) => s.events)
       const smoothness = known(events, 'smoothness')
       // Pool descriptive stats. Score full trials equally so neither one long match
       // nor a handful of short clips can determine the winner of a repeated test.
-      const score = Math.round(
-        mean((qualified ? repeats : group).map((s) => performanceScore(s.events))),
-      )
+      const scores = (qualified ? repeats : group).map((s) => performanceScore(s.events, priority))
+      const average = mean(scores)
+      // Scores lie in [0, 100], so their population deviation cannot exceed 50.
+      // Consistency is independent of how high the scores are.
+      const spread = Math.sqrt(mean(scores.map((s) => (s - average) ** 2)))
       return {
         sensitivity,
         sessions: group.length,
         count: events.length,
+        fullRuns: repeats.length,
+        fullFlicks,
+        stability: qualified ? Math.round(clamp(100 - 2 * spread)) : null,
         qualified,
-        score,
+        score: Math.round(average),
         accurate: Math.round(rate(events, 'accurate')),
         flickMs: Math.round(mean(events.map((e) => e.flickMs))),
         smoothness: smoothness.length ? Math.round(mean(smoothness)) : null,
@@ -317,7 +372,11 @@ function checkReadiness(current: Session, trials: Session[]) {
   }
 }
 
-export function recommend(current: Session, history: Session[]): Recommendation {
+export function recommend(
+  current: Session,
+  history: Session[],
+  priority: Priority = 'Balanced',
+): Recommendation {
   current = included(current)
   if (current.reviewOnly)
     return {
@@ -367,7 +426,7 @@ export function recommend(current: Session, history: Session[]): Recommendation 
 
   const caution = checkReadiness(current, trials)
   if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
-  const qualified = compare(current, history).filter((row) => row.qualified)
+  const qualified = compare(current, history, priority).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
   if (baseline && qualified.length >= 2) {
     // When two disjoint bands tie, prefer the one containing the current setting.
@@ -379,7 +438,10 @@ export function recommend(current: Session, history: Session[]): Recommendation 
     const keep = best.score - baseline.score <= 3
     // Compare scores at the same precision as the baseline. Mixed trials
     // cannot establish a supported range, even when the mean looks better.
-    if (!keep && winners.some((s) => Math.round(performanceScore(s.events)) <= baseline.score)) {
+    if (
+      !keep &&
+      winners.some((s) => Math.round(performanceScore(s.events, priority)) <= baseline.score)
+    ) {
       return result(
         'The leading setting had mixed results. Repeat both settings before switching.',
         current.sensitivity,
