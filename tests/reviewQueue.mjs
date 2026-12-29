@@ -35,11 +35,18 @@ try {
       flick(5, { confidence: 'low', ignored: true }),
     ],
   })
+  // A completely excluded clip still needs an entry point, even when another
+  // recording is selected and there is no attached video for either one.
+  const excluded = session(2, {
+    date: row.date - 1,
+    name: 'Unscored.mp4',
+    events: [flick(8, { confidence: 'low', ignored: true })],
+  })
   await page.goto(site.url)
   await page.locator('[data-restore]').setInputFiles({
     name: 'queue.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ app: 'optisense', version: 1, sessions: [row] })),
+    buffer: Buffer.from(JSON.stringify({ app: 'optisense', version: 1, sessions: [row, excluded] })),
   })
   await click('Overview')
   await click('Check flagged flicks')
@@ -50,6 +57,18 @@ try {
   await panel.getByText(/00:02\.000/).waitFor()
   await click('History')
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('flagged')
+  await click('Check 1 flagged flick')
+  await progress('0 of 1 reviewed')
+  await panel.getByText(/00:08\.000/).waitFor()
+  await click('Overview')
+  await page.getByText('No flicks included', { exact: true }).waitFor()
+  await click('Check flagged flicks')
+  await progress('0 of 1 reviewed')
+  await click('Map object')
+  await progress('0 included · 1 excluded')
+  await click('History')
+  await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('flagged')
+  assert.equal(await page.locator('.sessionList tbody tr').count(), 1)
   await click('Check 3 flagged flicks')
   await progress('0 of 3 reviewed')
   await click('Back to all flicks')
