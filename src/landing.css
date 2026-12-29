@@ -1090,3 +1090,45 @@ main.startPage {
     font-size: 15px;
   }
 }
+
+.recordHelp,
+.resumeSession {
+  margin-top: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--hint);
+  letter-spacing: -0.01em;
+}
+.recordHelp {
+  min-height: 38px;
+}
+.recordHelp span,
+.resumeSession b {
+  margin-left: 6px;
+  color: var(--lime);
+}
+.resumeSession {
+  display: inline-grid;
+  gap: 5px;
+  text-align: left;
+  padding: 4px 0 4px 16px;
+  border-left: 2px solid var(--lime);
+}
+.resumeSession small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.resumeSession:hover {
+  color: var(--lime);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .resumeSession {
+    animation: sessionEnter 0.52s var(--settle) both;
+  }
+  @keyframes sessionEnter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}

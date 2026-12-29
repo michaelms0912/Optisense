@@ -116,3 +116,59 @@ export function overlap(a: Replay, b: Replay) {
 }
 
 export const mediaLanding = ({ session, event }: Replay) => (session.timeOrigin ?? 0) + event.time
+
+// Prefer the closest match, then more recent attempts. Sort by starting
+// distance within each direction so long histories don't require all pairs.
+export function beforeAfter(all: Replay[]) {
+  let pair: [Replay, Replay] | undefined
+  let gap = Infinity
+  type Candidate = { row: Replay; start: number; time: number; sensitivity: number }
+  const groups = new Map<string, Candidate[]>()
+  for (const row of all) {
+    const { session: s, event: e } = row
+    if (s.demo || s.reviewOnly || e.ignored || (e.feedback && e.feedback !== 'enemy')) continue
+    const start = distance(row)
+    if (start === undefined) continue
+    const key = [s.mode, s.dpi, s.width, s.height, s.polling, s.quality, s.color, e.direction].join('/')
+    const rows = groups.get(key) ?? []
+    rows.push({ row, start, time: playedAt(s), sensitivity: s.sensitivity })
+    groups.set(key, rows)
+  }
+  for (const rows of groups.values()) {
+    rows.sort((a, b) => a.start - b.start || a.time - b.time)
+    let nearest: Candidate[] = []
+    for (const current of rows) {
+      const match = nearest.find((r) => r.time !== current.time && r.sensitivity !== current.sensitivity)
+      // The closest row may share a date or a setting with the next one.
+      // For either conflict, keep the closest alternatives with two distinct
+      // values of the other field. At most one of those can also conflict.
+      const times = new Set<number>()
+      const settings = new Set<number>()
+      nearest = [
+        current,
+        ...nearest.filter((r) => {
+          const bySetting = r.sensitivity !== current.sensitivity && times.size < 2 && !times.has(r.time)
+          const byDate = r.time !== current.time && settings.size < 2 && !settings.has(r.sensitivity)
+          if (bySetting) times.add(r.time)
+          if (byDate) settings.add(r.sensitivity)
+          return bySetting || byDate
+        }),
+      ]
+      if (!match) continue
+      const delta = current.start - match.start
+      if (delta > 0.03) continue
+      const a = match.row,
+        b = current.row
+      const next: [Replay, Replay] = playedAt(a.session) < playedAt(b.session) ? [a, b] : [b, a]
+      if (
+        !pair ||
+        delta < gap ||
+        (delta === gap && playedAt(next[1].session) > playedAt(pair[1].session))
+      ) {
+        pair = next
+        gap = delta
+      }
+    }
+  }
+  return pair
+}

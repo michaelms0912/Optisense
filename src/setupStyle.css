@@ -208,3 +208,55 @@ dialog:has(.manual) {
     padding-inline: 11px;
   }
 }
+.liveScan {
+  display: grid;
+  gap: 10px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.liveScan b {
+  color: var(--lime);
+  font:
+    13px Plex,
+    monospace;
+}
+.liveScan div:nth-child(2) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+.liveScanBar {
+  height: 7px;
+  position: relative;
+  background: var(--line);
+}
+.liveScanBar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #838b94;
+}
+.liveScanBar i + i {
+  background: var(--lime);
+}
+.liveScan small {
+  font-size: 12px;
+}
+.benchRow {
+  display: grid;
+  gap: 6px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.benchRow span {
+  color: var(--lime);
+}
+.benchRow small {
+  color: var(--hint);
+  font-size: 13px;
+}
+.benchmark progress {
+  max-width: 100%;
+  margin: 12px 12px 0 0;
+}

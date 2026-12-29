@@ -96,7 +96,22 @@ export interface Settings {
   quality: 'eco' | 'balanced' | 'full'
   ignore?: Area[]
 }
+/** A detector decision about a track, before any user corrections. */
+export interface AuditEntry {
+  start: number
+  end: number
+  time: number
+  x: number
+  y: number
+  frames: number
+  accepted: boolean
+  reason: string
+  signature?: string
+  feedback?: AimEvent['feedback']
+}
 export interface Session extends Settings {
+  audit?: AuditEntry[]
+  omittedTracks?: number
   id: string
   name: string
   date: number // Unix ms, when the analysis was saved

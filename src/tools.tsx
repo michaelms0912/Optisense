@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Settings } from './types'
 import { AccentChoices, MousePhoto, useAppearance, saveAppearance } from './appearance'
 import { convertSensitivity, padFit, standardSight, yaw, type Game, type Sight } from './toolModel'
+import { Benchmark } from './benchmarkView'
 import './tools.css'
 
 const games = Object.keys(yaw) as Game[]
@@ -463,6 +464,7 @@ export function Tools({ settings }: { settings: Settings }) {
     <div className="aimTools">
       <Converter settings={settings} />
       <Appearance />
+      <Benchmark />
       {__WEB__ && <Offline />}
     </div>
   )

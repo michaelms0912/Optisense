@@ -1,6 +1,8 @@
 import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Hint, Picker } from './charts'
 import { Reports } from './reports'
+import { mapPatterns } from './aimHistory'
+import { PatternTable } from './patterns'
 import { playedAt, reach, sens, shortDate } from './data'
 import { included, summarize } from './optimizer'
 import type { Session } from './types'
@@ -356,6 +358,7 @@ export function Progress({
         </details>
       </section>
       <Reports key={picked} rows={rows} mode={picked} choose={choose} minimum={ENOUGH} />
+      <MapInsights rows={rows} choose={choose} />
       <section className="notes" aria-labelledby="warmup-heading">
         <h2 id="warmup-heading">Accuracy by warm-up rating</h2>
         <p>
@@ -379,5 +382,74 @@ export function Progress({
         ))}
       </section>
     </>
+  )
+}
+
+function MapInsights({ rows, choose }: { rows: ProgressRow[]; choose: (s: Session) => void }) {
+  const maps = useMemo(() => mapPatterns(rows.map((row) => row.session)), [rows])
+  const [selected, pick] = useState('')
+  const map = maps.find((m) => m.label === selected) ?? maps[0]
+  return (
+    <div className="halves mapPatterns">
+      <section>
+        <div className="cardtitle">
+          <h2>Map patterns</h2>
+          {map && (
+            <Picker
+              label="Map patterns"
+              options={maps.map((m) => m.label)}
+              value={map.label}
+              change={pick}
+            />
+          )}
+        </div>
+        {!map ? (
+          <p>Add a map in History to compare your accuracy on stairs, ramps and other angles.</p>
+        ) : (
+          <>
+            <p>
+              {map.clips.length} {map.clips.length === 1 ? 'recording' : 'recordings'} · All dates and
+              settings in this mode. Tag terrain and the angle you held or swung in Duels.
+            </p>
+            <PatternTable label="Terrain" rows={map.terrain} />
+            <PatternTable label="Engagement" rows={map.engagement} />
+            <details>
+              <summary>Open a recording</summary>
+              {[...map.clips].reverse().map((s) => (
+                <button key={s.id} className="openWeekClip" onClick={() => choose(s)}>
+                  <span className="truncate">{s.name}</span>
+                  <span>{shortDate(playedAt(s))}</span>
+                </button>
+              ))}
+            </details>
+          </>
+        )}
+      </section>
+      {map && (
+        <section>
+          <h2>Angles and elevation</h2>
+          {map.height.length ? (
+            <>
+              <PatternTable label="Angle" rows={map.angle} />
+              <PatternTable label="Aim height" rows={map.height} />
+              <p>
+                Angles use the starting position of the target. Wide starts 20% of the screen width from
+                center. Height measures your crosshair above or below the target in head radii. Only tags
+                identify terrain.
+              </p>
+            </>
+          ) : (
+            <p>
+              This map has no measured starting positions. Analyze another recording to compare higher
+              and lower targets.
+            </p>
+          )}
+          <p>
+            Comparisons highlight accuracy gaps of ten points or more, with at least five flicks in each
+            group.
+          </p>
+        </section>
+      )}
+    </div>
   )
 }

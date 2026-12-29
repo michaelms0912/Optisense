@@ -178,3 +178,160 @@
     grid-column: 1 / -1;
   }
 }
+
+.labCursor {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed var(--sub);
+  pointer-events: none;
+}
+.labCursor span {
+  position: absolute;
+  left: -1px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid white;
+  background: var(--base);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.curveDetail dt,
+.labRecordingHeader,
+.labDaily > div,
+.labResults td button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.labRecordingHeader,
+.labDaily > div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.labDaily,
+.labMovement details {
+  margin-top: 10px;
+}
+.labDaily {
+  max-height: 180px;
+  overflow: auto;
+}
+.labDaily summary,
+.labMovement summary,
+.labResults td button {
+  color: var(--lime);
+}
+.labDaily > div {
+  font-variant-numeric: tabular-nums;
+  padding-top: 9px;
+  font-size: 13px;
+  color: var(--hint);
+}
+.labEstimate,
+.labMovement {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 20px;
+}
+main :is(.labEstimate, .labMovement) p {
+  font-size: 14px;
+  margin-top: 9px;
+  color: var(--hint);
+}
+.labEstimate output {
+  font:
+    500 13px/1.75 Plex,
+    monospace;
+  color: var(--hint);
+}
+.labEstimate output b,
+.labMovement strong {
+  color: white;
+  font-weight: 560;
+}
+.labEstimate input {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  height: 30px;
+  cursor: pointer;
+}
+.labEstimate h3,
+.labMovement h3,
+.labRecordings h3 {
+  font-size: 16px;
+  font-weight: 575;
+}
+.labResults tbody tr {
+  cursor: pointer;
+}
+.labResults tbody tr[data-selected='true'] {
+  background: color-mix(in srgb, var(--lime) 5%, transparent);
+}
+.labResults :is(td, th):first-child {
+  padding-left: 9px;
+}
+.labResults button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.labRecordings ul {
+  margin: 10px 0 0;
+  max-height: 340px;
+  overflow: auto;
+  list-style: none;
+  padding: 0;
+}
+.labRecordings li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 125px 78px auto;
+  column-gap: 18px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.labRecordings .labRecordingHeader span,
+.labRecordings li span,
+.labRecordings li small {
+  font-size: 13px;
+  color: var(--hint);
+}
+.labRecordings li strong {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-bottom: 5px;
+  font-weight: 530;
+}
+.labRecordings li .link {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .labRecordings li {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .labRecordings li > div {
+    grid-column: 1 / -1;
+  }
+  .labRecordings li .link {
+    min-height: 32px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .curvePlot > svg {
+    animation: plotDraw 0.55s ease-out both;
+  }
+  .curvePlot button {
+    transition: top 0.35s var(--settle);
+  }
+  .labRecordings {
+    animation: appear 0.25s ease-out;
+  }
+}
+.labResults > .scroll {
+  max-height: 440px;
+}
+.labMovement h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

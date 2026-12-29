@@ -18,7 +18,7 @@ try {
   const footage = page.locator('.footage')
   const start = button('Start comparison')
   const cues = footage.locator('.cueList button')
-  const stamps = ['00:00.433', '00:03.000', '00:05.983', '00:10.267']
+  const stamps = ['00:00.433', '00:03.000', '00:06.067', '00:10.267']
   const time = page.locator('.footageTime')
   const range = label('Compare recording with head estimate')
   const scrollTo = (target) =>

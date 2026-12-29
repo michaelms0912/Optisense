@@ -4,6 +4,7 @@ import { colors, fingerprint, labels, playedAt, recordingTypes, sens, shortDate 
 import { estimateHead } from './trace'
 import { CustomCrosshair } from './tools'
 import {
+  beforeAfter,
   distance,
   mediaLanding,
   overlap,
@@ -378,6 +379,7 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
   const [pins, pin] = useState<string[]>([])
   const comparison = useRef<HTMLDivElement>(null)
   const all = useMemo(() => replayIndex(history), [history])
+  const pair = useMemo(() => beforeAfter(all), [all])
   const rows = useMemo(
     () => searchReplays(all, query, outcome, direction, status),
     [all, query, outcome, direction, status],
@@ -415,14 +417,32 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
       <div className="comparisonTop" tabIndex={-1} ref={comparison}>
         <div className="browseActions">
           <h2>Compare flicks</h2>
+          {!a && pair && (
+            <button className="smallBtn" onClick={() => pin(pair.map((row) => row.id))}>
+              Compare before and after
+            </button>
+          )}
           {a && (
             <button className="smallBtn" onClick={() => pin([])}>
               Clear comparison
             </button>
           )}
         </div>
+        {a && b && pair && a.id === pair[0].id && b.id === pair[1].id && (
+          <p className="pairSummary">
+            Before · {shortDate(playedAt(a.session))} · {sens(a.session.sensitivity)} → After ·{' '}
+            {shortDate(playedAt(b.session))} · {sens(b.session.sensitivity)}.{' '}
+            {Math.abs(b.event.flickMs - a.event.flickMs)} ms difference in flick time. A single pair
+            can’t establish a better setting.
+          </p>
+        )}
         {!a ? (
-          <p>Choose two flicks to watch them side by side. Each replay pauses at its landing.</p>
+          <p>
+            Choose two flicks to watch side by side.{' '}
+            {pair
+              ? 'Before and after pairs two settings by direction and starting distance, regardless of the outcome.'
+              : 'To unlock before and after, record similar flicks at a second sensitivity with the same setup.'}
+          </p>
         ) : !b ? (
           <>
             <ClipInfo row={a} />
@@ -463,8 +483,8 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           review
         </summary>
         <p>
-          Replays keeps your latest labels and corrections. To change one, open its flick. Clear a label
-          to remove that example from future scans.
+          Open a flick in Replays to change its label or correction. Labels for rejected tracks are in
+          the recording’s Detection audit. Clear a label to remove that example from future scans.
         </p>
         <div className="browseActions">
           <button

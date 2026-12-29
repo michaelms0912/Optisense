@@ -1,7 +1,9 @@
 import { flickDirection } from './fixes'
 import { HeadSearch } from './headSearch'
 import { PersonFilter } from './person'
-import type { Area, Color, DetectedEvent, Encounter, HeadSample } from './types'
+import { OutlineCalibration } from './outlineCalibration'
+import { bodyMatches, verifiedBody } from './bodyEvidence'
+import type { Area, AuditEntry, Color, DetectedEvent, Encounter, HeadSample } from './types'
 
 // Subtracting fractional frame timestamps can move an exact boundary by a
 // few ulps, e.g. 0.55 - 0.2 > 0.35. One nanosecond is below decoder precision.
@@ -11,7 +13,7 @@ const FOLLOW_UP = 0.35
 
 // Distances in the detector are expressed in a 640-pixel-wide reference frame.
 export interface Head {
-  staticScene?: boolean
+  cameraShare?: number
   score?: number
   signature?: string
   x: number
@@ -19,6 +21,10 @@ export interface Head {
   radius: number
   t: number
 }
+
+/** One decision per rejected track or measured landing. Positions are
+ * normalized frame coordinates and timestamps are in recording seconds. */
+export type DetectionDecision = Omit<AuditEntry, 'feedback'>
 
 function distance(a: Head, b: Head): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
@@ -63,12 +69,18 @@ function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: H
 // survive. A 2px cell also bridges small holes left by video compression.
 export class Outlines {
   private readonly search = new HeadSearch()
+  private readonly calibration = new OutlineCalibration()
+  obscured = false
   private cells = new Uint8Array(0)
   private core = new Uint8Array(0)
   private seeds = new Uint32Array(0)
   private pixelCounts = new Uint16Array(0)
   private yellowCounts = new Uint16Array(0)
+  private fadedMask = new Uint8Array(0)
+  private fadedCounts = new Uint16Array(0)
   private queue = new Uint32Array(0)
+  private rowLeft = new Int32Array(0)
+  private rowRight = new Int32Array(0)
   private blocked = new Uint8Array(0)
   private size = ''
   private readonly ignore: readonly Area[]
@@ -111,26 +123,55 @@ export class Outlines {
       this.pixelCounts = new Uint16Array(rows * cols)
       this.queue = new Uint32Array(rows * cols)
     }
+    if (this.rowLeft.length !== rows) {
+      this.rowLeft = new Int32Array(rows)
+      this.rowRight = new Int32Array(rows)
+    }
     if (this.size !== w + 'x' + h) {
       this.size = w + 'x' + h
       this.block(w, h, step, cols, rows)
     }
     const yellow = color === 'yellow'
-    if (yellow && this.yellowCounts.length !== rows * cols)
+    if (yellow && this.yellowCounts.length !== rows * cols) {
       this.yellowCounts = new Uint16Array(rows * cols)
+      this.fadedMask = new Uint8Array(rows * cols)
+      this.fadedCounts = new Uint16Array(rows * cols)
+    }
     const { cells, core, seeds, pixelCounts, yellowCounts, blocked } = this
+    const profile = this.calibration
+    this.obscured = profile.obscured(t, rgba, w, h, blocked, step, cols)
+    if (this.obscured) return []
+    // The GPU only discards pixels outside the widest of these limits.
+    // Preserve the original hue tests and keep washed-out map colors
+    // from becoming red seeds simply because the scene is dark.
+    const shade = profile.shadow
+    const faded = profile.attenuation
+    const floor = yellow ? 54 : color === 'red' ? 90 - 14 * shade : 90 - 18 * shade
+    const purpleFloor = 130 - 34 * shade
+    const redLight = 155 - 30 * shade - 19 * faded
+    const redChroma = 70 - 14 * faded
+    const purpleLight = 150 - 36 * shade - 16 * faded
+    const purpleRed = 125 - 29 * shade - 18 * faded
+    const yellowChroma = 27 - 5 * faded
     let starts = 0
     cells.fill(0)
     if (color !== 'purple') core.fill(0)
-    if (yellow) yellowCounts.fill(0)
+    if (yellow) {
+      yellowCounts.fill(0)
+      this.fadedMask.fill(0)
+      this.fadedCounts.fill(0)
+    }
     pixelCounts.fill(0)
     const x0 = Math.floor(0.08 * w),
       y0 = Math.floor(0.13 * h),
       y1 = Math.ceil(0.84 * h)
     let count = 0,
+      vivid = 0,
+      faint = 0,
       weak = 0,
       yellowAnchors = 0,
-      yellowPixels = 0
+      yellowPixels = 0,
+      fadedPixels = 0
     for (let y = y0; y < y1; y++) {
       const row = (Math.floor(y / step) + 1) * cols + 1
       for (let x = x0, i = (y * w + x0) * 4; x < w - x0; x++, i += 4) {
@@ -139,7 +180,7 @@ export class Outlines {
         const r = rgba[i],
           g = rgba[i + 1],
           b = rgba[i + 2]
-        if (r < (yellow ? 54 : 90) || rgba[i + 3] < 128) continue
+        if (r < floor || rgba[i + 3] < 128) continue
         if (yellow) {
           // Keep the bright contour independent. Weak yellow can blend into
           // a tan wall, or disappear entirely under fixed RGB cutoffs after
@@ -155,37 +196,59 @@ export class Outlines {
           const index = row + Math.floor(x / step)
           if (blocked[index]) continue
           const strong = bright && light >= 125 && chroma > 54
-          const anchor = narrow && chroma >= 27 && skew < 0.36 * chroma
+          const anchor = narrow && chroma >= yellowChroma && skew < 0.36 * chroma
+          if (strong || (chroma >= 27 && anchor)) vivid++
+          else if (chroma >= 22 && skew < 0.36 * chroma) faint++
           if ((strong || anchor) && !((cells[index] | core[index]) & 2)) seeds[starts++] = index
           if (bright) {
             cells[index] |= strong ? 3 : 1
             pixelCounts[index]++
             if (strong) count++
           }
+          // Separate faint connections from the compact contour. Otherwise
+          // a tan wall can shift the crown or merge it with another shape.
           if (narrow) {
-            core[index] |= anchor ? 3 : 1
-            yellowCounts[index]++
-            yellowPixels++
-            if (anchor) yellowAnchors++
+            const bits = anchor ? 3 : 1
+            this.fadedMask[index] |= bits
+            this.fadedCounts[index]++
+            fadedPixels++
+            if (chroma >= yellowChroma) {
+              core[index] |= bits
+              yellowCounts[index]++
+              yellowPixels++
+              if (anchor) yellowAnchors++
+            }
           }
           continue
         }
         const matches =
           color === 'red'
             ? r - g > 27 && r - b > 16 && Math.abs(g - b) < 85
-            : b >= 130 && r - g > 32 && b - g > 50
+            : b >= purpleFloor && r - g > 32 && b - g > 50
         if (matches) {
           const index = row + Math.floor(x / step)
           if (blocked[index]) continue
           // Keep weak boundary pixels connected after compression, but require
           // some distinctly colored outline within each component. Raising the
           // threshold on every pixel fragments large skins into small targets.
-          const strong =
-            color === 'red'
-              ? (r >= 155 && r - Math.max(g, b) >= 70) ||
-                // A dark but saturated edge survives shadow and compression.
-                (r >= 110 && r - Math.max(g, b) >= 59 && r > 2 * Math.max(g, b))
-              : r >= 125 && b >= 150 && r - g > 35 && b - g > 54
+          let strong: boolean
+          if (color === 'red') {
+            const other = Math.max(g, b)
+            const chroma = r - other
+            const bright = (r >= 155 && chroma >= 70) || (r >= 110 && chroma >= 59 && r > 2 * other)
+            const saturated = chroma >= 0.42 * r && chroma >= 48
+            if (bright) vivid++
+            else if (saturated) faint++
+            strong =
+              bright ||
+              (saturated &&
+                ((r >= redLight && chroma >= redChroma) ||
+                  (r >= 110 - 28 * shade && chroma >= 59 - 10 * faded && r > 2 * other)))
+          } else {
+            if (r >= 125 && b >= 150 && r - g > 35 && b - g > 54) vivid++
+            else faint++
+            strong = r >= purpleRed && b >= purpleLight && r - g > 35 && b - g > 54
+          }
           if (strong && !(cells[index] & 2)) seeds[starts++] = index
           cells[index] |= strong ? 3 : 1
           // On warm scenery a thin enemy outline can merge with an entire
@@ -199,12 +262,26 @@ export class Outlines {
     }
     // A full-screen flash or tint cannot yield reliable positions.
     const limit = w * h * 0.12
-    if (count > limit || (count < 6 && yellowAnchors < 6)) return []
+    if (count > limit) {
+      this.obscured = true
+      return []
+    }
+    profile.observeEdges(faint, vivid, w * h)
+    if (count < 6 && yellowAnchors < 6) return []
 
     const heads: Head[] = []
     if (count >= 6) this.components(heads, starts, rgba, w, h, color, t, step, cols, cells, false)
     if (color === 'red' || (yellowAnchors >= 6 && yellowPixels <= limit))
       this.components(heads, starts, rgba, w, h, color, t, step, cols, core, true)
+    // Only use the broader mask to recover unresolved, washed-out players.
+    // It must not displace a compact head estimate from either previous pass.
+    if (yellowAnchors >= 6 && fadedPixels > yellowPixels && fadedPixels <= limit) {
+      const recovered: Head[] = []
+      this.components(recovered, starts, rgba, w, h, color, t, step, cols, this.fadedMask, true)
+      for (const head of recovered)
+        if (!heads.some((other) => distance(other, head) < 3 * Math.max(other.radius, head.radius)))
+          heads.push(head)
+    }
     // Recover interrupted red contours using a second, local head model.
     // Flat, saturated contours are already well resolved. A handful of
     // compression artifacts must not switch the model on and off at the
@@ -504,7 +581,8 @@ export class Outlines {
   ) {
     const { seeds, queue } = this
     const narrowYellow = color === 'yellow' && strict
-    const pixelCounts = narrowYellow ? this.yellowCounts : this.pixelCounts
+    const faded = cells === this.fadedMask
+    const pixelCounts = faded ? this.fadedCounts : narrowYellow ? this.yellowCounts : this.pixelCounts
     const rows = cells.length / cols
     const scale = 640 / w
     const unit = step * scale
@@ -563,7 +641,7 @@ export class Outlines {
       // accepting a head smaller than the normal two-pixel radius.
       if (
         color === 'yellow' &&
-        !strict &&
+        !faded &&
         height < unit / 0.073 &&
         height >= 10 &&
         width <= height &&
@@ -580,7 +658,9 @@ export class Outlines {
         }
         const x = Math.round((sum * step) / count)
         const candidate = this.distantYellow(rgba, w, h, x, (top - 1) * step, width, height, t)
-        if (candidate) this.retain(heads, candidate)
+        // A weak contour alone needs stronger evidence from the body crop
+        // than a bright rim, especially around small effects.
+        if (candidate && (!narrowYellow || (candidate.score ?? 0) >= 6)) this.retain(heads, candidate)
         continue
       }
       if (
@@ -642,10 +722,16 @@ export class Outlines {
         waistRight = 0,
         baseLeft = cols,
         baseRight = 0
+      const { rowLeft, rowRight } = this
+      rowLeft.fill(cols, top, bottom + 1)
+      rowRight.fill(0, top, bottom + 1)
       for (let j = 0; j < n; j++) {
         const cell = queue[j]
-        const depth = (Math.floor(cell / cols) - top) / (bottom - top)
+        const row = Math.floor(cell / cols)
+        const depth = (row - top) / (bottom - top)
         const x = cell % cols
+        rowLeft[row] = Math.min(rowLeft[row], x)
+        rowRight[row] = Math.max(rowRight[row], x)
         if (depth >= 0.35 && depth <= 0.7) {
           waistLeft = Math.min(waistLeft, x)
           waistRight = Math.max(waistRight, x)
@@ -674,6 +760,33 @@ export class Outlines {
       const crown = last - first + 1
       const base = baseRight - baseLeft + 1
       const waist = waistRight - waistLeft + 1
+      if (height >= 40) {
+        // A deployable can have a box that resembles a head and shoulders
+        // above a narrow stalk and a wide foot. Its stalk can be missed if
+        // the whole lower body is summarized as just one bounding box.
+        let stalk = 0,
+          longest = 0,
+          panels = 0
+        const depth = bottom - top
+        for (let y = top + Math.ceil(depth * 0.35); y < bottom; y++) {
+          const span = rowRight[y] - rowLeft[y] + 1
+          if (span > 0 && span * unit <= height * 0.16 && span * 2 <= Math.min(waist, base))
+            longest = Math.max(longest, ++stalk)
+          else stalk = 0
+          // Long parallel edges without a leg seam, under a broad cap,
+          // are common on stacked signs. Spare a split stance and broken
+          // partial outlines even if they share the same bounding box.
+          if (rowLeft[y] !== left || rowRight[y] !== right) continue
+          let x = left + 2
+          while (x <= right - 2 && !pixelCounts[y * cols + x]) x++
+          if (x > right - 2) panels++
+        }
+        if (
+          longest >= depth * 0.18 ||
+          (panels >= depth * 0.53 && crown * unit >= height * 0.2 && crown * unit >= width * 0.62)
+        )
+          continue
+      }
       if (
         shaftBands === 0b1111 &&
         ((shaft * unit <= height * 0.14 && crown >= shaft * 1.6 && base >= shaft * 1.6) ||
@@ -805,6 +918,7 @@ function measure(
   start: number,
   frameHeight: number,
   appeared: boolean,
+  track: Track,
 ): DetectedEvent | null {
   const a = path[start]
   const initial = offset(a)
@@ -824,7 +938,8 @@ function measure(
     }
   }
   let travel = 0,
-    stillTravel = 0,
+    knownTravel = 0,
+    cameraTravel = 0,
     largest = 0,
     peak = 0,
     secondPeak = 0
@@ -835,7 +950,10 @@ function measure(
     if (dt > MAX_FLICK + TIME_EPSILON) return null
     const step = distance(prev, p)
     travel += step
-    if (p.staticScene) stillTravel += step
+    if (p.cameraShare !== undefined) {
+      knownTravel += step
+      cameraTravel += step * p.cameraShare
+    }
     largest = Math.max(largest, step)
     const speed = step / (p.t - prev.t)
     secondPeak = Math.max(secondPeak, Math.min(speed, peak))
@@ -880,13 +998,16 @@ function measure(
     const displacement = distance(a, p)
     const along = (p.x * a.x + p.y * a.y) / initial
     const across = (p.x * a.y - p.y * a.x) / initial
+    if (knownTravel >= travel * 0.68 && cameraTravel < knownTravel * 0.4) {
+      track.rejection = 'Background motion was too small or opposed the approach'
+      return null
+    }
     if (
       dt < 0.035 - TIME_EPSILON ||
       largest > 0.85 * displacement ||
       // A cut can have a few pixels of drift on either side. Compare
       // velocities so a missed frame isn't itself evidence of a cut.
       (largest > 0.6 * displacement && peak > 4 * secondPeak) ||
-      stillTravel > travel * 0.8 ||
       displacement < 18 ||
       displacement / dt < 90 ||
       offset(p) > Math.min(0.65 * initial, Math.max(26, 5 * p.radius)) ||
@@ -902,6 +1023,10 @@ function measure(
     const prior = path[before]
     const leadIn = offset(prior) - initial
     if (leadIn > Math.max(2, ((a.t - prior.t) * displacement * 0.55) / dt)) return null
+    if (!verifiedBody(path, i, start)) {
+      track.rejection = 'Body shape or scale did not hold across frames'
+      return null
+    }
 
     const delay = Math.round((a.t - path[0].t) * 1000)
     // These are evidence bands, not calibrated probabilities. A weak silhouette,
@@ -941,6 +1066,11 @@ function measure(
 
 interface Track {
   path: Head[]
+  closest: Head
+  frames: number
+  start: number
+  measured?: boolean
+  rejection?: string
   appeared: boolean
   nextStart: number
   still: number
@@ -966,18 +1096,18 @@ class SceneEdges {
     if (left) this.left++
   }
 
-  drifting(pixels: Uint8ClampedArray, w: number, dx: number, dy: number, skipped: boolean) {
+  cameraShare(pixels: Uint8ClampedArray, w: number, dx: number, dy: number) {
     const horizontal = Math.abs(dx) >= Math.abs(dy)
     const step = Math.max(Math.abs(dx), Math.abs(dy))
     if (
-      step < 8 ||
-      Math.abs(dx) > 56 ||
-      Math.abs(dy) * w > (pixels.length / w) * 24 ||
+      step < 4 ||
+      Math.abs(dx) > 54 ||
+      Math.abs(dy) > (pixels.length * 24) / (w * w) ||
       this.count < 24 ||
       this.left < 6 ||
       this.count - this.left < 6
     )
-      return false
+      return
     const gap = 4 * Math.max(1, Math.round(w / 160)) * (horizontal ? 1 : w)
     const luma = (i: number) => (pixels[i] + 2 * pixels[i + 1] + pixels[i + 2]) >> 2
     const agreement = (x: number, y: number) => {
@@ -990,14 +1120,29 @@ class SceneEdges {
       return matches / this.count
     }
     const scale = w / 640
-    const limit = Math.min(skipped ? 6 : 3, Math.floor((step * scale) / 4))
-    for (let d = -limit; d <= limit; d++) {
-      if (agreement(horizontal ? d : 0, horizontal ? 0 : d) < 0.75) continue
-      // Repeated patterns can match at several offsets. Withhold the veto
-      // if a displacement on the scale of the target is also plausible.
-      return ![1, 0.8, 1.25, -1].some((k) => agreement(dx * scale * k, dy * scale * k) > 2 / 3)
+    // Estimate how much of the observed approach is explained by the
+    // camera. Probe both directions and include diagonal and axis-only pans.
+    // Repeating scenery can match at several offsets. In a tie allow the
+    // displacement closest to the target, or abstain on weak texture.
+    const full = agreement(dx * scale, dy * scale)
+    if (full >= 0.8) return 1
+    const length = step * scale
+    const samples = Math.min(28, Math.ceil(length))
+    let best = full,
+      share = 1
+    for (let i = -samples; i < samples; i++) {
+      const k = i / samples
+      const sx = dx * k * scale,
+        sy = dy * k * scale
+      let score = agreement(sx, sy)
+      if (Math.abs(horizontal ? sy : sx) >= 1)
+        score = Math.max(score, agreement(horizontal ? sx : 0, horizontal ? 0 : sy))
+      if (score > best || (score === best && k > share)) {
+        best = score
+        share = k
+      }
     }
-    return false
+    return best >= 0.74 && (share > 0.4 || best > full + 0.12) ? share : undefined
   }
 }
 
@@ -1028,7 +1173,8 @@ function matchCost(path: Head[], p: Head) {
 export class Analyzer {
   private readonly color: Color
   private readonly outlines: Outlines
-  private readonly events: { event: DetectedEvent; distance: number }[] = []
+  private readonly events: { event: DetectedEvent; distance: number; decision?: DetectionDecision }[] =
+    []
   private tracks: Track[] = []
   private height = 0
   private lastTime = -Infinity
@@ -1082,6 +1228,7 @@ export class Analyzer {
     color: Color,
     ignore: readonly Area[] = [],
     private readonly collectEncounters = false,
+    private readonly audit?: (entry: DetectionDecision) => void,
   ) {
     this.color = color
     this.outlines = new Outlines(ignore)
@@ -1100,7 +1247,6 @@ export class Analyzer {
     if (!Number.isFinite(timeSeconds) || timeSeconds <= this.lastTime) return 0
     const continuous =
       timeSeconds - this.lastTime <= MAX_TRACK_GAP && this.height === (640 * height) / width
-    const previousTime = this.lastTime
     this.lastTime = timeSeconds
     this.tracks = this.tracks.filter((track) => {
       const last = track.path[track.path.length - 1]
@@ -1113,6 +1259,16 @@ export class Analyzer {
     // Track multiple outlines so a stationary distractor cannot monopolize
     // the detector. Limit candidate pairs even for a very noisy frame.
     const heads = this.outlines.detect(timeSeconds, pixels, width, height, this.color, candidates)
+    // A flash or sudden loss of contrast is not a dropped video frame.
+    // There is no way to verify identity across that discontinuity.
+    if (this.outlines.obscured) {
+      for (const track of this.tracks) {
+        track.rejection = 'Flash, smoke or scene wash interrupted the track'
+        this.flush(track)
+      }
+      this.tracks = []
+      return 0
+    }
     if (!heads.length && !this.tracks.length) return 0
     const edges = { x: new SceneEdges(), y: new SceneEdges() }
     const still = this.sceneStill(pixels, width, height, edges)
@@ -1141,11 +1297,12 @@ export class Analyzer {
         dy = head.y - last.y
       const axis = Math.abs(dx) >= Math.abs(dy) ? STILL_X : STILL_Y
       const prior = axis === STILL_X ? track.edges.x : track.edges.y
-      head.staticScene =
-        !!(track.still & axis) || prior.drifting(pixels, width, dx, dy, last.t !== previousTime)
+      head.cameraShare = track.still & axis ? 0 : prior.cameraShare(pixels, width, dx, dy)
       track.edges = edges
       track.still = STILL_X | STILL_Y
       path.push(head)
+      track.frames++
+      if (offset(head) < offset(track.closest)) track.closest = head
       // Bound memory even if a target remains visible for an entire match.
       // Keep enough lookahead for a full flick and its follow-up movements.
       if (timeSeconds - path[0].t > 4) this.flush(track, timeSeconds - MAX_FLICK - TRACE_AFTER)
@@ -1166,6 +1323,9 @@ export class Analyzer {
       if (!taken.has(head)) {
         this.tracks.push({
           path: [head],
+          start: head.t,
+          closest: head,
+          frames: 1,
           edges,
           appeared: continuous,
           nextStart: -Infinity,
@@ -1174,6 +1334,20 @@ export class Analyzer {
       }
     }
     return heads.length
+  }
+
+  private decision(track: Track, p: Head, accepted: boolean, reason: string): DetectionDecision {
+    return {
+      time: p.t,
+      start: track.start,
+      end: track.path[track.path.length - 1].t,
+      frames: track.frames,
+      x: 0.5 + p.x / 640,
+      y: 0.5 + p.y / this.height,
+      signature: p.signature,
+      accepted,
+      reason,
+    }
   }
 
   private flush(track: Track, before = Infinity) {
@@ -1210,7 +1384,8 @@ export class Analyzer {
           q &&
           Math.abs(q.t - p.t) <= 0.105 &&
           distance(p, q) <= Math.max(14, 4 * p.radius) &&
-          (q.score ?? 0) >= 0.25
+          (q.score ?? 0) >= 0.25 &&
+          bodyMatches(p, q)
         if (!supported(path[i - 1]) && !supported(path[i + 1])) continue
         best = i
         closest = gap
@@ -1223,13 +1398,34 @@ export class Analyzer {
         b = path[i + 1]
       if (a.t < track.nextStart - TIME_EPSILON || offset(a) - offset(b) < Math.max(1, (b.t - a.t) * 70))
         continue
-      const event = measure(path, i, this.height, track.appeared && track.nextStart === -Infinity)
+      const event = measure(path, i, this.height, track.appeared && track.nextStart === -Infinity, track)
       if (event) {
         // Compare distances in reference pixels. Stored x and y offsets use
         // different denominators, and the aspect ratio can change later.
-        this.events.push({ event, distance: Math.hypot(event.x * 640, event.y * this.height) })
+        const decision =
+          this.audit &&
+          this.decision(
+            track,
+            path.find((p) => p.t === event.time)!,
+            !event.ignored,
+            event.ignored
+              ? 'Low confidence, held for review'
+              : 'Consistent body and rapid approach with a landing',
+          )
+        this.events.push({ event, decision, distance: Math.hypot(event.x * 640, event.y * this.height) })
+        track.measured = true
         track.nextStart = event.time + FOLLOW_UP
       }
+    }
+    if (before === Infinity && !track.measured && this.audit) {
+      const reason =
+        track.rejection ??
+        (track.frames < 4
+          ? 'Too few observations to verify a flick'
+          : offset(track.closest) > 26
+            ? 'Target stayed away from the crosshair'
+            : 'No distinct fast approach and stop')
+      this.audit(this.decision(track, track.closest, false, reason))
     }
     if (before !== Infinity) {
       // The next event may need earlier observations for its replay. Retain
@@ -1282,6 +1478,22 @@ export class Analyzer {
         result.push(landing)
       } else if (landing.distance < latest.distance) {
         result[result.length - 1] = landing
+      }
+    }
+    if (this.audit) {
+      const kept = new Set(result)
+      for (const landing of this.events) {
+        if (!landing.decision) continue
+        this.audit(
+          kept.has(landing)
+            ? landing.decision
+            : {
+                ...landing.decision,
+                accepted: false,
+                reason: 'Another track landed closer during this movement',
+              },
+        )
+        landing.decision = undefined
       }
     }
     return result.map(({ event }) => event)

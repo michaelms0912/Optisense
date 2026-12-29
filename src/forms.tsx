@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
+import { DetectionAudit } from './audit'
 import { DetectorVersion } from './detectorVersion'
 import { applyFeedback } from './feedback'
 import { identify } from './context'
@@ -10,7 +11,7 @@ import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
 import type { Area, Color, Session, Settings } from './types'
 import type { Workload } from './workload'
-import { analyze, unsupported } from './video'
+import { analyze, unsupported, type ScanProgress } from './video'
 
 type ClipInfo = Pick<Session, 'map' | 'agent' | 'warmupMinutes' | 'playedMinutes'>
 
@@ -94,6 +95,7 @@ type Props = {
   initial: Settings
   existing: Session[]
   inline?: boolean
+  resume?: () => void
   showSettings?: () => void
   showGuide?: () => void
   importing: boolean
@@ -114,6 +116,7 @@ type Props = {
 }
 
 interface Result {
+  miss?: NoFlicks
   name: string
   note: string
   session?: Session
@@ -131,6 +134,8 @@ class NoFlicks extends Error {
   constructor(
     message: string,
     readonly firstOutlineTime?: number,
+    readonly audit?: Session['audit'],
+    readonly omitted?: number,
   ) {
     super(message)
   }
@@ -154,6 +159,7 @@ const sameAreas = (a: Area[] = [], b: Area[] = []) => JSON.stringify(a) === JSON
 export function Setup({
   initial: settings,
   inline,
+  resume,
   showSettings,
   showGuide,
   existing,
@@ -191,6 +197,7 @@ export function Setup({
   const [gpu, useGpu] = useState(false)
   const [pauseAway, setPauseAway] = useState(false)
   const [away, setAway] = useState(false)
+  const [stats, setStats] = useState<ScanProgress>()
   const [resources, setResources] = useState<Workload>()
   const [personal, personalize] = useState(true)
   const [remaining, estimate] = useState<number>()
@@ -308,6 +315,7 @@ export function Setup({
     controller.signal.throwIfAborted()
     setStage('scanning')
     setResources(undefined)
+    setStats(undefined)
     setAway(false)
     estimate(undefined)
     let previous = performance.now(),
@@ -317,7 +325,8 @@ export function Setup({
     const job = (task.current = analyze(
       recording,
       s,
-      (value) => {
+      (value, stats) => {
+        setStats(stats)
         setProgress(value)
         const now = performance.now()
         const elapsed = (now - previous) / 1000
@@ -347,7 +356,12 @@ export function Setup({
             ? 'Try a continuous clip showing a full flick.'
             : 'Try Full quality to check every frame.'
       const saved = editing ? 'Your previous analysis is unchanged.' : 'No session saved.'
-      throw new NoFlicks(`No flicks found. ${result} ${advice} ${saved}`, firstOutlineTime)
+      throw new NoFlicks(
+        `No flicks found. ${result} ${advice} ${saved}`,
+        firstOutlineTime,
+        analysis.audit,
+        analysis.omittedTracks,
+      )
     }
     setStage('saving')
     const auto = identify(recording.name, analysis, seen)
@@ -461,6 +475,7 @@ export function Setup({
           if (stopped.current) break
           results.push({
             name: recording.name,
+            miss: e instanceof NoFlicks ? e : undefined,
             note:
               e instanceof Duplicate
                 ? 'Already in History'
@@ -519,6 +534,9 @@ export function Setup({
             <div>
               <b>{r.name}</b>
               <small>{r.note}</small>
+              {!!r.miss?.audit?.length && (
+                <DetectionAudit rows={r.miss.audit} omitted={r.miss.omitted} file={files[i]} />
+              )}
             </div>
           </li>
         ))}
@@ -534,9 +552,8 @@ export function Setup({
       onChange={(e) => {
         setMiss(undefined)
         updateAim(e.currentTarget)
-        if (!editing) return
         setQuality(new FormData(e.currentTarget).get('quality') as Settings['quality'])
-        warn('')
+        if (editing) warn('')
       }}
       onSubmit={(e) => {
         e.preventDefault()
@@ -619,6 +636,8 @@ export function Setup({
           {importing && file && !active && !problem && (!editing || rescan) && (
             <div className="previewAnchor" ref={previewAnchor} tabIndex={-1}>
               <Preview
+                level={quality}
+                gpu={gpu}
                 file={file}
                 initialTime={miss?.firstOutlineTime}
                 color={color}
@@ -851,6 +870,9 @@ export function Setup({
               </button>
             </p>
           )}
+          {!!miss?.audit?.length && (
+            <DetectionAudit rows={miss.audit} omitted={miss.omitted} file={file} />
+          )}
           {duplicate && duplicate.detector !== __DETECTOR__ && (
             <p className="editing">
               Saved with {duplicate.detector ? 'a different' : 'an unversioned'} detector. Open those
@@ -906,6 +928,28 @@ export function Setup({
                 ? 'Estimating time left…'
                 : 'About ' + clock(remaining) + ' left in this clip'}
             </p>
+          )}
+          {stage === 'scanning' && stats && (
+            <div className="liveScan" aria-live="off">
+              <div>
+                <b>
+                  {clock(stats.time)} / {clock(stats.duration)}
+                </b>{' '}
+                · {color} outlines
+              </div>
+              <div>
+                <span>{stats.decoded.toLocaleString()} decoded</span>
+                <span>{stats.analyzed.toLocaleString()} checked</span>
+                <span>{stats.outlineFrames.toLocaleString()} with possible heads</span>
+              </div>
+              <div className="liveScanBar" aria-hidden="true">
+                <i style={{ width: (100 * stats.analyzed) / stats.decoded + '%' }} />
+                <i style={{ width: (100 * stats.outlineFrames) / stats.decoded + '%' }} />
+              </div>
+              <small>
+                Gray shows frames checked. Color marks frames with candidates before motion checks.
+              </small>
+            </div>
           )}
           {stage === 'scanning' && resources && (
             <p className="scanWorkload">
@@ -970,6 +1014,8 @@ export function Setup({
   if (inline)
     return (
       <Landing
+        latest={existing[0]}
+        resume={resume}
         settings={settings}
         showSettings={showSettings!}
         showGuide={showGuide!}

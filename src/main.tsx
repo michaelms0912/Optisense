@@ -18,6 +18,7 @@ import { trackTrial } from './trial'
 import type { Session, AimEvent } from './types'
 import './style.css'
 import './landing.css'
+import { DetectionAudit } from './audit'
 import { ReplayLibrary } from './replayLibrary'
 import { Tools } from './tools'
 import { Practice } from './practice'
@@ -414,6 +415,12 @@ function App() {
             inline
             importing
             initial={settings}
+            resume={() => {
+              if (past[0]) {
+                setDemo(undefined)
+                choose(past[0])
+              }
+            }}
             showSettings={() => show('setup')}
             showGuide={() => show('guide')}
             edit={edit}
@@ -583,6 +590,7 @@ function App() {
             )}
             {page === 'Optimizer' && !!s.events.length && (
               <Optimizer
+                onOpen={choose}
                 uid={uid}
                 session={s}
                 advice={advice}
@@ -608,6 +616,7 @@ function App() {
             )}
             {page === 'Practice' && (
               <Practice
+                history={list}
                 key={s.id}
                 session={s}
                 replay={(event) => {
@@ -634,6 +643,20 @@ function App() {
                 initial={selection ?? s.events[0] ?? raw.events[0]}
                 file={videos.current.get(s.id)}
                 attach={(file) => attach(raw, file)}
+              />
+            )}
+            {(page === 'Overview' || page === 'Duels') && !!raw.audit?.length && (
+              <DetectionAudit
+                key={'audit-' + page + raw.id}
+                rows={raw.audit}
+                omitted={raw.omittedTracks}
+                file={videos.current.get(raw.id)}
+                session={raw}
+                revise={revise}
+                open={(event) => {
+                  select(event)
+                  navigate('Replays')
+                }}
               />
             )}
           </>

@@ -22,11 +22,21 @@ try {
     const file = new File([await (await fetch(source)).blob()], 'Valorant sample.mp4', {
       type: 'video/mp4',
     })
-    const { events, encounters, shotCues, duration, timeOrigin, sourceFps, sourceWidth, sourceHeight } =
-      await analyze(file, sampleSettings, () => {}, false).result
+    const {
+      events,
+      audit,
+      encounters,
+      shotCues,
+      duration,
+      timeOrigin,
+      sourceFps,
+      sourceWidth,
+      sourceHeight,
+    } = await analyze(file, sampleSettings, () => {}, false).result
     return {
       size: file.size,
       events,
+      audit,
       encounters,
       shotCues,
       duration,

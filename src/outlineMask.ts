@@ -31,8 +31,8 @@ export function outlineMask(width: number, height: number, color: Color) {
       out uvec4 mask;
       bool candidate(ivec3 c) {
         if (color==1) return min(c.r,c.g)>=54 && min(c.r,c.g)-c.b>=16;
-        if (color==2) return c.r>=90 && c.b>=130 && c.r-c.g>32 && c.b-c.g>50;
-        return c.r>=90 && c.r-c.g>27 && c.r-c.b>16 && abs(c.g-c.b)<85;
+        if (color==2) return c.r>=72 && c.b>=96 && c.r-c.g>32 && c.b-c.g>50;
+        return c.r>=76 && c.r-c.g>27 && c.r-c.b>16 && abs(c.g-c.b)<85;
       }
       void main() {
         ivec2 start=ivec2(gl_FragCoord.xy)*ivec2(32,1);

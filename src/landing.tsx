@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { cm360, colors, edpi, labels, sens } from './data'
-import type { Outcome, Settings } from './types'
+import { cm360, colors, edpi, labels, sens, shortDate, playedAt } from './data'
+import type { Outcome, Settings, Session } from './types'
 import drill from './drill-events.json'
 import { Footage } from './footage'
 import { MatchReview } from './matchReview'
@@ -372,7 +372,43 @@ function Chevron({ back = false }: { back?: boolean }) {
   )
 }
 
+function HomeContext({
+  latest,
+  guide,
+  resume,
+}: {
+  latest?: Session
+  guide: () => void
+  resume?: () => void
+}) {
+  if (!latest)
+    return (
+      <button className="recordHelp" onClick={guide}>
+        How to record your first clip <span aria-hidden="true">↗</span>
+      </button>
+    )
+  const included = latest.events.filter((e) => !e.ignored)
+  const accurate = included.filter((e) => e.outcome === 'accurate').length
+  return (
+    <button className="resumeSession" onClick={resume}>
+      <small>Last session · {shortDate(playedAt(latest))}</small>
+      <span>
+        {latest.reviewOnly ? 'Review only' : sens(latest.sensitivity) + ' sens'} ·{' '}
+        {included.length
+          ? Math.round((accurate * 100) / included.length) +
+            '% accurate across ' +
+            included.length +
+            (included.length === 1 ? ' flick' : ' flicks')
+          : 'No scored flicks'}{' '}
+        <b aria-hidden="true">↗</b>
+      </span>
+    </button>
+  )
+}
+
 interface LandingProps {
+  latest?: Session
+  resume?: () => void
   children: ReactNode
   settings: Settings
   showSettings: () => void
@@ -385,6 +421,8 @@ interface LandingProps {
 }
 
 export function Landing({
+  latest,
+  resume,
   children,
   settings,
   showSettings,
@@ -456,6 +494,7 @@ export function Landing({
                     Try a sample
                   </button>
                 </div>
+                <HomeContext latest={latest} guide={showGuide} resume={resume} />
                 {problem && <p className="unavailable">{problem}</p>}
               </div>
               <MouseSetup settings={settings} edit={showSettings} />

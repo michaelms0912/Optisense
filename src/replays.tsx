@@ -21,7 +21,9 @@ import { Picker } from './charts'
 import { addFlick, landingHead, markFlick, moveLanding, resetFlick, setOutcome } from './fixes'
 import { stepTime } from './trace'
 import { detectionEvidence } from './evidence'
-import { replayBookmarks, replayFrame, replayWindow, type Bookmark } from './replayStudio'
+import { DetectionAudit } from './audit'
+import { FlickTimeline } from './flickTimeline'
+import { mistakeReel, replayBookmarks, replayFrame, replayWindow, type Bookmark } from './replayStudio'
 import { ReplayDownload } from './replayDownload'
 import './replayStudio.css'
 
@@ -645,7 +647,13 @@ export function Replays({
   // Clicking the current bookmark again should also return to the landing.
   const [selection, pick] = useState({ time: initial.time })
   const [reel, setReel] = useState(-1)
-  const bookmarks = useMemo(() => replayBookmarks(session), [session])
+  const [mistakesOnly, setMistakesOnly] = useState(false)
+  const mistakes = useMemo(() => mistakeReel(session), [session])
+  const showMistakes = mistakesOnly && !!mistakes.length
+  const bookmarks = useMemo(
+    () => (showMistakes ? mistakes : replayBookmarks(session)),
+    [session, showMistakes, mistakes],
+  )
   function highlight(index: number) {
     setReel(index)
     if (index >= 0) {
@@ -690,7 +698,7 @@ export function Replays({
     p: () => select(filtered[position - 1]),
     ...(mode !== 'add' && { x: exclude }),
   })
-  return (
+  const player = (
     <div className="pair replays">
       <section className="card notes">
         <div ref={replayTitle} className="cardtitle">
@@ -896,9 +904,40 @@ export function Replays({
         </details>
       </section>
       <section className="card notes">
+        {mode === 'watch' && (
+          <FlickTimeline
+            session={session}
+            event={event}
+            select={(item) => {
+              setFilter('All flicks')
+              select(item)
+            }}
+          />
+        )}
         {mode === 'watch' && bookmarks.length > 0 && (
           <div className="autoBookmarks">
-            <h2>Auto bookmarks</h2>
+            <h2>{showMistakes ? 'Recurring mistakes' : 'Auto bookmarks'}</h2>
+            {mistakes.length > 0 && (
+              <label className="mistakeChoice">
+                <input
+                  type="checkbox"
+                  checked={showMistakes}
+                  onChange={(e) => {
+                    setReel(-1)
+                    setMistakesOnly(e.target.checked)
+                    setFilter('All flicks')
+                    if (e.target.checked) select(mistakes[0].event)
+                  }}
+                />{' '}
+                Use recurring mistakes for the reel
+              </label>
+            )}
+            {showMistakes && (
+              <p>
+                Up to six examples of the most frequent directional miss or repeated correction. Play or
+                download the reel from the player.
+              </p>
+            )}
             {bookmarks.map(({ label, event: item }) => (
               <button
                 key={item.time}
@@ -963,5 +1002,24 @@ export function Replays({
         </div>
       </section>
     </div>
+  )
+  return (
+    <>
+      {player}
+      {mode === 'watch' && !!session.audit?.length && (
+        <DetectionAudit
+          rows={session.audit}
+          omitted={session.omittedTracks}
+          file={file}
+          session={session}
+          revise={revise}
+          open={(item) => {
+            setFilter('All flicks')
+            select(item)
+            replayTitle.current?.scrollIntoView({ block: 'start' })
+          }}
+        />
+      )}
+    </>
   )
 }

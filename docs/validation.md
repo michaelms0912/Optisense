@@ -12,6 +12,8 @@ The classifier was fitted using 335 labeled gameplay stills, one frame from each
 
 For red outlines, a second model checks a neighborhood around strong color matches at several scales. It uses boosted decision trees to narrow the search to at most 48 windows. A small neural network ranks those windows using local brightness, color and edge measurements. The detector combines neighboring estimates, checks for a plausible body and merges the results with the contour detector. A strong head estimate can recover a broken outline. The second model uses [218 annotated training heads](../tools/detector/train-heads.tsv) from 214 frames, along with shifted examples, backgrounds and hard negatives found in the training images and ability demos. All fitting is offline.
 
+A per-recording exposure estimate adjusts the color thresholds in shadows or after repeated weak outlines. Large flashes and abrupt drops in contrast interrupt tracking. Checks for narrow posts, stacked panels and changes in the torso over several observations help reject scenery. The tracker estimates how much of a target's movement is consistent with the background on either side. If the background is visible but explains little of the approach, the tracker can reject it as a flick.
+
 The yellow detector can join a faded crown to visible shoulders. A shape with a thin post between a wide top and base is unlikely to be a person. A final check keeps ring centers out of ignored regions. The tracker checks speed over multiple frames and looks for background motion across short gaps in a track. Moving targets on a stationary background and slow camera glides can otherwise look like flicks.
 
 The historical table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04115d) with the detector before the new motion and distant-target checks on the same inputs. A misplaced ring counts as an extra detection and a missed head.
@@ -35,7 +37,7 @@ The player checks above informed tuning. The ability calibration images also con
 
 ### Distant yellow outlines
 
-A second yellow mask tests the ratio of the red and green channels to the remaining color contrast. Small shapes have to pass a lower-body contrast check as well as the player filter. A bright impact flash can hide the head, so the detector skips those observations.
+The detector checks bright yellow edges and a narrower range of hues separately. A compact outline takes priority so faint wall colors cannot pull the head toward a nearby object. A fallback uses faint connections to recover players in shadow or desaturated recordings. Small shapes have to pass a lower-body contrast check as well as the player filter. A bright impact flash can hide the head, so the detector skips those observations.
 
 The [yellow stress check](../tools/detector/yellow.mjs) uses the same ten labeled images in each row. The changes simulate dim lighting and color loss. Each row had zero extra rings.
 
@@ -45,11 +47,13 @@ The [yellow stress check](../tools/detector/yellow.mjs) uses the same ten labele
 | Brightness at 52% | 10/10 |
 | Saturation at 50% | 9/10 |
 | Brightness at 70% and saturation at 62% | 10/10 |
-| Averaged color in 2 × 2 blocks | 9/10 |
+| Averaged color in 2 × 2 blocks | 10/10 |
 
 These are tuning checks. Repeated versions of one image provide no independent evidence about accuracy in new matches. The earlier yellow-only motion sweep over the 120 ability demos produced zero scored flicks across 26,459 sampled frames. A zero count cannot establish that every ability was rejected on every frame.
 
 ### Match recording and flick timing
+
+Open **Tools → Detector benchmark** to run both recordings locally. The benchmark uses the included labels and starts with no personal corrections. It saves nothing to History. The JSON download includes the detector identifier. After a web build, `npm run test:benchmark` checks this flow in Chromium, including cancellation and a restart.
 
 Run `node tools/detector/replay.mjs --details` to evaluate the included match clip. For another video, use `node tools/detector/replay.mjs recording.mp4 labels.json --details`. The [example annotations](../tools/detector/sample-labels.json) use zero-based decoded frame indices, with x, y and radius specified at a width of 640 pixels. Label every visible head on every selected frame, including overlapping targets. A frame without a head label is counted as empty. Flick labels also specify direction. A head needs a center within the marked radius plus one pixel on the same frame. A flick must match that location, its direction and the landing time within one frame. Low-confidence flicks held for review are reported separately.
 
@@ -59,7 +63,10 @@ The test samples every fifth frame of the 676-frame yellow-outline clip, includi
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Head positions before the crop refinements | 14 | 6 | 10 | 70.0% | 58.3% |
 | Head positions after the crop refinements | 20 | 3 | 4 | 87.0% | 83.3% |
+| Head positions with compact outlines and the faded fallback | 24 | 1 | 0 | 96.0% | 100.0% |
 | Included flicks after the changes | 1 | 0 | 0 | 100% | 100% |
+
+The compact outlines brought two misplaced rings inside the tolerance (frames 350 and 655) and found the other two missed heads (360 and 365). The extra ring on frame 10 remains. The labels and matching tolerance are unchanged. The browser benchmark also classified all 36 scripted outcomes correctly, with no extra or missing flicks. Each trial has its own 35-frame time window so a missed trial cannot shift later results.
 
 In a separate import check, the original MOV yielded three encounters and one left flick at all quality settings. The landing was at 10.267 seconds in Full and Balanced, and 10.300 seconds in Eco. Flick duration ranged from 133 to 200 ms with sampling quality. The table above uses the silent MP4 bundled with the website.
 
@@ -69,22 +76,24 @@ A single labeled flick cannot establish performance on new clips. The 36-flick p
 
 [120 further images](../tools/detector/holdout.txt) were selected from the validation split of the same public dataset. Their filenames are from an earlier time interval and the image hashes are distinct from the fitting and tuning images. They were kept out of model fitting. Every image has at least one enemy. The labels are whole-enemy boxes. The check matches one ring per box and one box per ring, so a ring on a torso can count as a match. It cannot measure precise head placement, flick quality or false alarms in empty rooms.
 
-| All labeled enemies, including small and cropped players | Previous | Current |
-| --- | ---: | ---: |
-| Precision | 69/75 (92.0%) | 84/90 (93.3%) |
-| Recall | 69/125 (55.2%) | 84/125 (67.2%) |
-| Missed enemies | 56 | 41 |
-| Extra rings | 6 | 6 |
-| Frames without extra or missing rings | 62/120 | 75/120 |
-| Recall inside the original body filter’s size and position bounds | 61/85 | 69/85 |
-| Recall outside those bounds | 8/40 | 15/40 |
+Each still starts with a fresh detector so the colors of one scene cannot affect the next. The red-outline results below include all labeled enemies.
+
+| Measurement | Original | Previous | Current |
+| --- | ---: | ---: | ---: |
+| Precision | 69/75 (92.0%) | 84/90 (93.3%) | 85/90 (94.4%) |
+| Recall | 69/125 (55.2%) | 84/125 (67.2%) | 85/125 (68.0%) |
+| Missed enemies | 56 | 41 | 40 |
+| Extra rings | 6 | 6 | 5 |
+| Frames without extra or missing rings | 62/120 | 75/120 | 76/120 |
+| Recall inside the original body filter’s size and position bounds | 61/85 | 69/85 | 70/85 |
+| Recall outside those bounds | 8/40 | 15/40 | 15/40 |
 
 The 96% target remains unmet on this sample. Check the marker in slow motion, especially for small or partly visible enemies. Camera cuts, through-wall reveals and player-shaped decoys such as Yoru’s Fakeout can still fool the detector.
 
 
 ### Review labels and confidence
 
-High, medium and low are evidence bands based on the classifier margin, observations, gaps and scale changes. The displayed percentage combines the band with sampling density, continuity and head-size consistency during the approach. The scale is ordinal. It has no calibration against hit probability. Manual flicks and incomplete traces have no percentage. Low-confidence detections start excluded. On a later scan, one exact or two close rejected shapes can also flag a flick, unless a matching shape was labelled as an enemy. Matching considers up to 256 labelled shapes of the same outline color, starting with recently updated personal recordings. It skips sample and review-only sessions. Clear labels in Replays to remove them from future matching. These are compact edge and color measurements. The local classifier weights stay fixed. Restore a flick or label it as an enemy to include it. Use **Add a missed flick** for missed detections.
+High, medium and low are evidence bands based on the classifier margin, observations, gaps and scale changes. The displayed percentage combines the band with sampling density, continuity and head-size consistency during the approach. The scale is ordinal. It has no calibration against hit probability. Manual flicks and incomplete traces have no percentage. Low-confidence detections start excluded. On a later scan, one exact or two close rejected shapes can also flag a flick, unless a matching shape was labelled as an enemy. Matching considers up to 256 labelled shapes of the same outline color, starting with recently updated personal recordings. It skips sample and review-only sessions. Clear a flick label in Replays or a rejected track label in Detection audit to remove it from future matching. These are compact edge and color measurements. The local classifier weights stay fixed. Restore a flick or label it as an enemy to include it. Use **Add a missed flick** for missed detections.
 
 ### Reproducing the image checks
 

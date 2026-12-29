@@ -451,6 +451,7 @@ function GuidedTest({
 }
 
 export function Optimizer({
+  onOpen,
   session,
   advice,
   history,
@@ -467,6 +468,7 @@ export function Optimizer({
   trial?: Trial
   setTrial: (trial?: Trial) => void
   start: () => void
+  onOpen?: (session: Session) => void
   startRun: () => void
 }) {
   const analysis = useAnalysis({ session, history, advice, uid })
@@ -502,72 +504,21 @@ export function Optimizer({
           />
         )}
       </div>
-      <Curve session={session} history={history} rows={rows} range={range} />
+      <Curve
+        priority={priority}
+        locked={!!lock}
+        onOpen={onOpen}
+        session={session}
+        history={history}
+        rows={rows}
+        range={range}
+      />
       <div className="halves analysisRow">
         <AimProfile session={session} history={history} />
         <FatigueTimeline session={session} />
       </div>
       <WarmupOptimizer session={session} history={history} />
       <Readiness session={session} history={history} />
-      <section className="card notes">
-        <h2>Test results</h2>
-        <p>
-          Matching {session.mode} sessions at {session.dpi} DPI, {session.width} × {session.height},{' '}
-          {session.polling} Hz, {session.color} outlines and {session.quality} analysis.
-          {session.demo ? ' Sample runs stay separate from your results.' : ''}
-        </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                {[
-                  'Sensitivity',
-                  'Sessions',
-                  'Flicks',
-                  'Accuracy',
-                  'Flick time',
-                  'Smoothness',
-                  'Score',
-                  'Stability',
-                  'Evidence',
-                ].map((t) => (
-                  <th key={t}>{t}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.sensitivity}>
-                  <td>
-                    {sens(row.sensitivity)}
-                    <small>{reach({ dpi: session.dpi, sensitivity: row.sensitivity })}</small>
-                  </td>
-                  <td>{row.sessions}</td>
-                  <td>{row.count}</td>
-                  <td>{row.accurate}%</td>
-                  <td>{row.flickMs} ms</td>
-                  <td>{row.smoothness ?? '—'}</td>
-                  <td className="lime">{row.score}</td>
-                  <td>{row.stability === null ? '—' : row.stability + '/100'}</td>
-                  <td>{row.qualified ? 'Repeated' : 'Collecting'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="info">
-          {lock
-            ? 'Unlock sensitivity to resume range recommendations.'
-            : range
-              ? 'Best supported ' +
-                (range[0] === range[1]
-                  ? 'setting ' + sens(range[0])
-                  : 'range ' + range.map(sens).join(' – '))
-              : rows.filter((row) => row.qualified).length >= 2
-                ? 'Repeat the tests to confirm a range.'
-                : 'Repeat at least two settings including your current one to estimate a range.'}
-        </p>
-      </section>
       <section className="card notes">
         <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
         {advice.coaching.map((t) => (

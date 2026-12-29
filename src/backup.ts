@@ -180,6 +180,30 @@ export function cleanSession(v: unknown): Session | undefined {
       return v.shotCues.map((time) => num(time, 0, duration)).sort((a, b) => a - b)
     })
     if (!events.length && !encounters?.length) throw new Invalid()
+    const audit = attempt(() =>
+      rows(v.audit, 10000).map((entry) => {
+        if (typeof entry.reason !== 'string' || typeof entry.accepted !== 'boolean') throw new Invalid()
+        const start = num(entry.start, 0, duration + 0.001)
+        const end = num(entry.end, start, duration + 0.001)
+        return {
+          start,
+          end,
+          time: num(entry.time, 0, duration + 0.001),
+          frames: num(entry.frames, 1, 10000000),
+          x: num(entry.x, 0, 1),
+          y: num(entry.y, 0, 1),
+          reason: entry.reason.slice(0, 180),
+          accepted: entry.accepted,
+          ...(typeof entry.signature === 'string' &&
+            /^[0-9a-f]{40}$/.test(entry.signature) && { signature: entry.signature }),
+          ...(!entry.accepted &&
+            entry.feedback !== undefined && {
+              feedback: one(entry.feedback, ['enemy', 'map', 'teammate', 'corpse', 'ability'] as const),
+            }),
+        }
+      }),
+    )
+    const omitted = attempt(() => num(v.omittedTracks, 0))
     // A damaged optional rating shouldn't discard an otherwise usable recording.
     const warmup = v.warmup
     return {
@@ -190,6 +214,8 @@ export function cleanSession(v: unknown): Session | undefined {
       name: v.name.slice(0, 300),
       date: num(v.date, 0, 8.64e15),
       duration,
+      ...(audit?.length && { audit }),
+      ...(omitted && { omittedTracks: omitted }),
       events: events.sort((a, b) => a.time - b.time),
       ...(encounters?.length && { encounters }),
       ...(shotCues?.length && { shotCues }),

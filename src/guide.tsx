@@ -124,10 +124,18 @@ const topics = [
           ))}
         </dl>
         <p>
-          The trail shows crosshair travel relative to the target. Automatic bookmarks pick moments such
-          as the largest overshoot. Choose <b>Play highlights</b> to review them in time order. Download
-          a clip or a reel with the markers and trail as a silent half-speed WebM. Export needs a browser
-          with VP8 encoding.
+          Select a mark on the match timeline or use its arrow keys to step through flicks. The trail
+          shows crosshair travel relative to the target. Turn on{' '}
+          <b>Use recurring mistakes for the reel</b> to review up to six examples of a repeated error.
+          Choose <b>Play highlights</b> to watch them in time order. Download a clip or a reel with the
+          markers and trail as a silent half-speed WebM. Export needs a browser with VP8 encoding.
+        </p>
+        <h4>Check the detector</h4>
+        <p>
+          Open <b>Detection audit</b> below a new scan to see why a track was accepted or rejected.
+          Select a row to check the marker in the original frame. A real enemy can be rejected if there’s
+          no clear flick. Label a rejected shape to help check future scans of the same color. Choose{' '}
+          <b>Unlabeled</b> to remove that example.
         </p>
         <h4>Correct a detection</h4>
         <p>
@@ -275,20 +283,22 @@ const topics = [
       <>
         <p>
           Open <b>Library</b> to search by recording, map, agent, sensitivity or review label. Select two
-          flicks to compare their first stops in slow motion. Reattach the original recordings after
-          restarting.
+          flicks to compare their first stops in slow motion. <b>Compare before and after</b> finds
+          similar flicks at different sensitivities. Reattach the recordings after restarting.
         </p>
         <p>
           <b>Practice</b> ranks drills from your included flicks. Select a skill to see the measurements
-          and open examples in Replays. Drill checkmarks stay in this tab.
+          and open examples in Replays. Check Aim DNA for directional patterns and the weekly plan for
+          drills to try. Drill checkmarks stay in this tab.
         </p>
         <p>
-          <b>Progress</b> lists personal bests and a weekly report you can save. In <b>Optimizer</b>, the
-          curve compares only settings you’ve actually tested.
+          Select a day on the <b>Progress</b> calendar to open that day’s clips. The weekly report
+          includes recording names. The monthly image shares only aggregate results.
         </p>
         <p>
-          <b>Tools</b> converts mouse sensitivity, checks turning distance against your mousepad and lets
-          you customize the crosshair and accent color.{' '}
+          Open <b>Tools → Detector benchmark</b> to run the detector on the labeled match and a scripted
+          drill. Both run locally and stay out of History. Tools also has a sensitivity converter,
+          mousepad check and appearance settings.{' '}
           {__WEB__ && 'Check offline availability there before disconnecting.'}
         </p>
       </>
@@ -320,6 +330,20 @@ const topics = [
           Stability measures how similar your test scores were. A setting can be stable and still miss
           often. <b>Lock sensitivity</b> pauses recommendations and guided tests on this device until you
           unlock. It leaves your game settings alone.
+        </p>
+        <h4>Read the sensitivity curve</h4>
+        <p>
+          A solid dot means two or more runs with at least 15 flicks each and 40 in total. Daily
+          consistency compares average scores across local recording days. One unusually poor run or
+          frequent switches can prompt a repeat. The optimizer also checks whether a lead holds for
+          comparable movements. Tag movements in Duels, or use footage with visible flick starts to
+          compare target distances.
+        </p>
+        <p>
+          Three nearby repeated settings can unlock estimates between them. Move the slider to
+          interpolate a score, accuracy, smoothness or flick time. The gray band reflects run variation
+          and how far the middle test falls from a straight line between its neighbors. Only measured
+          results inform the supported range and recommendations.
         </p>
         <h4>Reading your settings</h4>
         <p>
@@ -367,8 +391,8 @@ const topics = [
       <>
         <p>
           Optisense analyzes recordings locally and never uploads them. Settings, filenames, partial file
-          fingerprints, ratings, labels, duel annotations, outline and HUD patterns and results are saved{' '}
-          {__WEB__ ? 'in this browser' : 'on this device'}.
+          fingerprints, ratings, detection logs, labels, duel annotations, outline and HUD patterns and
+          results are saved {__WEB__ ? 'in this browser' : 'on this device'}.
         </p>
         {hasAccounts && (
           <p>

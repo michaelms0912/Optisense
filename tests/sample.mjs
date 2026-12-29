@@ -23,7 +23,7 @@ export async function checkMatchSample(page, screenshot) {
   await screenshot('sample-duels')
 
   // The first target must already be selected without a second click.
-  for (const [i, time] of [0.433, 3, 5.983, 10.267].entries()) {
+  for (const [i, time] of [0.433, 3, 6.067, 10.267].entries()) {
     const row = rows.nth(i)
     if (i) await row.click()
     assert.equal(await row.getAttribute('aria-current'), 'true')

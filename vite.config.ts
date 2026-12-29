@@ -115,6 +115,8 @@ export default defineConfig(({ mode, command }) => {
     'vision',
     'feedback',
     'outlineMask',
+    'outlineCalibration',
+    'bodyEvidence',
     'context',
     'shotCues',
     'decode.worker',

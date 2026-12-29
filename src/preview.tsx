@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, SquareDashed, X } from 'lucide-react'
 import { MAX_AREAS } from './backup'
-import { preciseClock } from './data'
+import { bufferEstimate } from './workload'
+import { clock, preciseClock } from './data'
 import { thumbnails } from './thumbnails'
-import type { Area, Color } from './types'
+import type { Area, Color, Settings } from './types'
 import { sampleFrames, type PreviewFrame, type PreviewResult } from './video'
 import { Outlines } from './vision'
 import { qualityCheck } from './context'
@@ -23,6 +24,8 @@ function Frame({ frame }: { frame: PreviewFrame }) {
 
 /** Show what the detector sees before a full scan, and let the player mask overlays. */
 export function Preview({
+  level,
+  gpu,
   file,
   color,
   setColor,
@@ -30,6 +33,8 @@ export function Preview({
   setAreas,
   initialTime,
 }: {
+  level: Settings['quality']
+  gpu: boolean
   file: File
   color: Color
   setColor: (color: Color) => void
@@ -95,7 +100,7 @@ export function Preview({
         const outlines = new Outlines(areas)
         return [
           c,
-          (frames ?? []).map((f) => outlines.detect(0, f.pixels, f.width, f.height, c)),
+          (frames ?? []).map((f) => outlines.detect(f.time, f.pixels, f.width, f.height, c)),
         ] as const
       }),
     )
@@ -166,12 +171,27 @@ export function Preview({
     width: area.width * 100 + '%',
     height: area.height * 100 + '%',
   })
+  const { sourceWidth, sourceHeight, height, sourceFps } = shown.frame
+  const rate = level === 'full' ? sourceFps : Math.min(sourceFps ?? Infinity, level === 'eco' ? 20 : 30)
   return (
     <section className="preview" aria-label="Detection preview">
       {quality && (
         <p className={'previewNote' + (quality.warning ? ' warn' : '')}>
           Source · {quality.source}
           {quality.warning ? ' · ' + quality.warning : ''}
+        </p>
+      )}
+      {sourceWidth && sourceHeight && (
+        <p className="previewNote scanBudget">
+          {clock(samples.duration)} clip ·{' '}
+          {rate
+            ? 'about ' + Math.round(rate * samples.duration).toLocaleString() + ' frames'
+            : 'every frame'}{' '}
+          before downtime filtering · ~{bufferEstimate(sourceWidth, sourceHeight, height, gpu)} MiB of
+          frame buffers.{' '}
+          {level === 'eco'
+            ? 'Eco aims for playback speed or slower.'
+            : 'Time remaining appears once the scan measures your device.'}
         </p>
       )}
       <p className={'previewNote' + (hits || shown.heads.length ? '' : ' warn')} role="status">

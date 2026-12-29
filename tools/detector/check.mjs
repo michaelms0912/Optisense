@@ -7,7 +7,6 @@ import { Outlines } from '../../src/vision.ts'
 
 const [cache, comparison] = process.argv.slice(2)
 const Detector = comparison ? (await import(pathToFileURL(resolve(comparison)))).Outlines : Outlines
-const detector = new Detector()
 const rows = (file) =>
   readFileSync(new URL(file, import.meta.url), 'utf8')
     .trim()
@@ -17,7 +16,7 @@ const rows = (file) =>
 const find = (name, color) => {
   const frame = new Uint8ClampedArray(readFileSync(join(cache, name + '.rgba')))
   assert.equal(frame.length, 640 * 360 * 4)
-  return detector.detect(0, frame, 640, 360, color).map((h) => [320 + h.x, 180 + h.y])
+  return new Detector().detect(0, frame, 640, 360, color).map((h) => [320 + h.x, 180 + h.y])
 }
 const samples = rows('abilities.tsv')
 assert.equal(new Set(samples.map(([clip]) => clip)).size, 120)

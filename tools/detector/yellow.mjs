@@ -9,7 +9,6 @@ const [cache, comparison] = process.argv.slice(2)
 const { Outlines } = await import(
   comparison ? pathToFileURL(resolve(comparison)) : '../../src/vision.ts'
 )
-const detector = new Outlines()
 const labels = readFileSync(new URL('yellow.tsv', import.meta.url), 'utf8')
   .trim()
   .split('\n')
@@ -53,7 +52,7 @@ for (const [test, gain, saturation, block] of [
       for (let k = p; k < p + 3; k++) pixels[k] = gain * (base + saturation * (pixels[k] - light))
       pixels[p + 3] = frame[p + 3]
     }
-    const found = detector.detect(0, pixels, 640, 360, 'yellow')
+    const found = new Outlines().detect(0, pixels, 640, 360, 'yellow')
     const hit = Number(
       found.some((r) => Math.abs(320 + r.x - x) <= w / 2 && Math.abs(180 + r.y - y) <= h / 2),
     )

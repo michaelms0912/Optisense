@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
-import { labels } from './data'
-import { byDistance, flickStart } from './fixes'
-import { included } from './optimizer'
+import { labels, playedAt, sens } from './data'
+import { flickStart } from './fixes'
+import { aimPatterns, contrast, timingChecks } from './aimHistory'
+import { PatternTable } from './patterns'
+import { warmupPlan, readinessGroups, readinessNote } from './insightLogic'
+import { included, matched } from './optimizer'
 import { timestamp } from './replayPairs'
 import type { AimEvent, Session } from './types'
 
@@ -35,8 +38,7 @@ export function aimFingerprint(session: Session) {
   const clip = included(session)
   const { events, width, height } = clip
   const horizontal: Observation[] = [],
-    vertical: Observation[] = [],
-    timing: Observation[] = []
+    vertical: Observation[] = []
   for (const event of events) {
     const start = flickStart(event)
     if (!start) continue
@@ -53,19 +55,11 @@ export function aimFingerprint(session: Session) {
     })
   }
 
-  for (const group of byDistance(clip).groups) {
-    const valid = group.events.filter((e) => e.flickMs > 0)
-    if (valid.length < minimum) continue
-    const times = valid.map((e) => e.flickMs).sort((a, b) => a - b)
-    const median = (times[Math.floor(times.length / 2)] + times[Math.floor((times.length - 1) / 2)]) / 2
-    for (const event of valid) {
-      timing.push({
-        event,
-        value: percent(Math.abs(event.flickMs - median) <= median * 0.2),
-        detail: group.label + ' · ' + event.flickMs + ' ms vs ' + median + ' ms',
-      })
-    }
-  }
+  const timing = timingChecks(clip).map(({ event, label, median, consistent }) => ({
+    event,
+    value: percent(consistent),
+    detail: label + ' · ' + event.flickMs + ' ms vs ' + median + ' ms',
+  }))
 
   return [
     skill(
@@ -213,9 +207,10 @@ function Routine({ focus, storage }: { focus: Skill[]; storage: string }) {
 
 interface Props {
   session: Session
+  history?: Session[]
   replay: (event: AimEvent) => void
 }
-function Fingerprint({ session, replay }: Props) {
+function Fingerprint({ session, history, replay }: Props) {
   const skills = useMemo(() => aimFingerprint(session), [session])
   const plan = practicePlan(skills)
   const [selected, select] = useState<string>()
@@ -283,6 +278,15 @@ function Fingerprint({ session, replay }: Props) {
           <p>{active.drill.how}</p>
         </section>
       </div>
+      {history &&
+        (session.demo || session.reviewOnly ? (
+          <p>
+            Analyze your own recordings to see Aim DNA, your weekly training plan and the warm-up finder.
+            Samples and review-only recordings stay out of your history comparisons.
+          </p>
+        ) : (
+          <HistoryCoach session={session} history={history} />
+        ))}
       {plan.length ? (
         <Routine
           key={plan.map((s) => s.name).join()}
@@ -302,4 +306,164 @@ function Fingerprint({ session, replay }: Props) {
 
 export function Practice(props: Props) {
   return <Fingerprint key={props.session.id} {...props} />
+}
+
+// An older recording should never receive coaching based on a later result.
+// Average each qualifying run once, so a long match cannot erase a short retest.
+export function trainingHistory(session: Session, history: Session[]) {
+  if (session.demo || session.reviewOnly) return
+  const earlier = matched(session, history)
+    .filter((s) => s.sensitivity === session.sensitivity && playedAt(s) < playedAt(session))
+    .sort((a, b) => playedAt(b) - playedAt(a))
+    .slice(0, 5)
+  const current = included(session)
+  if (!current.events.length) return
+  const clips = [current, ...earlier]
+  const runs = clips.map(aimFingerprint)
+  const skills = runs[0].flatMap((skill, i) => {
+    if (skill.count < minimum || skill.score === null) return []
+    const prior = runs
+      .slice(1)
+      .flatMap((run) => (run[i].count >= minimum && run[i].score !== null ? [run[i].score] : []))
+    const total = prior.reduce((sum, n) => sum + n, 0)
+    return [
+      {
+        ...skill,
+        score: skill.score,
+        runs: prior.length + 1,
+        before: prior.length ? Math.round(total / prior.length) : null,
+        average: Math.round((total + skill.score) / (prior.length + 1)),
+      },
+    ]
+  })
+  const deficits = skills.filter((s) => s.average < 100)
+  const repeated = deficits.filter((s) => s.before !== null)
+  const ranked = (repeated.length ? repeated : deficits).sort(
+    (a, b) => a.average - b.average || b.runs - a.runs || b.count - a.count,
+  )
+  const patterns = aimPatterns(clips)
+  const gap = contrast(patterns.directions) ?? contrast(patterns.movements)
+  const tied = ranked.length > 1 && ranked[0].average === ranked[1].average
+  const warmup = warmupPlan(clips)
+  const readiness = readinessNote(readinessGroups(clips, 'warmup'), 'warmup')
+  return { clips, ...patterns, gap, tied, focus: ranked[0], secondary: ranked[1], warmup, readiness }
+}
+
+function HistoryCoach({ session, history }: { session: Session; history: Session[] }) {
+  const data = useMemo(() => trainingHistory(session, history), [session, history])
+  if (!data) return null
+  const { clips, directions, movements, focus, secondary, gap, tied, warmup, readiness } = data
+  const change = focus?.before != null ? focus.score - focus.before : null
+  return (
+    <div className="halves historyCoach">
+      <section>
+        <h2>Aim DNA</h2>
+        <p>
+          Sensitivity fingerprint at {sens(session.sensitivity)} · {session.dpi} DPI. This recording
+          {clips.length > 1
+            ? ' and ' +
+              (clips.length - 1) +
+              ' earlier ' +
+              (clips.length === 2 ? 'run' : 'runs') +
+              ' with matching settings.'
+            : ' only. Add matching runs to compare up to five earlier results.'}
+        </p>
+        <PatternTable label="Direction" rows={directions} showBias />
+        <PatternTable label="Movement" rows={movements} showBias />
+        <p>
+          {movements.length
+            ? 'Movement includes classified flicks only. Confirm estimates in Duels.'
+            : 'Tag movement in Duels to see how peeks, holds and other movements compare.'}{' '}
+          Comparisons need five flicks per group. We flag accuracy gaps of ten points or a difference of
+          15 points between overflicks and underflicks.
+        </p>
+      </section>
+      <section>
+        <h2>Weekly training plan</h2>
+        {focus ? (
+          <>
+            <p className="prioritySkill">
+              {tied ? 'Tied for lowest' : focus.before === null ? 'First focus' : 'Biggest weakness'} ·{' '}
+              {focus.name}
+            </p>
+            <p>
+              You averaged {focus.average}% over {focus.runs} {focus.runs === 1 ? 'run' : 'runs'}. The
+              plan prioritizes your lowest repeated score and counts runs with at least five
+              measurements.
+              {change === null ? (
+                ' Repeat this drill to set a comparison.'
+              ) : (
+                <>
+                  {' '}
+                  This run scored {focus.score}% against {focus.before}% earlier.{' '}
+                  {change >= 5
+                    ? 'Keep the same pace and test a wider gap.'
+                    : change <= -5
+                      ? 'Slow the drill down and check your first stop.'
+                      : 'Repeat at the same pace before increasing the difficulty.'}
+                </>
+              )}
+            </p>
+            <details open>
+              <summary>Seven days · {focus.drill.name}</summary>
+              <ol className="trainingWeek">
+                <li>Record a baseline of 20 attempts at {sens(session.sensitivity)}.</li>
+                <li>
+                  <b>
+                    {focus.drill.name} · {focus.drill.minutes} min.
+                  </b>{' '}
+                  {focus.drill.how}
+                </li>
+                <li>
+                  {gap
+                    ? 'Alternate “' +
+                      gap.worst.label +
+                      '” and “' +
+                      gap.best.label +
+                      '” for five attempts each. Compare the first stops.'
+                    : 'Repeat the same drill, starting from the opposite side.'}
+                </li>
+                <li>Take a break. Review two first stops from day one in Replays.</li>
+                <li>
+                  {secondary ? (
+                    <>
+                      <b>
+                        {secondary.drill.name} · {secondary.drill.minutes} min.
+                      </b>{' '}
+                      {secondary.drill.how}
+                    </>
+                  ) : (
+                    'Repeat “' + focus.drill.name + '” at the same speed.'
+                  )}
+                </li>
+                <li>
+                  Repeat “{focus.drill.name}” for two {focus.drill.minutes}-minute sets with a break
+                  between them.
+                </li>
+                <li>
+                  Record 20 attempts under day one’s conditions. Compare {focus.name.toLowerCase()} in
+                  Practice.
+                </li>
+              </ol>
+            </details>
+          </>
+        ) : (
+          <p>
+            Record at least five attempts per skill. The plan targets the lowest measured skill below
+            100%, favoring skills you tested across runs.
+          </p>
+        )}
+        <details>
+          <summary>
+            Warm-up finder{warmup.target ? ' · Try ' + warmup.target.label.toLowerCase() : ''}
+          </summary>
+          <p>{warmup.note}</p>
+          <p>
+            {readiness ??
+              'Rate how warmed up you feel from 1 to 10. Compare two ratings with two runs of 20 flicks each.'}
+          </p>
+        </details>
+      </section>
+    </div>
+  )
 }

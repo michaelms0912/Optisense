@@ -136,3 +136,78 @@
     gap: 10px;
   }
 }
+
+.historyCoach,
+.mapPatterns {
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
+}
+.historyCoach section,
+.mapPatterns section {
+  min-width: 0;
+}
+.historyCoach p,
+.mapPatterns p {
+  margin-top: 12px;
+}
+.patternTable {
+  margin-top: 18px;
+  overflow-x: auto;
+}
+.patternTable :is(th, td) {
+  text-align: right;
+  padding: 10px 0 10px 8px;
+  font-size: 13px;
+}
+.patternTable th:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+}
+.patternTable small {
+  display: block;
+}
+.patternTable td:last-child,
+.historyCoach .prioritySkill {
+  color: var(--lime);
+  font-weight: 600;
+}
+.historyCoach summary {
+  padding: 14px 0;
+  color: var(--hint);
+  font-weight: 540;
+}
+.historyCoach details {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.historyCoach summary:hover {
+  color: var(--lime);
+}
+.trainingWeek {
+  list-style: decimal-leading-zero;
+  margin: 0;
+  padding-left: 32px;
+}
+.trainingWeek li {
+  color: var(--hint);
+  line-height: 1.5;
+  padding: 6px;
+}
+.trainingWeek li::marker {
+  font:
+    500 13px Plex,
+    monospace;
+  color: var(--lime);
+}
+.trainingWeek b,
+.patternTable strong {
+  color: #eee;
+  font-weight: 580;
+}
+@media (max-width: 480px) {
+  .patternTable :is(th, td) {
+    padding-left: 6px;
+    font-size: 12px;
+  }
+}

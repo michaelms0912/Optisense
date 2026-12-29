@@ -4,10 +4,16 @@ import type { AimEvent, Area, Session, Settings } from './types'
 
 type Source = Pick<Session, 'sourceFps' | 'sourceWidth' | 'sourceHeight'>
 interface Analysis
-  extends Source, Pick<Session, 'agentKey' | 'mapKey' | 'skippedSeconds' | 'encounters' | 'shotCues'> {
+  extends
+    Source,
+    Pick<
+      Session,
+      'agentKey' | 'mapKey' | 'skippedSeconds' | 'encounters' | 'shotCues' | 'audit' | 'omittedTracks'
+    > {
   events: AimEvent[]
   duration: number
   timeOrigin: number
+  benchmark?: { frames: number; heads: number[][] }
   outlineFrames: number
   firstOutlineTime?: number
 }
@@ -21,6 +27,7 @@ export type Command =
       ignore?: Area[]
       skipDowntime?: boolean
       gpu?: boolean
+      labelStride?: number
     }
   | { type: 'preview'; file: File; time?: number }
   | { type: 'pause' | 'resume' }
@@ -38,9 +45,17 @@ export interface PreviewResult {
   duration: number
 }
 
+export interface ScanProgress {
+  decoded: number
+  analyzed: number
+  outlineFrames: number
+  time: number
+  duration: number
+}
+
 export type Reply =
   | ({ type: 'frames' } & PreviewResult)
-  | { type: 'progress'; fraction: number }
+  | { type: 'progress'; fraction: number; stats: ScanProgress }
   | { type: 'workload'; info: Workload }
   | { type: 'complete'; analysis: Analysis }
   | { type: 'error'; message: string }
@@ -77,10 +92,11 @@ export function sampleFrames(file: File, time?: number) {
 export function analyze(
   file: File,
   settings: Settings,
-  progress: (fraction: number) => void,
+  progress: (fraction: number, stats: ScanProgress) => void,
   skipDowntime = true,
   options:
     | {
+        labelStride?: number
         gpu: boolean
         pauseAway: boolean
         resources: (info: Workload) => void
@@ -116,7 +132,7 @@ export function analyze(
       worker = new DecodeWorker()
       worker.onmessage = ({ data }: MessageEvent<Reply>) => {
         if (!worker) return
-        if (data.type === 'progress') progress(data.fraction)
+        if (data.type === 'progress') progress(data.fraction, data.stats)
         else if (data.type === 'workload') options?.resources(data.info)
         else if (data.type === 'error') fail(new Error(data.message))
         else if (data.type === 'complete') {
@@ -135,6 +151,7 @@ export function analyze(
         ignore: settings.ignore,
         skipDowntime,
         gpu: options?.gpu,
+        labelStride: options?.labelStride,
       } satisfies Command)
       document.addEventListener('visibilitychange', syncPause)
       if (options?.pauseAway) {

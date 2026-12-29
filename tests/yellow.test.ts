@@ -66,3 +66,27 @@ test('a late shot on a held angle stays reviewable without turning it into a fli
   assert.equal(encounters.length, 1)
   assert.ok(encounters[0].trace.some((p) => p.time === 0.8))
 })
+
+test('faint wall color cannot extend the crown of a stronger yellow outline', () => {
+  const { panel, paint, detect } = scene([104, 100, 56, 255], 2)
+  panel(315, 175, 10, 11)
+  panel(311, 186, 18, 21)
+  panel(312, 207, 7, 22)
+  panel(321, 207, 7, 22)
+  paint(310, 163, 16, 12, [134, 131, 111, 255])
+  const [head, duplicate] = detect()
+  assert.ok(head && !duplicate)
+  assert.ok(Math.hypot(head.x, head.y) < 2)
+})
+
+test('faded yellow shoulders can still join a fragmented head and legs', () => {
+  const { panel, paint, detect } = scene([104, 100, 56, 255], 2)
+  panel(315, 175, 10, 11)
+  panel(311, 186, 18, 21)
+  panel(312, 207, 7, 22)
+  panel(321, 207, 7, 22)
+  for (const x of [311, 327]) paint(x, 191, 2, 13, [104, 100, 80, 255])
+  const [head, duplicate] = detect()
+  assert.ok(head && !duplicate)
+  assert.ok(Math.hypot(head.x, head.y) < 2)
+})

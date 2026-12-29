@@ -9,7 +9,8 @@ import {
   VideoSampleSink,
 } from 'mediabunny'
 import type { Command, PreviewFrame, Reply } from './video'
-import { Analyzer, MAX_TRACK_GAP } from './vision'
+import type { AuditEntry } from './types'
+import { Analyzer, MAX_TRACK_GAP, Outlines } from './vision'
 import { outlineMask } from './outlineMask'
 import { bufferEstimate, restTime } from './workload'
 import { ShotCues } from './shotCues'
@@ -207,6 +208,7 @@ const decode = ({
   ignore,
   skipDowntime = true,
   gpu = false,
+  labelStride,
 }: Extract<Command, { type: 'start' }>) =>
   open(
     file,
@@ -233,7 +235,17 @@ const decode = ({
           },
         })
       report()
-      const analyzer = new Analyzer(color, ignore, true)
+      // Bound retained diagnostics on long recordings. Every scored event is
+      // also stored independently, even after the log reaches its limit.
+      const audit: AuditEntry[] = []
+      let omittedTracks = 0
+      const analyzer = new Analyzer(color, ignore, true, (entry) => {
+        if (audit.length < 10000) audit.push(entry)
+        else omittedTracks++
+      })
+      // Only the opt-in benchmark needs individual ring coordinates for labeled frames.
+      const reference = labelStride ? new Outlines() : undefined
+      const heads: number[][] = []
       const shots = new ShotCues()
       const scene = new SceneCheck(width, height, ignore)
       let skipped = 0,
@@ -243,7 +255,9 @@ const decode = ({
       const rate = quality === 'eco' ? 20 : quality === 'balanced' ? 30 : 0
       let lastBin = -1
       let frames = 0
-      let outlineFrames = 0
+      let outlineFrames = 0,
+        analyzed = 0
+      const stats = (time: number) => ({ decoded, analyzed, outlineFrames, time, duration })
       let firstOutlineTime: number | undefined
       let previousTime: number | undefined
       let gaps = 0
@@ -284,6 +298,12 @@ const decode = ({
                 skipped += time - skipStart
                 skipStart = undefined
               }
+              analyzed++
+              if (reference && labelStride && (decoded - 1) % labelStride === 0) {
+                for (const head of reference.detect(time, pixels, width, height, color)) {
+                  heads.push([decoded - 1, width / 2 + head.x, height / 2 + head.y])
+                }
+              }
               shots.push(time, pixels, width, height)
               const candidates = mask?.(pixels)
               if (mask && !candidates) {
@@ -304,7 +324,7 @@ const decode = ({
 
         const now = performance.now()
         if (now - lastProgress >= 200) {
-          send({ type: 'progress', fraction: Math.min(time / duration, 0.99) })
+          send({ type: 'progress', fraction: Math.min(time / duration, 0.99), stats: stats(time) })
           lastProgress = now
         }
         // Eco targets at most 1× playback, with extra idle time after costly
@@ -323,7 +343,7 @@ const decode = ({
         throw new RecordingError(
           'Frames are too far apart to follow a flick. Use a continuous recording at 30 fps or higher.',
         )
-      send({ type: 'progress', fraction: 1 })
+      send({ type: 'progress', fraction: 1, stats: stats(duration) })
       if (skipStart !== undefined) skipped += Math.max(0, duration - skipStart)
       const elapsed = (previousTime ?? 0) - (firstTime ?? 0)
       const events = analyzer.finish()
@@ -331,8 +351,11 @@ const decode = ({
       const encounters = analyzer.encounters(events, shotCues)
       return {
         events,
+        audit: audit.sort((a, b) => a.time - b.time),
+        ...(omittedTracks && { omittedTracks }),
         ...(encounters.length && { encounters }),
         ...(shotCues.length && { shotCues }),
+        ...(reference && { benchmark: { frames: decoded, heads } }),
         outlineFrames,
         firstOutlineTime,
         duration,

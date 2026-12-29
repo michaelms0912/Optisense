@@ -20,6 +20,11 @@ export function feedbackModel(history: Session[], color: Session['color']) {
       if (valid(e)) examples.push({ key: e.signature!, enemy: e.feedback === 'enemy' })
       if (examples.length === 256) return examples
     }
+    for (const track of s.audit ?? []) {
+      if (!track.accepted && track.feedback && track.signature && /^[0-9a-f]{40}$/.test(track.signature))
+        examples.push({ key: track.signature, enemy: track.feedback === 'enemy' })
+      if (examples.length === 256) return examples
+    }
   }
   return examples
 }

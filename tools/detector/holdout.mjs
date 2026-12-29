@@ -45,7 +45,6 @@ const nominal = (b) =>
   b.x - b.w / 2 > 140 &&
   b.x + b.w / 2 < 500
 
-const detector = new Detector()
 let hits = 0,
   targets = 0,
   nominalHits = 0,
@@ -55,7 +54,7 @@ let hits = 0,
 for (const [i, boxes] of frames.entries()) {
   const frame = new Uint8ClampedArray(readFileSync(join(cache, i + '.rgba')))
   assert.equal(frame.length, 640 * 360 * 4)
-  const rings = detector.detect(0, frame, 640, 360, 'red')
+  const rings = new Detector().detect(0, frame, 640, 360, 'red')
   const matched = match(rings, boxes)
   for (const box of boxes.filter(nominal)) {
     nominalTargets++

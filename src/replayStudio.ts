@@ -74,3 +74,38 @@ export function replayBookmarks({
   best('Smoothest flick', (e) => e.smoothness ?? undefined)
   return picks.sort((a, b) => a.event.time - b.event.time)
 }
+
+// Find a repeated error without counting corrections marked as false detections.
+// Rank clips by the error, then play the selected examples chronologically.
+export function mistakeReel({
+  events,
+  width,
+  height,
+}: Pick<Session, 'events' | 'width' | 'height'>): Bookmark[] {
+  const groups = new Map<string, AimEvent[]>()
+  for (const event of events) {
+    if (event.ignored || (event.feedback && event.feedback !== 'enemy')) continue
+    const label =
+      event.outcome !== 'accurate'
+        ? labels[event.outcome] + ' · ' + event.direction
+        : (event.corrections ?? 0) >= 2
+          ? 'Repeated corrections'
+          : undefined
+    if (!label) continue
+    const group = groups.get(label) ?? []
+    group.push(event)
+    groups.set(label, group)
+  }
+  const top = [...groups.entries()]
+    .filter(([, items]) => items.length >= 2)
+    .sort((a, b) => b[1].length - a[1].length)[0]
+  if (!top) return []
+  const [label, items] = top
+  const score = (e: AimEvent) =>
+    e.outcome === 'accurate' ? (e.corrections ?? 0) : Math.hypot(width * e.x, height * e.y)
+  return items
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 6)
+    .sort((a, b) => a.time - b.time)
+    .map((event) => ({ label, event }))
+}

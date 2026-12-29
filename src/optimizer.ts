@@ -1,6 +1,18 @@
 import { playedAt } from './data'
 import { conditionsDiffer, missPatterns, readinessGroups } from './insightLogic'
+import {
+  dailyResults,
+  mean,
+  movementComparison,
+  performanceScore,
+  rate,
+  recentCaution,
+  stability,
+  type Priority,
+} from './sensitivity'
 import type { AimEvent, Session, Settings } from './types'
+
+export { priorities, type Priority } from './sensitivity'
 
 export interface Summary {
   count: number
@@ -28,6 +40,7 @@ export interface Comparison {
   fullRuns: number
   fullFlicks: number
   stability: number | null
+  daily: ReturnType<typeof dailyResults>
   accurate: number
   flickMs: number
   smoothness: number | null
@@ -45,42 +58,9 @@ export interface Recommendation {
 }
 
 type Events = readonly AimEvent[]
-// Accuracy, control, speed and consistency, respectively. Keep recorded session
-// scores on the same balanced scale even if the player's training goal changes.
-export const priorities = {
-  Balanced: [50, 20, 15, 15],
-  Accuracy: [70, 15, 5, 10],
-  Control: [40, 40, 5, 15],
-  Speed: [45, 10, 30, 15],
-} as const
-export type Priority = keyof typeof priorities
-
-const clamp = (value: number) => Math.min(100, Math.max(0, value))
-const mean = (values: number[]) =>
-  values.length ? values.reduce((sum, n) => sum + n, 0) / values.length : 0
 // Flicks marked by hand have no path measurements. Average only those that do.
 const known = (events: Events, key: 'smoothness' | 'tracking' | 'corrections' | 'jitter') =>
   events.flatMap((e) => e[key] ?? [])
-const rate = (events: Events, outcome: AimEvent['outcome']) =>
-  events.length ? (events.filter((e) => e.outcome === outcome).length * 100) / events.length : 0
-
-// Treat speed as a secondary signal. Frame timing and target distance both affect it.
-function performanceScore(events: Events, priority: Priority = 'Balanced') {
-  if (!events.length) return 0
-  const times = events.map((e) => e.flickMs)
-  const average = mean(times)
-  const deviation = Math.sqrt(mean(times.map((t) => (t - average) ** 2)))
-  const consistency = clamp(100 - (100 * deviation) / Math.max(1, average))
-  const speed = clamp((450 - average) / 3.5)
-  const control = events.flatMap((e) =>
-    e.smoothness === null || e.jitter === null ? [] : [(e.smoothness + 100 - e.jitter) / 2],
-  )
-  const accuracy = rate(events, 'accurate')
-  const [aim, path, pace, timing] = priorities[priority]
-  const base = aim * accuracy + pace * speed + timing * consistency
-  // Without any measured path, share the control weight among the other parts.
-  return control.length ? (base + path * mean(control)) / 100 : base / (100 - path)
-}
 
 function thirds(events: Events) {
   const ordered = [...events].sort((a, b) => a.time - b.time)
@@ -198,20 +178,21 @@ export function compare(
       const smoothness = known(events, 'smoothness')
       // Pool descriptive stats. Score full trials equally so neither one long match
       // nor a handful of short clips can determine the winner of a repeated test.
-      const scores = (qualified ? repeats : group).map((s) => performanceScore(s.events, priority))
-      const average = mean(scores)
-      // Scores lie in [0, 100], so their population deviation cannot exceed 50.
-      // Consistency is independent of how high the scores are.
-      const spread = Math.sqrt(mean(scores.map((s) => (s - average) ** 2)))
+      const runs = (qualified ? repeats : group).map((clip) => ({
+        clip,
+        score: performanceScore(clip.events, priority),
+      }))
+      const scores = runs.map((r) => r.score)
       return {
         sensitivity,
         sessions: group.length,
         count: events.length,
         fullRuns: repeats.length,
         fullFlicks,
-        stability: qualified ? Math.round(clamp(100 - 2 * spread)) : null,
+        stability: qualified ? stability(scores) : null,
+        daily: dailyResults(runs),
         qualified,
-        score: Math.round(average),
+        score: Math.round(mean(scores)),
         accurate: Math.round(rate(events, 'accurate')),
         flickMs: Math.round(mean(events.map((e) => e.flickMs))),
         smoothness: smoothness.length ? Math.round(mean(smoothness)) : null,
@@ -422,10 +403,10 @@ export function recommend(
       current.sensitivity,
       Math.min(35, evidence),
     )
+  const caution = checkReadiness(current, trials) ?? recentCaution(current, all, priority)
+  if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
   if (n < 30) return result('Keep this setting until you have at least 30 comparable flicks.')
 
-  const caution = checkReadiness(current, trials)
-  if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
   const qualified = compare(current, history, priority).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
   if (baseline && qualified.length >= 2) {
@@ -436,6 +417,25 @@ export function recommend(
     if (mismatch) return result(mismatch, current.sensitivity, Math.min(40, evidence))
     const support = Math.min(evidence, confidence(winners))
     const keep = best.score - baseline.score <= 3
+    const movement = best === baseline ? undefined : movementComparison(trials, winners, priority)
+    if (!keep && movement && (!movement.scores || movement.scores.second - movement.scores.first <= 3))
+      return result(
+        movement.scores
+          ? `There is no clear lead after matching ${movement.basis} (${movement.scores.first} here vs ${movement.scores.second}). Repeat both on the same drill.`
+          : `These tests covered different ${movement.basis}. Repeat both settings with the same movements before switching.`,
+        current.sensitivity,
+        Math.min(40, evidence),
+      )
+    const dailyLead = (row: Comparison) =>
+      best.daily.score === null || row.daily.score === null
+        ? undefined
+        : best.daily.score - row.daily.score
+    if (!keep && (dailyLead(baseline) ?? Infinity) <= 3)
+      return result(
+        'The leader loses its advantage when each day counts once. Test both settings on another day before switching.',
+        current.sensitivity,
+        Math.min(40, evidence),
+      )
     // Compare scores at the same precision as the baseline. Mixed trials
     // cannot establish a supported range, even when the mean looks better.
     if (
@@ -452,15 +452,22 @@ export function recommend(
     const ordered = qualified.sort((a, b) => a.sensitivity - b.sensitivity)
     let low = ordered.indexOf(best)
     let high = low
-    const inBand = (row: Comparison) =>
-      best.score - row.score <= 3 &&
-      !conditionsDiffer(
-        trials,
-        all.filter((s) => s.sensitivity === row.sensitivity),
-      )
+    const inBand = (row: Comparison) => {
+      if (best.score - row.score > 3 || Math.abs(dailyLead(row) ?? 0) > 3) return false
+      const runs = all.filter((s) => s.sensitivity === row.sensitivity)
+      if (conditionsDiffer(trials, runs) || conditionsDiffer(winners, runs)) return false
+      const check = row === baseline ? movement : movementComparison(runs, winners, priority)
+      return !check || (!!check.scores && Math.abs(check.scores.second - check.scores.first) <= 3)
+    }
     while (low > 0 && inBand(ordered[low - 1]!)) low--
     while (high + 1 < ordered.length && inBand(ordered[high + 1]!)) high++
     range = [ordered[low]!.sensitivity, ordered[high]!.sensitivity]
+    if (keep && (current.sensitivity < range[0] || current.sensitivity > range[1])) {
+      range = null
+      return result(
+        'These scores are close, but the tests do not support a continuous range. Repeat both settings under similar conditions.',
+      )
+    }
     if (keep)
       return result(
         'Your setting is within three score points of the best repeated test.',
@@ -468,7 +475,10 @@ export function recommend(
         support,
       )
     return result(
-      `This setting scored ${best.score - baseline.score} points higher across repeated tests.`,
+      `This setting scored ${best.score - baseline.score} points higher across repeated tests.` +
+        (movement?.scores
+          ? ` It still led by ${movement.scores.second - movement.scores.first} after matching ${movement.basis}.`
+          : ''),
       best.sensitivity,
       support,
     )

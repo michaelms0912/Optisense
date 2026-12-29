@@ -229,10 +229,11 @@ try {
   await click('Next flick')
   assert.equal(await page.locator('.flickPager span').innerText(), '1 / 6')
   assert.equal(await path.getAttribute('d'), firstPath)
-  // Trend and distances appear as we scroll down to the end of the dashboard.
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await page.locator('.distances[data-entered="true"]').waitFor()
-  await page.locator('.trend[data-entered="true"]').waitFor()
+  // Jumping to the bottom can skip an entire row on longer dashboards.
+  for (const section of ['trend', 'distances']) {
+    await page.locator('.' + section).scrollIntoViewIfNeeded()
+    await page.locator('.' + section + '[data-entered="true"]').waitFor()
+  }
   assert.equal(
     await page.locator('.trend').evaluate((el) => getComputedStyle(el).animationName),
     'arrive',

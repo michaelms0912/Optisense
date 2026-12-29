@@ -55,6 +55,10 @@ The trail shows the crosshair relative to the moving head over the last 300 ms. 
 
 **Auto bookmarks** selects distinct moments such as the largest overshoot and fastest accurate flick. **Play highlights** visits them in time order. Choose **Download clip** for a single annotated replay or **Download reel** for multiple bookmarks. The browser encodes a silent WebM locally at 0.5× speed, up to 720p at 30 fps. Export needs WebCodecs and VP8 encoding support.
 
+Use the replay timeline to jump to a landing. Arrow keys step between flicks. **Use recurring mistakes for the reel** picks up to six examples of the same miss or repeated corrections. In **Library**, **Compare before and after** pairs two recordings at different sensitivities when the setup and flick direction match and starting distances differ by at most 3% of screen width.
+
+Open **Detection audit** below Overview, Replays or Duels on a new analysis. Filter by accepted or rejected tracks, select a timestamp and check the marker against the recording. A rejected track may show an enemy without a measurable flick. If a shape is available, label it for future scans with the same outline color. The audit keeps the first 10,000 decisions per recording. You can export the log as JSON. Scored flicks are stored separately.
+
 You can exclude or restore flicks even after a restart without reattaching the file. Reselect the original recording to play it, mark frames or run another scan.
 
 ## Review a duel
@@ -100,7 +104,9 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating leaves the score unchanged. A cold start or a repeated drop under similar conditions can prompt a retest before a sensitivity change. Open **Clip details** to add warm-up minutes and minutes played before the clip.
 
-**Progress** shows accuracy, smoothness and score across your recordings in the order you played them. Review-only clips and the sample are left out.
+Use the **Progress** calendar to open a day's recordings and compare accuracy, timing consistency or warm-up across days. Map patterns combine measured starting angles with your terrain and engagement tags. The monthly SVG report includes aggregate results only. The weekly text report includes recording names. Review-only clips and the sample are left out.
+
+In **Practice**, Aim DNA shows how your flicks vary by direction and movement. Use the weekly training plan to work on a weakness and compare your latest performance with up to five earlier comparable recordings. Enter warm-up times and ratings to see which routines have worked for you.
 
 **History** can save a backup file with all sessions, restore one on another computer, and export every flick as CSV for a spreadsheet. Restoring adds missing sessions and keeps the newest copy of those you already have.
 
@@ -111,8 +117,10 @@ In **Progress**, compare flick accuracy at each warm-up rating. Each included fl
 - **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability, fallen agent or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
 - **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity. **Correction history** shows the latest edits and labels per flick, the number of personal examples and matches awaiting review. Changing a label affects future scans. Demo and review-only sessions stay separate.
 - **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The checklist lasts for the current tab.
-- **Optimizer** plots results at tested sensitivities. It looks for conflicting evidence across runs and checks whether placement, movement or reaction time could explain misses.
+- **Optimizer** plots accuracy, score, smoothness and flick time. Select a setting to see the recordings behind it. The optimizer checks performance across days and compares similar movements or starting distances when available. One poor run or frequent changes can prompt a retest.
+- After repeated trials at three comparable settings no more than 20% apart from their neighbors, use the slider to estimate results between them. The band reflects variation across runs and the error when estimating the middle setting. Only measurements count toward recommendations.
 - **Progress** lists personal bests and offers a downloadable weekly report. Weeks begin on Monday in your local time zone.
+- **Tools → Detector benchmark** runs the current detector on the included match and practice recordings. Check head precision, recall and flick counts, then download the results. See [test data and limitations](docs/validation.md#match-recording-and-flick-timing).
 - **Tools** includes a sensitivity converter, mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
 
 When you choose a recording already in History, **Open saved results** reattaches the file without another scan. **Scan options → Check for updates** compares the detector build identifier with the website. Reload to use a new release. Saved sessions keep their previous results. The standalone build bundles its detector and works offline.
@@ -141,7 +149,7 @@ Initial sensitivity adjustments require at least 30 comparable flicks, evidence 
 
 ## Privacy and game boundaries
 
-Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional clip details, detection labels, duel annotations, compact HUD and outline patterns, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
+Video is always processed on your computer. It is never uploaded, and there are no analytics. Optisense saves settings, filenames, optional clip details, detection decisions and labels, duel annotations, compact HUD and outline patterns, a partial file fingerprint and derived events in your browser. It keeps no extra copy of imported footage.
 
 If you sign in, the same data without the video is also stored in your account with Google's Firebase service, so it follows you to other computers. The website contacts Google when you open the sign-in window or return while signed in. Signing out removes the account's history from that browser. **Delete account** removes it everywhere. [See what is stored](docs/accounts.md#what-is-stored-online).
 
@@ -159,6 +167,7 @@ npm run build          # single page for the Windows download
 npm run test:browser
 npm run build:web      # website, in dist-web
 npm run test:web
+npm run test:benchmark  # rerun the detector in the built website
 ```
 
 Pushing to `main` tests and publishes the website with [GitHub Actions](.github/workflows/deploy.yml). In the repository's **Settings → Pages**, the source must be **GitHub Actions**. [Set up accounts](docs/accounts.md) to turn on sign-in and to test it locally.
