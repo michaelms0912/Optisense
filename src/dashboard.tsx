@@ -171,7 +171,7 @@ export function Overview({
   history?: Session[]
   uid?: string
   open: () => void
-  duels: () => void
+  duels: (spray?: boolean) => void
   replay: (e: AimEvent) => void
 }) {
   const { dashboard, priority, lock, current, suggestion } = useAnalysis({
@@ -261,9 +261,14 @@ export function Overview({
             <b>{value}</b>
           </div>
         ))}
-        <button className="link" onClick={duels}>
-          Review duels <ArrowRight size={15} />
-        </button>
+        <div className="actions">
+          <button className="link" onClick={() => duels()}>
+            Review duels <ArrowRight size={15} />
+          </button>
+          <button className="link" onClick={() => duels(true)}>
+            Spray control <ArrowRight size={15} />
+          </button>
+        </div>
       </section>
     ),
     distances: <Distances session={session} />,

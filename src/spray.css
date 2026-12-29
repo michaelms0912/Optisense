@@ -1,0 +1,191 @@
+main:not(.startPage) .duels {
+  .sprayReview {
+    min-width: 0;
+    padding-top: var(--gap);
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    &:focus-visible {
+      outline: none;
+    }
+    &:focus-visible h2 {
+      color: var(--lime);
+    }
+    .duelTags > span {
+      color: var(--hint);
+      font-size: 13px;
+    }
+    .duelTags > span + span::before {
+      content: '·';
+      margin-right: 8px;
+    }
+    .sprayReadout {
+      color: var(--hint);
+    }
+  }
+  .sprayPlot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+    align-items: center;
+    gap: var(--gap);
+    margin-block: 8px;
+  }
+  .sprayPath {
+    background: #101113;
+    border: 1px solid var(--line);
+    margin: 0;
+    min-width: 0;
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 296px;
+    }
+    text {
+      fill: var(--sub);
+      font:
+        11px Public,
+        sans-serif;
+    }
+    figcaption {
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      font:
+        13px Plex,
+        monospace;
+      color: var(--hint);
+      gap: 6px 16px;
+      span {
+        color: var(--lime);
+      }
+    }
+  }
+  .sprayFinding {
+    display: grid;
+    justify-items: start;
+    gap: 9px;
+    h3 {
+      font-size: clamp(23px, 2.3vw, 34px);
+      font-weight: 540;
+      letter-spacing: -0.035em;
+      line-height: 1.14;
+    }
+    p {
+      font-size: 15px;
+      color: var(--hint);
+      max-width: 55ch;
+    }
+    p:first-child {
+      font:
+        13px/1.6 Plex,
+        monospace;
+      color: var(--sub);
+    }
+    small {
+      color: var(--lime);
+    }
+    button {
+      min-height: 36px;
+      text-align: left;
+      font-size: 14px;
+    }
+  }
+  .spraySteps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(80px, 25%), 1fr));
+    border-bottom: 1px solid var(--line);
+    max-height: 210px;
+    overflow-y: auto;
+    button {
+      display: grid;
+      justify-items: center;
+      gap: 4px;
+      color: var(--hint);
+      border-top: 2px solid var(--line);
+      font-size: 12px;
+      padding: 10px 2px;
+      span {
+        font:
+          14px Plex,
+          monospace;
+        color: white;
+      }
+      &:hover {
+        background: #ffffff08;
+      }
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+      &[aria-current] {
+        border-top-color: var(--lime);
+        background: color-mix(in srgb, var(--lime) 7%, transparent);
+        color: white;
+        span {
+          color: var(--lime);
+        }
+      }
+    }
+  }
+  .sprayNavigator {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    span {
+      font:
+        12px Plex,
+        monospace;
+    }
+    .link {
+      font-size: 13px;
+      margin-right: auto;
+    }
+    .smallBtn {
+      min-height: 34px;
+    }
+  }
+  .duelSprayLink {
+    justify-content: space-between;
+    width: 100%;
+    min-height: 40px;
+    font-size: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 1120px) {
+  main:not(.startPage) .duels .sprayNavigator {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    .smallBtn {
+      justify-content: center;
+    }
+    .link {
+      margin: 0;
+      justify-self: end;
+    }
+  }
+}
+@media (max-width: 760px) {
+  main:not(.startPage) .duels {
+    .sprayPlot {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .sprayFinding p {
+      font-size: 14px;
+    }
+    .sprayPath figcaption {
+      font-size: 12px;
+      padding: 10px 12px;
+    }
+  }
+}

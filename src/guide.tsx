@@ -201,6 +201,26 @@ const topics = [
           Aligned means the crosshair was inside the ring. Positive height means you aimed high. A shot
           without a ring counts for timing only. Target movement can look like recoil.
         </p>
+        <h4>Spray control and overcorrection</h4>
+        <p>
+          Open <b>Spray control</b> in Overview or Duels. Choose a spray by its start time. Each dot
+          shows where the crosshair was relative to the head at a shot. The dashed ring has a radius of
+          one r. Select a shot number to check that frame. Use <b>Next shot</b> or <b>Previous shot</b>{' '}
+          by the video to step through the spray. Choose <b>My marks</b> to review a sequence you marked
+          yourself.
+        </p>
+        <p>
+          A spray needs at least four shots on one target, 40 to 250 ms apart. A possible overcorrection
+          means two shots stayed outside the ring on one side, then two stayed on the opposite side after
+          crossing near the head. A low crosshair can be normal while managing recoil. Check visible
+          impacts and player movement before changing how far you pull down.
+        </p>
+        <p>
+          Missing head markers and sudden tracking jumps break the path. The explanation uses the longest
+          stretch with at least four consecutive measurements. Mark a transfer when you change targets
+          and click the new head on each following shot. Spray feedback leaves your sensitivity
+          recommendation unchanged.
+        </p>
         <h4>Find a moment again</h4>
         <p>
           Pause on the result and choose <b>Mark whiff</b> or <b>Mark kill</b>. Fast kills took{' '}

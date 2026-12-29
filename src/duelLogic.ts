@@ -11,6 +11,7 @@ import {
 
 export const FAST_KILL_MS = 250
 export const MAX_SHOTS = 128
+export const SHOT_INTERVAL = 0.25 + 1e-9
 
 /** Interpolate between successive observations, including for even-sized samples. */
 function percentile(values: number[], fraction: number) {
@@ -55,8 +56,16 @@ export function shotError(duel: Duel, shot: Shot) {
 const errorRadius = (head: HeadSample, aspect: number) =>
   Math.hypot(head.x - 0.5, (head.y - 0.5) / aspect) / head.radius
 
+// Once a transfer is marked, the original track can no longer supply a
+// head on subsequent frames. Hand-placed rings can still be used.
+function originalTargetUntil(event: ReviewTarget) {
+  const transfer = event.duel?.shots?.find((s) => s.kind === 'Transfer')
+  return Math.min((transfer?.time ?? Infinity) - 0.001, (event.duel?.end?.time ?? Infinity) + 0.001)
+}
+
 /** Only score shots with a head on that frame. A timestamp alone can still establish TTK. */
 export function shotHead(event: ReviewTarget, time: number) {
+  if (time > originalTargetUntil(event)) return
   const head = estimateHead(event, time)
   if (!head || head.radius <= 0 || (event.added && head.interpolated)) return
   return head
@@ -71,12 +80,14 @@ export function markedHead(event: ReviewTarget, shot: Shot) {
  * Events and cues are in clip order. Use the nearest track that actually
  * covers the first shot. Never score one run against two different targets. */
 export function estimatedShots(events: ReviewTarget[], cues: number[]) {
-  const estimates: ReviewTarget[] = []
+  // Retain the original target so every estimated sequence can jump back
+  // to the correct duel, even if two tracks share a landing timestamp.
+  const estimates: (ReviewTarget & { target: ReviewTarget; duel: { shots: Shot[] } })[] = []
   let start = 0
   for (let i = 0; i < cues.length;) {
     const first = cues[i]
     let end = i + 1
-    while (end < cues.length && cues[end] - cues[end - 1] <= 0.25) end++
+    while (end < cues.length && cues[end] - cues[end - 1] <= SHOT_INTERVAL) end++
     while (start < events.length && events[start].time < first - 0.35) start++
     let best: ReviewTarget | undefined
     for (let k = start; k < events.length && events[k].time <= first + 0.35; k++) {
@@ -85,11 +96,13 @@ export function estimatedShots(events: ReviewTarget[], cues: number[]) {
       if (!best || Math.abs(event.time - first) < Math.abs(best.time - first)) best = event
     }
     if (best) {
-      const shots = cues.slice(i, end).map((time, j): Shot => ({
+      const until = originalTargetUntil(best)
+      const times = cues.slice(i, end).filter((t) => t <= until)
+      const shots = times.map((time, j): Shot => ({
         time,
-        kind: j === 0 ? 'First bullet' : end - i >= 4 ? 'Spray' : 'Burst',
+        kind: j === 0 ? 'First bullet' : times.length >= 4 ? 'Spray' : 'Burst',
       }))
-      estimates.push({ ...best, duel: { shots } })
+      estimates.push({ ...best, target: best, duel: { shots } })
     }
     i = end
   }

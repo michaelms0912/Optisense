@@ -888,27 +888,64 @@ function followUp(path: Head[], stop: number) {
 
 const TRACE_BEFORE = 0.6
 const TRACE_AFTER = 0.45
+const SPRAY_AFTER = 1.5
+const MAX_TRACE_GAP = 0.075 + TIME_EPSILON
 const MAX_FLICK = 0.45
 
 // Keep real detections on either side of the landing, including the endpoints.
 // At most 64 samples per event, even in very high frame-rate recordings.
-function replayTrace(path: Head[], stop: number, frameHeight: number): HeadSample[] {
+function replayTrace(path: Head[], stop: number, frameHeight: number, duels: boolean): HeadSample[] {
   const time = path[stop].t
   let first = stop,
     last = stop
   while (first > 0 && time - path[first - 1].t <= TRACE_BEFORE + TIME_EPSILON) first--
   while (last + 1 < path.length && path[last + 1].t - time <= TRACE_AFTER + TIME_EPSILON) last++
 
-  const trace: HeadSample[] = []
-  function add(p: Head) {
-    trace.push({ time: p.t, x: 0.5 + p.x / 640, y: 0.5 + p.y / frameHeight, radius: p.radius / 640 })
-  }
+  // Work with references. Allocate normalized samples only for the retained frames.
+  const trace: Head[] = []
   const before = Math.min(36, stop - first)
   const after = Math.min(27, last - stop)
-  for (let i = 0; i < before; i++) add(path[first + Math.round((i * (stop - first)) / before)])
-  add(path[stop])
-  for (let i = 1; i <= after; i++) add(path[stop + Math.round((i * (last - stop)) / after)])
-  return trace
+  for (let i = 0; i < before; i++) trace.push(path[first + Math.round((i * (stop - first)) / before)])
+  trace.push(path[stop])
+  for (let i = 1; i <= after; i++) trace.push(path[stop + Math.round((i * (last - stop)) / after)])
+
+  // Keep following the same visible body beyond the short replay window.
+  // A lost outline, sudden jump or different silhouette ends the spray trace.
+  for (
+    let i = last + 1;
+    duels && i < path.length && path[i].t - time <= SPRAY_AFTER + TIME_EPSILON;
+    i++
+  ) {
+    const prev = path[i - 1]
+    const next = path[i]
+    if (
+      next.t - prev.t > MAX_TRACE_GAP ||
+      distance(next, prev) > Math.max(10, 3 * prev.radius) ||
+      !bodyMatches(prev, next)
+    )
+      break
+    trace.push(next)
+  }
+  // Spend spare room first. Thin the tail from the end only as needed,
+  // keeping the replay endpoint and every pre-landing sample. Never create
+  // a gap that would strand a shot outside the interpolation window.
+  let excess = trace.length - 64
+  if (excess > 0) {
+    let keep = trace.length - 1
+    for (let i = keep - 1; i > before; i--) {
+      if (excess && i !== before + after && trace[keep].t - trace[i - 1].t <= MAX_TRACE_GAP) {
+        excess--
+      } else trace[--keep] = trace[i]
+    }
+    trace.splice(before + 1, keep - before - 1)
+    if (trace.length > 64) trace.length = 64
+  }
+  return trace.map((p) => ({
+    time: p.t,
+    x: 0.5 + p.x / 640,
+    y: 0.5 + p.y / frameHeight,
+    radius: p.radius / 640,
+  }))
 }
 
 // Find the first pause or reversal in a rapid approach to center. A later
@@ -919,6 +956,7 @@ function measure(
   frameHeight: number,
   appeared: boolean,
   track: Track,
+  duels: boolean,
 ): DetectedEvent | null {
   const a = path[start]
   const initial = offset(a)
@@ -1057,7 +1095,7 @@ function measure(
       flickMs: Math.round(dt * 1000),
       smoothness: Math.min(100, Math.round((100 * displacement) / travel)),
       placement: (Math.abs(a.y) * 100) / frameHeight,
-      trace: replayTrace(path, i, frameHeight),
+      trace: replayTrace(path, i, frameHeight, duels),
       ...followUp(path, i),
     }
   }
@@ -1305,7 +1343,8 @@ export class Analyzer {
       if (offset(head) < offset(track.closest)) track.closest = head
       // Bound memory even if a target remains visible for an entire match.
       // Keep enough lookahead for a full flick and its follow-up movements.
-      if (timeSeconds - path[0].t > 4) this.flush(track, timeSeconds - MAX_FLICK - TRACE_AFTER)
+      if (timeSeconds - path[0].t > 4)
+        this.flush(track, timeSeconds - MAX_FLICK - (this.collectEncounters ? SPRAY_AFTER : TRACE_AFTER))
     }
     // Reserve space for every new head. Matched tracks have the current
     // timestamp and sort last. Since heads is capped, only unmatched tracks
@@ -1367,7 +1406,7 @@ export class Analyzer {
           time: p.t,
           x: -p.x / 640,
           y: -p.y / this.height,
-          trace: replayTrace(path, best, this.height),
+          trace: replayTrace(path, best, this.height, true),
         })
       }
       for (let i = 0; i < path.length && path[i].t < before; i++) {
@@ -1398,7 +1437,14 @@ export class Analyzer {
         b = path[i + 1]
       if (a.t < track.nextStart - TIME_EPSILON || offset(a) - offset(b) < Math.max(1, (b.t - a.t) * 70))
         continue
-      const event = measure(path, i, this.height, track.appeared && track.nextStart === -Infinity, track)
+      const event = measure(
+        path,
+        i,
+        this.height,
+        track.appeared && track.nextStart === -Infinity,
+        track,
+        this.collectEncounters,
+      )
       if (event) {
         // Compare distances in reference pixels. Stored x and y offsets use
         // different denominators, and the aspect ratio can change later.

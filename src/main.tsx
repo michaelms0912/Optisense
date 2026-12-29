@@ -119,7 +119,7 @@ function App() {
   const [dialog, show] = useState<Dialog>()
   const [opened, open] = useState<string>()
   const [demo, setDemo] = useState<Session>()
-  const [review, setReview] = useState(false)
+  const [entry, setEntry] = useState<'review' | 'spray'>()
   const [selection, select] = useState<AimEvent>()
   const [pending, ask] = useState<Session>()
   const [notice, setNotice] = useState<{ text: string; good?: boolean }>()
@@ -184,8 +184,8 @@ function App() {
     return () => document.removeEventListener('keydown', help)
   }, [scanning, dialog, ready, library.loading])
   const close = () => show(undefined)
-  function navigate(p: Page, startReview = false) {
-    setReview(startReview)
+  function navigate(p: Page, entry?: 'review' | 'spray') {
+    setEntry(entry)
     setHome(false)
     go(p)
     window.scrollTo(0, 0)
@@ -194,7 +194,7 @@ function App() {
     if (!clip || clip.demo) return
     open(clip.id)
     select(clip.events.find(needsReview))
-    navigate('Replays', true)
+    navigate('Replays', 'review')
   }
   function choose(next: Session) {
     if (!next.demo) open(next.id)
@@ -604,7 +604,7 @@ function App() {
                 session={s}
                 advice={advice}
                 open={() => navigate('Optimizer')}
-                duels={() => navigate('Duels')}
+                duels={(spray) => navigate('Duels', spray ? 'spray' : undefined)}
                 replay={(e) => {
                   select(e)
                   navigate('Replays')
@@ -676,6 +676,7 @@ function App() {
             {page === 'Duels' && (
               <Duels
                 key={s.id}
+                startSpray={entry === 'spray'}
                 session={raw}
                 revise={revise}
                 file={videos.current.get(s.id)}
@@ -686,7 +687,7 @@ function App() {
             {page === 'Replays' && !!raw.events.length && (
               <Replays
                 key={s.id}
-                startReview={review}
+                startReview={entry === 'review'}
                 session={raw}
                 revise={revise}
                 initial={selection ?? s.events[0] ?? raw.events[0]}

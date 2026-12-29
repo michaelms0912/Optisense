@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { shotHead } from '../src/duelLogic'
 import { Analyzer, Outlines } from '../src/vision'
 import type { Area, Color } from '../src/types'
 
@@ -9,8 +10,15 @@ const rgb: Record<Color, number[]> = {
   yellow: [243, 221, 42, 255],
 }
 
-function recording(color: Color = 'red', hz = 20, width = 640, filled = false, ignore: Area[] = []) {
-  const detector = new Analyzer(color, ignore)
+function recording(
+  color: Color = 'red',
+  hz = 20,
+  width = 640,
+  filled = false,
+  ignore: Area[] = [],
+  duels = false,
+) {
+  const detector = new Analyzer(color, ignore, duels)
   const height = (width * 9) / 16
   const rgba = new Uint8ClampedArray(width * height * 4)
   let frame = 0
@@ -266,6 +274,54 @@ test('head trace is bounded to measured timestamps and retains its landing at 12
     assert.ok(i === 0 || p.time > trace[i - 1].time)
     assert.ok(Math.abs(Math.round(p.time * 120) - p.time * 120) < 1e-8)
   }
+})
+
+test('duel traces cover sustained fire without changing the flick or its approach', () => {
+  for (const fps of [20, 30, 60, 120]) {
+    function review(duels: boolean) {
+      const { detector, flick, feed } = recording('red', fps, 640, false, [], duels)
+      flick(80, 0)
+      for (let i = 0; i < 1.3 * fps; i++) feed(0)
+      return detector.finish()[0]
+    }
+    const baseline = review(false)
+    const event = review(true)
+    const trace = event.trace!
+    assert.deepEqual({ ...event, trace: undefined }, { ...baseline, trace: undefined })
+    const approach = (p: { time: number }) => p.time <= event.time
+    assert.deepEqual(trace.filter(approach), baseline.trace!.filter(approach))
+    assert.ok(trace.length <= 64)
+    assert.ok(trace.some((p) => p.time === baseline.trace!.at(-1)!.time))
+    assert.ok(Math.abs(trace.at(-1)!.time - event.time - 1.5) < 1e-8)
+    for (const [i, p] of trace.entries()) {
+      assert.ok(Math.abs(Math.round(p.time * fps) - p.time * fps) < 1e-8)
+      if (i) assert.ok(p.time > trace[i - 1].time && p.time - trace[i - 1].time <= 0.075000001)
+    }
+    for (let shot = 0; shot < 15; shot++) assert.ok(shotHead(event, event.time + 0.05 + shot / 10))
+  }
+})
+
+test('a missing outline or abrupt target change ends the extended spray track', () => {
+  for (const jump of [undefined, 35]) {
+    const { detector, flick, feed } = recording('red', 20, 640, false, [], true)
+    flick(80, 0)
+    feed(0)
+    feed(jump)
+    for (let i = 0; i < 20; i++) feed(jump ?? 0)
+    const [event] = detector.finish()
+    assert.ok(Math.abs(event.trace!.at(-1)!.time - event.time - 0.45) < 1e-8)
+    assert.equal(shotHead(event, event.time + 0.65), undefined)
+  }
+})
+
+test('long angle holds retain post-shot observations without becoming flicks', () => {
+  const { detector, feed } = recording('red', 20, 640, false, [], true)
+  for (let i = 0; i < 120; i++) feed(0)
+  const events = detector.finish()
+  assert.equal(events.length, 0)
+  const [hold] = detector.encounters(events, [3.1, 3.2, 3.3, 3.4])
+  assert.ok(shotHead(hold, 3.1))
+  assert.ok(shotHead(hold, 4.25))
 })
 
 test('a flick just after a memory trim keeps the whole visible pre-roll without duplicating frames', () => {

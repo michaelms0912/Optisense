@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { preciseClock } from './data'
 import {
   angleMap,
@@ -15,6 +15,8 @@ import {
   startHead,
   ttk,
 } from './duelLogic'
+import { spraySets, type Spray } from './spray'
+import { SprayReview, SprayNavigator } from './sprayReview'
 import { MovementReview } from './movementReview'
 import { readMovement } from './movement'
 import { DuelPlayer } from './duelPlayer'
@@ -62,13 +64,15 @@ function indexDuels(events: ReviewTarget[], aspect: number) {
 }
 
 type Moment = ReturnType<typeof indexDuels>['All'][number]
-type Jump = (moment: Moment, time: number, mark?: HeadSample) => void
+type Jump = (moment: Moment, time: number, mark?: HeadSample, spray?: Spray) => void
 
 function Queue({
   groups,
   selected,
   jump,
+  seeSprays,
 }: {
+  seeSprays?: () => void
   groups: ReturnType<typeof indexDuels>
   selected: Moment
   jump: Jump
@@ -88,6 +92,11 @@ function Queue({
   return (
     <aside className="duelQueue">
       <h2>Clip index</h2>
+      {seeSprays && (
+        <button className="link duelSprayLink" onClick={seeSprays}>
+          Review spray control <span aria-hidden>↓</span>
+        </button>
+      )}
       <div className="duelFilters">
         {filters.map((name) => (
           <button
@@ -386,13 +395,12 @@ const duration = (n: number | null) => (n === null ? '—' : Math.round(n) + ' m
 function Breakdowns({
   events,
   aspect,
-  cues,
+  estimates,
 }: {
   events: ReviewTarget[]
   aspect: number
-  cues?: number[]
+  estimates: ReturnType<typeof estimatedShots>
 }) {
-  const estimates = useMemo(() => estimatedShots(events, cues ?? []), [events, cues])
   const [mode, setMode] = useState<'marks' | 'estimates'>()
   const automatic =
     estimates.length > 0 && (mode ? mode === 'estimates' : !events.some((e) => e.duel?.shots?.length))
@@ -592,7 +600,9 @@ export function Duels({
   attach,
   revise,
   replay,
+  startSpray,
 }: {
+  startSpray?: boolean
   session: Session
   file?: File
   attach: (file: File) => void
@@ -607,7 +617,7 @@ export function Duels({
   const aspect = (session.sourceWidth ?? session.width) / (session.sourceHeight ?? session.height)
   const groups = useMemo(() => indexDuels(events, aspect), [events, aspect])
   const [index, setIndex] = useState(0)
-  const [seek, setSeek] = useState({ time: events[0]?.time ?? 0 })
+  const [seek, setSeek] = useState<{ time: number; spray?: Spray }>({ time: events[0]?.time ?? 0 })
   const [time, setTime] = useState(seek.time)
   const [ready, setReady] = useState(false)
   const [mark, setMark] = useState<HeadSample>()
@@ -621,6 +631,19 @@ export function Duels({
     [events],
   )
   const stage = useRef<HTMLDivElement>(null)
+  const estimates = useMemo(
+    () => estimatedShots(events, session.shotCues ?? []),
+    [events, session.shotCues],
+  )
+  const sets = useMemo(() => spraySets(events, estimates), [events, estimates])
+  const panel = useRef<HTMLElement>(null)
+  function seeSprays() {
+    panel.current?.focus({ preventScroll: true })
+    panel.current?.scrollIntoView({ block: 'start' })
+  }
+  useEffect(() => {
+    if (startSpray) seeSprays()
+  }, [startSpray])
   const row = groups.All[index] ?? groups.All[0]
   if (!row)
     return (
@@ -632,10 +655,10 @@ export function Duels({
         </button>
       </section>
     )
-  const jump: Jump = (next, time, manual) => {
+  const jump: Jump = (next, time, manual, spray) => {
     setIndex(next.index)
     setMark(manual)
-    setSeek({ time })
+    setSeek({ time, spray })
   }
   function change(duel: Duel) {
     if ('flickMs' in row.event)
@@ -662,7 +685,7 @@ export function Duels({
         )
       )}
       <div className="duelBoard">
-        <div className="duelStage" ref={stage}>
+        <div className="duelStage" ref={stage} tabIndex={-1}>
           <DuelPlayer
             session={session}
             file={file}
@@ -675,6 +698,14 @@ export function Duels({
             mark={mark}
             onMark={setMark}
           />
+          {file && seek.spray?.event === row.event && (
+            <SprayNavigator
+              run={seek.spray}
+              shotTime={seek.time}
+              open={(shot) => jump(row, shot.time, shot.head, seek.spray)}
+              back={seeSprays}
+            />
+          )}
           <Notes
             aspect={aspect}
             key={row.event.time}
@@ -689,9 +720,26 @@ export function Duels({
             jump={jump}
           />
         </div>
-        <Queue groups={groups} selected={row} jump={jump} />
+        <Queue
+          groups={groups}
+          selected={row}
+          jump={jump}
+          seeSprays={sets.marks.length || sets.estimates.length ? seeSprays : undefined}
+        />
       </div>
-      <Breakdowns events={events} aspect={aspect} cues={session.shotCues} />
+      <SprayReview
+        ref={panel}
+        sets={sets}
+        cursor={seek}
+        aspect={aspect}
+        attached={!!file}
+        open={(run, shot) => {
+          jump(groups.All[events.indexOf(run.event)], shot.time, shot.head, run)
+          stage.current?.focus({ preventScroll: true })
+          stage.current?.scrollIntoView({ block: 'start' })
+        }}
+      />
+      <Breakdowns events={events} aspect={aspect} estimates={estimates} />
       <MovementReview
         events={events}
         aspect={aspect}

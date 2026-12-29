@@ -78,6 +78,16 @@ When the first shot has a tracked head, **Ammo estimates** groups counter drops 
 
 **First bullet vs. spray** compares the share of marked shots with the crosshair inside the ring and the median vertical offset in head radii. Positive values mean high aim. Shots without a ring contribute timing only. Recoil and target movement can both change alignment. The recording alone cannot confirm a hit.
 
+## Review spray control
+
+Open **Overview → Spray control** under Aim breakdown, or choose **Review spray control** in Duels. The sample recording has two sprays. Select the eight-shot sequence near 00:10.417. Its first five shots have head measurements. You can see when the crosshair dropped below the head and jump to the frame that prompted the observation.
+
+Optisense groups four or more shots on the same target, 40–250 ms apart. Choose a start time and select any shot number to pause on its frame. Each dot shows the crosshair relative to the estimated head center. The dashed ring represents one head radius. The chart labels interpolated positions. A missing ring means timing only. You can also mark your own sequence in Duels and choose **My marks**.
+
+The explanation uses the longest uninterrupted stretch of at least four measured shots. A possible overcorrection requires two consecutive offsets of at least 1.1 head radii along one axis, a crossing near the head, then two offsets at least as far on the other side. A target transfer starts a new sequence and needs new head marks. View the clip to check whether movement or intentional recoil control explains the shift. The chart cannot recover bullet impacts or mouse inputs. Spray feedback does not change sensitivity advice.
+
+New scans follow a visible target for up to 1.5 seconds after landing within the existing 64-sample limit. Older analyses may have shorter tracks. Back up your history before rescanning a saved clip, since rescanning replaces manual edits.
+
 ## Correct a saved session
 
 In **History**, choose **Edit** next to the recording. You can fix sensitivity, DPI, resolution, polling rate, mode, recording date or review status without the video. Saving updates the optimizer groups and keeps the detections, exclusions and manual fixes. Your defaults for new recordings stay the same. Selecting the same recording for import also offers a shortcut to the editor.
