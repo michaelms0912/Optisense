@@ -65,6 +65,9 @@ export function guideResults(entries: Entry[], query: string) {
   const phrase = normalize(query)
   const terms = [...new Set(phrase.split(' ').filter((t) => t && !filler.has(t)))]
   if (!terms.length) return []
+  // A question such as “How do I check impact?” should still prefer the
+  // exact control name over a paragraph containing “check visible impacts”.
+  const exact = ' ' + terms.join(' ') + ' '
   const found = new Map<string, { entry: Entry; score: number }>()
   for (const entry of entries) {
     const { titles, content } = entry
@@ -80,8 +83,8 @@ export function guideResults(entries: Entry[], query: string) {
       score += (body ? 2 : 0) + (heading ? 3 : 0)
     }
     if (!score) continue
-    if (titles.includes(phrase)) score += 6
-    if (content.includes(phrase)) score += 4
+    if (titles.includes(phrase) || (' ' + titles + ' ').includes(exact)) score += 6
+    if (content.includes(phrase) || (' ' + content + ' ').includes(exact)) score += 4
     const id = entry.topic + '/' + entry.section
     if ((found.get(id)?.score ?? 0) < score) found.set(id, { entry, score })
   }

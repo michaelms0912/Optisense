@@ -139,3 +139,20 @@ test('guide search ranks headings, indexes formatted terms and leaves notices ou
   assert.equal(guideResults(index, 'license').length, 0)
   assert.equal(guideResults(index, '[!').length, 0)
 })
+test('guide questions prefer exact control names over scattered words in spray tips', () => {
+  const index = guideIndex([
+    {
+      label: 'Review',
+      title: 'Spray control',
+      body: h(
+        Fragment,
+        null,
+        h('p', null, 'Check visible impacts before pulling down.'),
+        h('h4', null, 'Optimizer'),
+        h('p', null, 'Use ', h('b', null, 'Check impact'), ' to test one clip.'),
+      ),
+    },
+  ])
+  assert.equal(guideResults(index, 'How do I check impact?')[0].section, 'Optimizer')
+  assert.equal(guideResults(index, 'visible impacts')[0].section, 'Spray control')
+})
