@@ -1,0 +1,101 @@
+.replays .queueStart,
+.guidedReview .queueHeader,
+.guidedReview .queueProgress > div,
+.guidedReview .queueUndo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+  color: var(--hint);
+  font-size: 13px;
+}
+.replays .queueStart {
+  border-block: 1px solid var(--line);
+  padding-block: 10px;
+}
+.replays .queueStart .link,
+.replays .guidedReview .link {
+  margin: 0;
+  min-height: 32px;
+  font-size: 13px;
+}
+.replays .guidedReview .queueProgress {
+  margin-top: 12px;
+}
+.guidedReview .queueProgress b {
+  font-weight: 540;
+  color: white;
+}
+.guidedReview .queueProgress progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 9px;
+  border: 0;
+  background: var(--line);
+  accent-color: var(--lime);
+  appearance: none;
+}
+.queueProgress progress::-webkit-progress-bar {
+  background: transparent;
+}
+.queueProgress progress::-webkit-progress-value {
+  background: var(--lime);
+}
+.queueProgress progress::-moz-progress-bar {
+  background: var(--lime);
+}
+.replays .guidedReview h2 {
+  font-size: 21px;
+  margin-bottom: 8px;
+}
+.replays .guidedReview p {
+  font-size: 14px;
+  color: var(--hint);
+  overflow-wrap: anywhere;
+}
+.guidedReview time {
+  color: white;
+  font:
+    13px Plex,
+    monospace;
+}
+.guidedReview .queueOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.guidedReview .queueOptions button {
+  justify-content: center;
+  text-align: center;
+  min-height: 40px;
+  touch-action: manipulation;
+}
+.guidedReview .queueOptions .smallBtn {
+  white-space: normal;
+  padding-inline: 6px;
+}
+.queueOptions .btn,
+.queueOptions .link {
+  grid-column: 1/-1;
+}
+.guidedReview .queueUndo {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.replays .guidedReview .queueHelp {
+  color: var(--sub);
+  font-size: 13px;
+}
+.replays .queueTitle {
+  scroll-margin-top: 18px;
+}
+@media (max-width: 860px) {
+  main:not(.startPage) .replays:has(.guidedReview) {
+    gap: 8px;
+  }
+  .replays:has(.guidedReview) > section:first-child {
+    padding-bottom: 0;
+  }
+}

@@ -20,8 +20,7 @@ export const rate = (events: Events, outcome: AimEvent['outcome']) =>
   events.length ? (events.filter((e) => e.outcome === outcome).length * 100) / events.length : 0
 
 // Treat speed as a secondary signal. Frame timing and target distance both affect it.
-export function performanceScore(events: Events, priority: Priority = 'Balanced') {
-  if (!events.length) return 0
+export function scoreBreakdown(events: Events, priority: Priority = 'Balanced') {
   const times = events.map((e) => e.flickMs)
   const average = mean(times)
   const deviation = Math.sqrt(mean(times.map((t) => (t - average) ** 2)))
@@ -32,9 +31,23 @@ export function performanceScore(events: Events, priority: Priority = 'Balanced'
   )
   const accuracy = rate(events, 'accurate')
   const [aim, path, pace, timing] = priorities[priority]
+  // Keep the unrounded formula shared by the score and its explanation.
+  // Without a measured path, share the control weight among the other parts.
+  const denominator = control.length ? 100 : 100 - path
   const base = aim * accuracy + pace * speed + timing * consistency
-  // Without any measured path, share the control weight among the other parts.
-  return control.length ? (base + path * mean(control)) / 100 : base / (100 - path)
+  const movement = mean(control)
+  return {
+    score: events.length ? (base + path * movement) / denominator : 0,
+    denominator,
+    paths: control.length,
+    average,
+    deviation,
+    values: { accuracy, control: control.length ? movement : null, speed, consistency },
+  }
+}
+
+export function performanceScore(events: Events, priority: Priority = 'Balanced') {
+  return scoreBreakdown(events, priority).score
 }
 
 // Scores lie in [0, 100], so population deviation cannot exceed 50.

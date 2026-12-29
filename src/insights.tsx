@@ -12,6 +12,7 @@ import {
   type Priority,
   type Recommendation,
 } from './optimizer'
+import { WhyRecommendation } from './whyRecommendation'
 import { movementComparison } from './sensitivity'
 import { estimate, estimateIntervals, metrics, observations, type Observation } from './sensitivityLab'
 import type { Session } from './types'
@@ -19,6 +20,7 @@ import type { Session } from './types'
 type Props = { session: Session; history: Session[] }
 type Open = (clip: Session) => void
 type LabProps = Props & {
+  recommendation?: Recommendation
   rows?: Comparison[]
   range?: Recommendation['range']
   priority?: Priority
@@ -94,6 +96,7 @@ export function Curve({
   range,
   priority = 'Balanced',
   locked,
+  recommendation,
   onOpen,
 }: LabProps) {
   const [metric, pick] = useState('Score')
@@ -170,6 +173,18 @@ export function Curve({
   const { days, consistency } = focus.daily
   return (
     <>
+      {current && recommendation && !locked && !session.demo && (
+        <WhyRecommendation
+          key={session.id}
+          session={session}
+          history={history}
+          current={current}
+          results={results}
+          priority={priority}
+          recommendation={recommendation}
+          onOpen={onOpen}
+        />
+      )}
       <section className="curve" aria-label="Sensitivity performance curve">
         <div className="cardtitle">
           <h2>Sensitivity curve</h2>

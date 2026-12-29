@@ -25,6 +25,15 @@ import { DetectionAudit } from './audit'
 import { FlickTimeline } from './flickTimeline'
 import { mistakeReel, replayBookmarks, replayFrame, replayWindow, type Bookmark } from './replayStudio'
 import { ReplayDownload } from './replayDownload'
+import {
+  beginReview,
+  decide,
+  needsReview,
+  reviewProgress,
+  undoDecision,
+  type Decision,
+} from './reviewQueue'
+import { ReviewPanel } from './reviewQueuePanel'
 import './replayStudio.css'
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
@@ -42,6 +51,8 @@ function useShortcuts(keys: Record<string, () => void>) {
   useEffect(() => {
     function press(e: KeyboardEvent) {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+      // Holding X must never restore the rest of a review queue.
+      if (e.repeat && e.key.toLowerCase() === 'x') return
       const run = latest.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || document.querySelector('dialog[open]')) return
       const target = e.target as HTMLElement
@@ -80,6 +91,7 @@ function Player({
   bookmarks,
   selection,
   evidence,
+  reviewing,
   reel,
   highlight,
   move,
@@ -93,6 +105,7 @@ function Player({
   bookmarks: Bookmark[]
   selection: { time: number }
   evidence: number | null
+  reviewing: boolean
   reel: number
   highlight: (index: number) => void
   move: (head: { x: number; y: number }, aspect: number) => void
@@ -567,7 +580,7 @@ function Player({
                 <input type="checkbox" checked={zoom} onChange={(e) => magnify(e.target.checked)} />
                 3× zoom
               </label>
-              {mode === 'watch' && bookmarks.length > 0 && (
+              {mode === 'watch' && !reviewing && bookmarks.length > 0 && (
                 <button
                   className="smallBtn reelControl"
                   disabled={!ready}
@@ -602,7 +615,7 @@ function Player({
         )}
         {screenError && <p role="alert">{screenError}</p>}
       </div>
-      {!error && mode === 'watch' && (
+      {!error && !reviewing && mode === 'watch' && (
         <>
           <p className="replayHelp">
             {event.added
@@ -632,18 +645,31 @@ function Player({
 export function Replays({
   session,
   initial,
+  startReview = false,
   file,
   attach,
   revise,
 }: {
   session: Session
   initial: AimEvent
+  startReview?: boolean
   file?: File
   attach: (file: File) => void
   revise: (session: Session) => void
 }) {
   const replayTitle = useRef<HTMLDivElement>(null)
   const [filter, setFilter] = useState('All flicks')
+  const [queue, setQueue] = useState(() => (startReview ? beginReview(session.events) : undefined))
+  const progress = useMemo(() => queue && reviewProgress(queue, session.events), [queue, session.events])
+  const held = useMemo(() => session.events.filter(needsReview), [session.events])
+  const reviewing = !!queue
+  useEffect(() => {
+    if (!reviewing) return
+    // Keep the target visible beside the labels, including after reattaching
+    // the video. Never move the page between consecutive decisions.
+    replayTitle.current?.focus({ preventScroll: true })
+    replayTitle.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [reviewing, file])
   // Clicking the current bookmark again should also return to the landing.
   const [selection, pick] = useState({ time: initial.time })
   const [reel, setReel] = useState(-1)
@@ -661,7 +687,8 @@ export function Replays({
       pick({ time: bookmarks[index].event.time })
     }
   }
-  const event = session.events.find((e) => e.time === selection.time) ?? session.events[0]
+  const target = progress?.pending.find((e) => e.time === selection.time) ?? progress?.pending[0]
+  const event = target ?? session.events.find((e) => e.time === selection.time) ?? session.events[0]
   const evidence = detectionEvidence(event)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<Mode>('watch')
@@ -685,23 +712,54 @@ export function Replays({
     setMode('watch')
     pick({ time: next.time })
   }
-  const filtered = session.events.filter((e) => filter === 'All flicks' || labels[e.outcome] === filter)
+  const filtered =
+    progress?.pending ??
+    session.events.filter((e) => filter === 'All flicks' || labels[e.outcome] === filter)
+  function begin() {
+    setFilter('All flicks')
+    setQueue(beginReview(session.events))
+    select(needsReview(event) ? event : held[0])
+  }
+  function review(decision: Decision | 'skip') {
+    if (!queue || !target) return
+    if (decision === 'skip') {
+      setQueue({ ...queue, skipped: new Set(queue.skipped).add(target.time) })
+    } else {
+      setQueue({ ...queue, last: { time: target.time, decision } })
+      replace(decide(target, decision))
+    }
+    // Keep the most recently reviewed frame selected when the pass ends.
+    select(filtered[position + 1] ?? filtered[0])
+  }
+  function undo(previous: AimEvent) {
+    if (!queue) return
+    const restored = undoDecision(previous)
+    setQueue({ ...queue, last: undefined })
+    revise({ ...session, events: session.events.map((e) => (e === previous ? restored : e)) })
+    select(restored)
+  }
+  function closeReview() {
+    setQueue(undefined)
+    select(event)
+    replayTitle.current?.focus({ preventScroll: true })
+    replayTitle.current?.scrollIntoView({ block: 'nearest' })
+  }
   useEffect(() => {
     const selected = list.current?.querySelector<HTMLElement>('.chosen')
     if (selected && list.current)
       list.current.scrollTop = selected.offsetTop - list.current.clientHeight / 2
-  }, [event])
+  }, [event, queue])
   const position = filtered.indexOf(event)
   const arrows = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
   useShortcuts({
     n: () => select(filtered[position + 1]),
     p: () => select(filtered[position - 1]),
-    ...(mode !== 'add' && { x: exclude }),
+    ...(mode !== 'add' && { x: queue ? () => review('restore') : exclude }),
   })
   const player = (
     <div className="pair replays">
       <section className="card notes">
-        <div ref={replayTitle} className="cardtitle">
+        <div ref={replayTitle} className="cardtitle queueTitle" tabIndex={-1}>
           <h2>Flick replay</h2>
           {mode === 'add' ? (
             <b>New flick</b>
@@ -711,6 +769,16 @@ export function Replays({
             </b>
           )}
         </div>
+        {!queue && mode === 'watch' && !!held.length && (
+          <div className="queueStart">
+            <span>
+              {held.length} {held.length === 1 ? 'flick is' : 'flicks are'} waiting for a target check.
+            </span>
+            <button className="link" onClick={begin}>
+              Review flagged flicks <ArrowRight size={15} />
+            </button>
+          </div>
+        )}
         {file ? (
           <Player
             file={file}
@@ -719,6 +787,7 @@ export function Replays({
             mode={mode}
             selection={selection}
             evidence={evidence}
+            reviewing={reviewing}
             bookmarks={bookmarks}
             reel={reel}
             highlight={highlight}
@@ -760,7 +829,7 @@ export function Replays({
             {error && <p role="alert">{error}</p>}
           </>
         )}
-        {mode !== 'add' && (
+        {!queue && mode !== 'add' && (
           <>
             <div className="review">
               <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
@@ -884,8 +953,8 @@ export function Replays({
               ['Space', 'Play or pause'],
               ['← →', 'Previous or next detected frame'],
               ['L', 'Jump to landing'],
-              ['N P', 'Next or previous flick'],
-              ['X', 'Exclude or restore the flick'],
+              ['N P', queue ? 'Next or previous flagged flick' : 'Next or previous flick'],
+              ['X', queue ? 'Restore without a label' : 'Exclude or restore the flick'],
               ['M', 'Show or hide markers'],
               ['Z', '3× zoom'],
               ['F', 'Toggle fullscreen'],
@@ -903,110 +972,124 @@ export function Replays({
           </dl>
         </details>
       </section>
-      <section className="card notes">
-        {mode === 'watch' && (
-          <FlickTimeline
-            session={session}
-            event={event}
-            select={(item) => {
-              setFilter('All flicks')
-              select(item)
-            }}
-          />
-        )}
-        {mode === 'watch' && bookmarks.length > 0 && (
-          <div className="autoBookmarks">
-            <h2>{showMistakes ? 'Recurring mistakes' : 'Auto bookmarks'}</h2>
-            {mistakes.length > 0 && (
-              <label className="mistakeChoice">
-                <input
-                  type="checkbox"
-                  checked={showMistakes}
-                  onChange={(e) => {
-                    setReel(-1)
-                    setMistakesOnly(e.target.checked)
+      {queue && progress ? (
+        <ReviewPanel
+          event={event}
+          progress={progress}
+          last={queue.last}
+          attached={!!file}
+          personal={!session.demo && !session.reviewOnly && !!event.signature}
+          decide={review}
+          undo={undo}
+          revisit={() => setQueue({ ...queue, skipped: new Set() })}
+          close={closeReview}
+        />
+      ) : (
+        <section className="card notes">
+          {mode === 'watch' && (
+            <FlickTimeline
+              session={session}
+              event={event}
+              select={(item) => {
+                setFilter('All flicks')
+                select(item)
+              }}
+            />
+          )}
+          {mode === 'watch' && bookmarks.length > 0 && (
+            <div className="autoBookmarks">
+              <h2>{showMistakes ? 'Recurring mistakes' : 'Auto bookmarks'}</h2>
+              {mistakes.length > 0 && (
+                <label className="mistakeChoice">
+                  <input
+                    type="checkbox"
+                    checked={showMistakes}
+                    onChange={(e) => {
+                      setReel(-1)
+                      setMistakesOnly(e.target.checked)
+                      setFilter('All flicks')
+                      if (e.target.checked) select(mistakes[0].event)
+                    }}
+                  />{' '}
+                  Use recurring mistakes for the reel
+                </label>
+              )}
+              {showMistakes && (
+                <p>
+                  Up to six examples of the most frequent directional miss or repeated correction. Play
+                  or download the reel from the player.
+                </p>
+              )}
+              {bookmarks.map(({ label, event: item }) => (
+                <button
+                  key={item.time}
+                  aria-current={item === event}
+                  onClick={() => {
                     setFilter('All flicks')
-                    if (e.target.checked) select(mistakes[0].event)
+                    select(item)
+                    replayTitle.current?.scrollIntoView({ block: 'nearest' })
                   }}
-                />{' '}
-                Use recurring mistakes for the reel
-              </label>
-            )}
-            {showMistakes && (
-              <p>
-                Up to six examples of the most frequent directional miss or repeated correction. Play or
-                download the reel from the player.
-              </p>
-            )}
-            {bookmarks.map(({ label, event: item }) => (
-              <button
-                key={item.time}
-                aria-current={item === event}
-                onClick={() => {
-                  setFilter('All flicks')
-                  select(item)
-                  replayTitle.current?.scrollIntoView({ block: 'nearest' })
-                }}
-              >
-                <time>{preciseClock(item.time)}</time>
-                {label}
-              </button>
-            ))}
+                >
+                  <time>{preciseClock(item.time)}</time>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="cardtitle">
+            <h2>Flicks</h2>
+            <Picker
+              label="Outcome"
+              options={[
+                'All flicks',
+                ...Object.values(labels).filter((label) =>
+                  session.events.some((e) => labels[e.outcome] === label),
+                ),
+              ]}
+              value={filter}
+              change={(v) => {
+                select(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v))
+                setFilter(v)
+              }}
+            />
           </div>
-        )}
-        <div className="cardtitle">
-          <h2>Flicks</h2>
-          <Picker
-            label="Outcome"
-            options={[
-              'All flicks',
-              ...Object.values(labels).filter((label) =>
-                session.events.some((e) => labels[e.outcome] === label),
-              ),
-            ]}
-            value={filter}
-            change={(v) => {
-              select(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v))
-              setFilter(v)
-            }}
-          />
-        </div>
-        {file && mode !== 'add' && (
-          <button
-            className="smallBtn addFlick"
-            onClick={() => {
-              setReel(-1)
-              setMode('add')
-            }}
-          >
-            <Plus size={14} /> Add a missed flick
-          </button>
-        )}
-        <div className="flicklist" ref={list}>
-          {filtered.map((e, k) => {
-            const Arrow = arrows[e.direction]
-            return (
-              <button key={k} onClick={() => select(e)} className={e === event ? 'chosen' : ''}>
-                <Arrow size={16} aria-label={e.direction} />
-                <span style={{ color: colors[e.outcome] }}>
-                  {e.ignored ? 'Excluded' : labels[e.outcome]}
-                </span>
-                {(e.added || e.detected || e.confidence === 'low') && (
-                  <small>{e.added ? 'Added' : e.detected ? 'Fixed' : 'Low'}</small>
-                )}
-                {clock(e.time)}
-                <Play size={13} />
-              </button>
-            )
-          })}
-        </div>
-      </section>
+          {file && mode !== 'add' && (
+            <button
+              className="smallBtn addFlick"
+              onClick={() => {
+                setReel(-1)
+                setMode('add')
+              }}
+            >
+              <Plus size={14} /> Add a missed flick
+            </button>
+          )}
+          <div className="flicklist" ref={list}>
+            {filtered.map((e, k) => {
+              const Arrow = arrows[e.direction]
+              return (
+                <button key={k} onClick={() => select(e)} className={e === event ? 'chosen' : ''}>
+                  <Arrow size={16} aria-label={e.direction} />
+                  <span style={{ color: colors[e.outcome] }}>
+                    {e.ignored ? 'Excluded' : labels[e.outcome]}
+                  </span>
+                  {(e.added || e.detected || e.confidence === 'low') && (
+                    <small>{e.added ? 'Added' : e.detected ? 'Fixed' : 'Low'}</small>
+                  )}
+                  {clock(e.time)}
+                  <Play size={13} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
     </div>
   )
   return (
     <>
       {player}
-      {mode === 'watch' && !!session.audit?.length && (
+      {!queue && mode === 'watch' && !!session.audit?.length && (
         <DetectionAudit
           rows={session.audit}
           omitted={session.omittedTracks}

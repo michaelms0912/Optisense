@@ -7,8 +7,8 @@ dialog:has(.manual) {
 .dialogContent:has(.manual) {
   padding: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  height: min(574px, 94dvh - 2px);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(646px, 94dvh - 2px);
 }
 .dialogContent:has(.manual) > .cardtitle {
   padding: 18px 24px;
@@ -133,5 +133,90 @@ dialog:has(.manual) {
   }
   .manual [role='tabpanel'] h3 {
     font-size: 21px;
+  }
+}
+.dialogContent > .manualFind {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.manualFind input {
+  min-width: 0;
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid #37393d;
+  border-radius: 3px;
+  background: #0b0c0e;
+  appearance: none;
+  font-size: 14px;
+}
+.manualFind input::-webkit-search-cancel-button {
+  display: none;
+}
+.manualFind .link {
+  min-height: 36px;
+  font-size: 13px;
+}
+.manualFind small,
+.guideMatches small {
+  color: var(--sub);
+  font-size: 12px;
+}
+.manual [role='tabpanel'] {
+  position: relative;
+}
+.manual .guideHit {
+  border-left: 2px solid var(--lime);
+  padding-left: 12px;
+  color: #f4f5f7;
+}
+.manual .guideMatches {
+  grid-column: 1/-1;
+  grid-row: 1/-1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 24px;
+}
+.guideMatches p {
+  margin: 0 0 10px;
+}
+.guideMatches button {
+  display: grid;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 14px 2px;
+  gap: 5px;
+}
+.guideMatches button strong {
+  font-size: 16px;
+  letter-spacing: -0.015em;
+  font-weight: 570;
+}
+.guideMatches button span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--hint);
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.guideMatches button:is(:hover, :focus-visible) strong {
+  color: var(--lime);
+}
+@media (max-width: 620px), (max-height: 450px) {
+  .dialogContent > .manualFind {
+    padding: 8px 14px;
+  }
+  .manualFind small {
+    display: none;
+  }
+  .manualFind input {
+    font-size: 16px;
+  }
+  .manual .guideMatches {
+    padding: 16px;
   }
 }

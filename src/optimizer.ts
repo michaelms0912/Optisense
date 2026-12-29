@@ -54,6 +54,7 @@ export interface Recommendation {
   confidence: number // 0–100 evidence score
   range: [number, number] | null // supported band from repeated tests
   reason: string
+  needsDirections?: boolean
   coaching: string[]
 }
 
@@ -305,18 +306,21 @@ function changePercent(current: number, target: number) {
 }
 
 // Evidence heuristic, not a calibrated probability. Cap single-session confidence.
-function confidence(trials: Session[]) {
+export function confidence(trials: Session[]) {
   const count = trials.reduce((n, s) => n + s.events.length, 0)
   const repeats = trials.filter((t) => t.events.length >= 15).length
   return Math.round(55 * Math.min(1, count / 100) + 10 * Math.min(4, repeats))
 }
+
+export const MIN_EVIDENCE = 30
+export const MIN_SIDE = 8
 
 // Require the same bias on both sides and across substantial runs before using
 // a second setting to narrow an exploratory step.
 function bilateral(events: Events, bias: number) {
   for (const direction of ['left', 'right']) {
     const side = events.filter((e) => e.direction === direction)
-    if (side.length < 8 || excess(side) * Math.sign(bias) < 5) return false
+    if (side.length < MIN_SIDE || excess(side) * Math.sign(bias) < 5) return false
   }
   return true
 }
@@ -405,7 +409,8 @@ export function recommend(
     )
   const caution = checkReadiness(current, trials) ?? recentCaution(current, all, priority)
   if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
-  if (n < 30) return result('Keep this setting until you have at least 30 comparable flicks.')
+  if (n < MIN_EVIDENCE)
+    return result(`Keep this setting until you have at least ${MIN_EVIDENCE} comparable flicks.`)
 
   const qualified = compare(current, history, priority).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
@@ -490,11 +495,14 @@ export function recommend(
   if (!clearBias(events, bias))
     return result('Overshoots and undershoots are too close to justify a change.')
   if (!bilateral(events, bias)) {
-    return result(
-      'The bias is unclear across directions. Test equal numbers of left and right flicks.',
-      current.sensitivity,
-      Math.min(40, evidence),
-    )
+    return {
+      ...result(
+        'The bias is unclear across directions. Test equal numbers of left and right flicks.',
+        current.sensitivity,
+        Math.min(40, evidence),
+      ),
+      needsDirections: true,
+    }
   }
   if (disagrees(trials, bias)) {
     return result(
@@ -533,7 +541,7 @@ export function recommend(
     const samples = other.flatMap((s) => s.events)
     const reverse = excess(samples)
     if (
-      samples.length >= 30 &&
+      samples.length >= MIN_EVIDENCE &&
       reverse * bias < 0 &&
       clearBias(samples, reverse) &&
       bilateral(samples, reverse) &&

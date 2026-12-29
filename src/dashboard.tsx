@@ -1,3 +1,4 @@
+import { ScoreButton, SessionBrief } from './sessionSummary'
 import { Curve, Readiness } from './insights'
 import { Fragment, useState } from 'react'
 import {
@@ -9,18 +10,10 @@ import {
   useAnalysis,
 } from './analysis'
 import { LayoutEditor, visibleWidgets, type Lock } from './dashboardLayout'
-import {
-  ArrowRight,
-  Check,
-  Download,
-  FileSpreadsheet,
-  Play,
-  Trash2,
-  ChevronRight,
-  Upload,
-} from 'lucide-react'
+import { ArrowRight, Check, Download, FileSpreadsheet, Play, Upload } from 'lucide-react'
 import { Heatmap, Hint, Performance } from './charts'
-import { clock, colors, playedAt, reach, sens, shortDate } from './data'
+import { colors, reach, sens } from './data'
+import { SessionSearch } from './sessionSearchTable'
 import { byDistance } from './fixes'
 import { reactions } from './duelLogic'
 import { summarize, type Comparison, type Priority, type Recommendation } from './optimizer'
@@ -157,8 +150,22 @@ export function Overview({
   duels,
   replay,
   history = [],
+  choose,
+  pending,
+  review,
+  trial,
+  repeat,
+  nextRun,
+  practice,
   uid,
 }: {
+  choose: (session: Session) => void
+  pending: number
+  review: () => void
+  trial?: Trial
+  repeat: () => void
+  nextRun: () => void
+  practice: () => void
   session: Session
   advice: Recommendation
   history?: Session[]
@@ -301,7 +308,33 @@ export function Overview({
   }
   return (
     <>
-      <LayoutEditor dashboard={dashboard} score={m.score} reviewOnly={session.reviewOnly} />
+      <SessionBrief
+        options={{
+          session,
+          history,
+          recommendation: suggestion,
+          locked: !!lock,
+          pending,
+          trial,
+          fatigue: m.fatigue,
+        }}
+        act={(action) =>
+          ({
+            review,
+            repeat,
+            run: nextRun,
+            practice,
+            duels,
+            optimizer: open,
+            landing: () => replay(session.events[0]),
+          })[action]()
+        }
+      />
+      <LayoutEditor
+        dashboard={dashboard}
+        score={<ScoreButton session={session} history={history} score={m.score} open={choose} />}
+        reviewOnly={session.reviewOnly}
+      />
       {!keys.includes('readings') && <section className="sessionReadings" hidden />}
       {rows}
     </>
@@ -505,6 +538,7 @@ export function Optimizer({
         )}
       </div>
       <Curve
+        recommendation={suggestion}
         priority={priority}
         locked={!!lock}
         onOpen={onOpen}
@@ -550,6 +584,8 @@ export function Restore({ restore, className }: { restore: (file: File) => void;
 
 export function History({
   list,
+  detector,
+  review,
   temporary,
   choose,
   edit,
@@ -559,6 +595,8 @@ export function History({
   exportCsv,
 }: {
   list: Session[]
+  detector: string
+  review: (session: Session) => void
   temporary: ReadonlySet<string>
   choose: (session: Session) => void
   edit: (session: Session) => void
@@ -572,7 +610,7 @@ export function History({
       <div className="cardtitle wrap">
         <h2>Recordings</h2>
         <div className="actions">
-          {!list[0].demo && (
+          {!list[0]?.demo && (
             <>
               <button className="smallBtn" onClick={backup}>
                 <Download size={14} /> Back up
@@ -585,82 +623,15 @@ export function History({
           <Restore restore={restore} className="smallBtn" />
         </div>
       </div>
-      <p>
-        {list[0].demo
-          ? 'This sample stays out of your history.'
-          : 'Open a recording to review its results.'}
-      </p>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {[
-                'Recording',
-                'Recorded',
-                'Duration',
-                'Sensitivity',
-                'Warm-up',
-                'Flicks',
-                'Accuracy',
-                'Score',
-                '',
-              ].map((t) => (
-                <th key={t}>{t}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((s) => {
-              const m = summarize(s.events)
-              return (
-                <tr key={s.id}>
-                  <td>
-                    <button className="link" onClick={() => choose(s)}>
-                      <span className="truncate">{s.name}</span>
-                      <ChevronRight size={15} />
-                    </button>
-                    <small>
-                      {[s.mode, s.map, s.agent].filter(Boolean).join(' · ')}
-                      {!s.reviewOnly && ' · ' + s.dpi + ' DPI'}
-                      {temporary.has(s.id) && ' · Temporary'}
-                    </small>
-                  </td>
-                  <td title={'Analyzed ' + shortDate(s.date)}>{shortDate(playedAt(s))}</td>
-                  <td>{clock(s.duration)}</td>
-                  <td>
-                    {s.reviewOnly ? 'Review only' : sens(s.sensitivity)}
-                    {!s.reviewOnly && <small>{reach(s)}</small>}
-                  </td>
-                  <td>{s.warmup ? s.warmup + '/10' : '—'}</td>
-                  <td>{m.count}</td>
-                  <td>{m.count ? m.accurate + '%' : '—'}</td>
-                  <td>{m.count ? m.score : '—'}</td>
-                  <td>
-                    {!s.demo && (
-                      <div className="actions">
-                        <button
-                          className="smallBtn"
-                          onClick={() => edit(s)}
-                          aria-label={'Edit ' + s.name}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="icon"
-                          onClick={() => remove(s)}
-                          aria-label={'Delete ' + s.name}
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <SessionSearch
+        list={list}
+        detector={detector}
+        review={review}
+        temporary={temporary}
+        choose={choose}
+        edit={edit}
+        remove={remove}
+      />
     </section>
   )
 }

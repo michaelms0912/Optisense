@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Settings2 } from 'lucide-react'
 import { storeName } from './data'
 import { priorities, type Priority } from './optimizer'
@@ -112,7 +112,7 @@ export function LayoutEditor({
 }: {
   dashboard: Dashboard
   reviewOnly?: boolean
-  score: number
+  score: ReactNode
 }) {
   const { prefs, save, warning } = dashboard
   const [editing, edit] = useState(false)
@@ -129,9 +129,7 @@ export function LayoutEditor({
   return (
     <div className="overviewToolbar">
       <div className="cardtitle">
-        <span>
-          Session score <b>{score}</b> / 100
-        </span>
+        {score}
         <button className="link" aria-expanded={editing} onClick={() => edit(!editing)}>
           <Settings2 size={16} /> {editing ? 'Done' : 'Customize dashboard'}
         </button>

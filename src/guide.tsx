@@ -1,7 +1,8 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, useRef, useLayoutEffect, type KeyboardEvent } from 'react'
+import { guideIndex, guideResults } from './guideSearch'
 import licenses from '../THIRD_PARTY_NOTICES.txt?raw'
 import { FAST_KILL_MS } from './duelLogic'
-import { Modal } from './forms'
+import { Modal } from './modal'
 import { hasAccounts } from './library'
 import { RUN_FLICKS } from './trial'
 import './guide.css'
@@ -26,6 +27,12 @@ const topics = [
         <p>
           Check the rings in the preview, then start the scan. Once it finishes, select a dot on the
           flick heatmap to see that moment in Replays.
+        </p>
+        <h4>What should I do next?</h4>
+        <p>
+          Start on Overview. Check any flagged flicks before acting on a recommendation. Choose
+          <b> Reuse these settings</b> to import another clip with the same setup. Rate the new clip
+          separately. Open <b>See breakdown</b> to check the score against a previous run.
         </p>
         <h4>Watching someone else?</h4>
         <p>
@@ -137,6 +144,13 @@ const topics = [
           no clear flick. Label a rejected shape to help check future scans of the same color. Choose{' '}
           <b>Unlabeled</b> to remove that example.
         </p>
+        <h4>Review flagged flicks</h4>
+        <p>
+          Low confidence or a match to a rejected outline can put a flick in review. Choose
+          <b> Check flagged flicks</b> in Overview. Confirm an enemy or select what the detector followed
+          instead. Skip an uncertain call to leave it excluded. You can undo the last decision. After
+          restarting, choose the original recording to see the footage.
+        </p>
         <h4>Correct a detection</h4>
         <p>
           Choose <b>Move ring</b> to drag the marker onto the head at landing, or change the outcome
@@ -222,6 +236,17 @@ const topics = [
           A flick ends at the first stop or reversal near a target. Landing near the estimated head
           counts as accurate. Passing it is an overflick. Stopping short is an underflick.
         </p>
+        <h4>Session score</h4>
+        <p>
+          Open <b>See breakdown</b> in Overview. Accuracy contributes up to 50 points, control 20, speed
+          15 and timing consistency 15. Without measured paths, the other factors share the control
+          points. A single flick has no timing variation, so a short clip can be misleading.
+        </p>
+        <p>
+          The comparison uses the last earlier recording with the same mode, sensitivity, DPI,
+          resolution, polling rate, scan quality and outline color. Both clips need 15 included flicks.
+          Different drills can still affect the score.
+        </p>
         <h4>Timing and motion</h4>
         <p>
           Reaction time estimates the delay between a target appearing and movement starting, when both
@@ -255,6 +280,13 @@ const topics = [
           To change a rating later, open <b>History</b> and choose <b>Edit</b> beside the recording. Your
           rating leaves the score unchanged. The optimizer may ask you to retest after a cold start. Open{' '}
           <b>Clip details</b> to enter warm-up minutes and time already played.
+        </p>
+        <h4>Find a recording in History</h4>
+        <p>
+          Search by file name, map or agent. Narrow the list by mode or sensitivity and sort by recording
+          date to find an older session. Choose <b>Needs review</b> under <b>Show</b> to resume checking
+          flagged flicks. Filters only affect this list. The backup and CSV export still include every
+          session.
         </p>
         <h4>Customize the overview</h4>
         <p>
@@ -315,6 +347,13 @@ const topics = [
           Confidence reflects the evidence in your recordings. You change the setting in Valorant
           yourself.
         </p>
+        <h4>Why this recommendation?</h4>
+        <p>
+          In Optimizer, expand the explanation above the sensitivity curve. See which recordings match
+          your setup, why a clip was left out and how the evidence affects confidence. Use
+          <b> Check impact</b> to see what would happen without one of the other clips. This leaves
+          History unchanged. Confidence can’t predict your chance of improving.
+        </p>
         <h4>Run a guided test</h4>
         <p>
           In <b>Optimizer</b>, enter a second sensitivity and choose <b>Start test</b>. Follow the
@@ -362,6 +401,13 @@ const topics = [
         <p>
           Use a current desktop version of Chrome or Edge. Wait for your recorder to finish saving. If
           the codec is unsupported, export an H.264 MP4 or VP9 WebM.
+        </p>
+        <h4>No enemies detected</h4>
+        <p>
+          Choose a preview frame where you can see a player. If the ring is missing, match the enemy
+          outline color to your game, then check ignored areas. For yellow outlines, look for a frame
+          away from muzzle flashes or smoke. A clear preview can still miss a flick if the camera moves
+          too slowly or a target is behind cover.
         </p>
         <h4>No flicks found</h4>
         <p>
@@ -420,9 +466,41 @@ const topics = [
   },
 ]
 
+const entries = guideIndex(topics)
+
 export function Guide({ close }: { close: () => void }) {
   const [index, select] = useState(0)
+  const [query, setQuery] = useState('')
+  const [target, setTarget] = useState<number>()
+  const search = useRef<HTMLInputElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const topic = topics[index]
+  const searching = !!query.trim() && target === undefined
+  const results = searching ? guideResults(entries, query) : []
+  function jump(which: number, paragraph?: number) {
+    select(which)
+    setTarget(paragraph)
+    if (paragraph === undefined) setQuery('')
+  }
+  function clear() {
+    setQuery('')
+    setTarget(undefined)
+    search.current?.focus()
+  }
+  useLayoutEffect(() => {
+    if (target === undefined || !panel.current) return
+    // The heading is the first child, then the indexed topic blocks.
+    const point = panel.current.children[target + 1] as HTMLElement | undefined
+    if (!point) return
+    point.classList.add('guideHit')
+    panel.current.focus({ preventScroll: true })
+    panel.current.scrollTop = Math.max(0, point.offsetTop - 68)
+    return () => point.classList.remove('guideHit')
+  }, [target, index])
+  useLayoutEffect(() => {
+    const id = requestAnimationFrame(() => search.current?.focus())
+    return () => cancelAnimationFrame(id)
+  }, [])
   function move(e: KeyboardEvent<HTMLButtonElement>) {
     const last = topics.length - 1
     const next = {
@@ -433,38 +511,111 @@ export function Guide({ close }: { close: () => void }) {
     }[e.key]
     if (next === undefined) return
     e.preventDefault()
-    select(next)
+    jump(next)
     e.currentTarget.parentElement!.querySelectorAll('button')[next].focus()
   }
   return (
     <Modal title="How to use Optisense" close={close}>
+      <div className="manualFind">
+        <input
+          aria-label="Search guide"
+          type="search"
+          ref={search}
+          value={query}
+          placeholder="Search the guide"
+          maxLength={100}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setTarget(undefined)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query) {
+              e.preventDefault()
+              clear()
+            }
+            if (e.key === 'Enter' && results.length) {
+              e.preventDefault()
+              jump(results[0].topic, results[0].paragraph)
+            }
+          }}
+        />
+        {target !== undefined ? (
+          <button
+            className="link"
+            onClick={() => {
+              setTarget(undefined)
+              search.current?.focus()
+            }}
+          >
+            All matches
+          </button>
+        ) : query ? (
+          <button className="link" onClick={clear}>
+            Clear search
+          </button>
+        ) : (
+          <small>
+            Press <kbd>?</kbd> to open this guide
+          </small>
+        )}
+      </div>
       <div className="manual">
-        <div role="tablist" aria-label="Guide topics" aria-orientation="vertical">
-          {topics.map(({ label }, i) => (
-            <button
-              key={label}
-              role="tab"
-              aria-selected={i === index}
-              aria-controls="manual-topic"
-              tabIndex={i === index ? 0 : -1}
-              onKeyDown={move}
-              onClick={() => select(i)}
+        {searching ? (
+          <div className="guideMatches" key={query}>
+            <p role="status">
+              {results.length
+                ? results.length + (results.length === 1 ? ' section' : ' sections')
+                : 'No matches. Try a shorter search or browse the topics.'}
+            </p>
+            {results.map(({ topic: i, section, paragraph, text }) => (
+              <button key={i + '/' + paragraph} type="button" onClick={() => jump(i, paragraph)}>
+                <small>{topics[i].label}</small>
+                <strong>{section}</strong>
+                <span>{text}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div role="tablist" aria-label="Guide topics" aria-orientation="vertical">
+              {topics.map(({ label }, i) => (
+                <button
+                  key={label}
+                  role="tab"
+                  aria-selected={i === index}
+                  aria-controls="manual-topic"
+                  tabIndex={i === index ? 0 : -1}
+                  onKeyDown={move}
+                  onClick={() => jump(i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Guide topic"
+              value={index}
+              onChange={(e) => jump(Number(e.target.value))}
             >
-              {label}
-            </button>
-          ))}
-        </div>
-        <select aria-label="Guide topic" value={index} onChange={(e) => select(Number(e.target.value))}>
-          {topics.map(({ label }, i) => (
-            <option key={label} value={i}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <div role="tabpanel" aria-label={topic.label} id="manual-topic" tabIndex={0} key={index}>
-          <h3>{topic.title}</h3>
-          {topic.body}
-        </div>
+              {topics.map(({ label }, i) => (
+                <option key={label} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <div
+              ref={panel}
+              role="tabpanel"
+              aria-label={topic.label}
+              id="manual-topic"
+              tabIndex={0}
+              key={index}
+            >
+              <h3>{topic.title}</h3>
+              {topic.body}
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   )

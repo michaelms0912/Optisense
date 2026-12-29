@@ -96,6 +96,18 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 ![The overview after analyzing the included practice recording](docs/overview.png)
 
+## After a scan
+
+Start in **Overview**. The next step depends on the clip. If there isn’t enough evidence to check whether you tend to overshoot or stop short, you’ll see how many more flicks to record and which directions to include. **Reuse these settings** copies the setup into a new import. Rate your warm-up separately for the new recording.
+
+**See breakdown** shows how accuracy, control, speed and timing consistency contributed to your score. The thin marks compare your points with the last earlier recording at the same sensitivity and setup. Each clip needs at least 15 included flicks for that comparison. A score reflects where your aim stopped. It can’t confirm a hit.
+
+Choose **History → Show → Needs review** to find unfinished reviews across recordings. Open the flagged flicks and check the ring against each target. Choose **Confirm enemy** to include a flick or label the object to keep it excluded. You can skip a frame and return to it, or undo the last decision during review. After reopening the site, choose the original video to see the footage again.
+
+In **Optimizer**, expand **Why this recommendation?** to see which clips count, why others were left out and how confidence was calculated. **Check impact** shows what would change if you left out one other recording. It keeps the original history intact.
+
+Press **?** or choose **Guide** to search for help. Try “no enemies” if a scan came back empty. Select a result to jump to the matching paragraph.
+
 ## Follow your progress
 
 **Customize dashboard** lets you move and hide overview sections on this device. The personal aim profile compares recorded skills at the same sensitivity. The fatigue timeline shows how the first, middle and final thirds of your flicks compare. The warm-up optimizer groups matching runs by warm-up minutes. Each duration needs at least two runs of 15 or more included flicks and 40 total. A lead of five accuracy points prompts another test when the available playing-time data is comparable.
@@ -108,7 +120,7 @@ Use the **Progress** calendar to open a day's recordings and compare accuracy, t
 
 In **Practice**, Aim DNA shows how your flicks vary by direction and movement. Use the weekly training plan to work on a weakness and compare your latest performance with up to five earlier comparable recordings. Enter warm-up times and ratings to see which routines have worked for you.
 
-**History** can save a backup file with all sessions, restore one on another computer, and export every flick as CSV for a spreadsheet. Restoring adds missing sessions and keeps the newest copy of those you already have.
+Search **History** by filename, map or agent. Filter by game mode, sensitivity or review status and sort by recording date, accuracy or score. Backups still include all sessions and CSV exports include every flick. Restoring adds missing sessions and keeps the newest copy of those you already have.
 
 ## Review and practice
 

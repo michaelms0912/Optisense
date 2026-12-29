@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { History, Optimizer } from '../src/dashboard'
 import { markFlick } from '../src/fixes'
-import { included, recommend } from '../src/optimizer'
+import { recommend } from '../src/optimizer'
 import { Progress, progressRows, warmupGroups } from '../src/progress'
 import { startTrial } from '../src/trial'
 import type { Session, Trial } from '../src/types'
@@ -74,7 +74,9 @@ test('history keeps the rating and leaves accuracy and score blank when every fl
   const html = renderToStaticMarkup(
     createElement(History, {
       temporary: new Set<string>(),
-      list: [included(session(1, { warmup: 7, events: [flick(1, { ignored: true })] }))],
+      list: [session(1, { warmup: 7, events: [flick(1, { ignored: true, confidence: 'low' })] })],
+      detector: 'aaaaaaaaaaaa',
+      review: ignore,
       choose: ignore,
       edit: ignore,
       remove: ignore,
@@ -83,7 +85,11 @@ test('history keeps the rating and leaves accuracy and score blank when every fl
       exportCsv: ignore,
     }),
   )
-  assert.ok(html.includes('<td>7/10</td><td>0</td><td>—</td><td>—</td>'))
+  assert.match(html, /data-field="Warm-up"><span>7\/10<\/span>/)
+  assert.match(html, /data-field="Flicks">0<\/td>/)
+  assert.match(html, /data-field="Accuracy">—<\/td>/)
+  assert.match(html, /data-field="Score">—<\/td>/)
+  assert.match(html, /Check 1 flagged flick</)
 })
 
 test('optimizer distinguishes mixed trials from too little data and marks missing smoothness', () => {

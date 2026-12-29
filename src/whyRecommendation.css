@@ -1,0 +1,123 @@
+.whyRecommendation {
+  margin-block: -12px;
+  min-width: 0;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.whyRecommendation summary {
+  color: var(--lime);
+  padding-block: 10px;
+}
+.whyRecommendation > summary {
+  font-size: 16px;
+  font-weight: 550;
+}
+.whyRecommendation summary small {
+  font-size: 14px;
+  font-weight: 420;
+  margin-left: 16px;
+}
+.whyColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--gap);
+  margin-block: 12px;
+}
+.whyColumns > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: var(--gap);
+}
+.whyColumns dl {
+  margin: 8px 0;
+}
+.whyColumns dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.whyColumns dd {
+  font:
+    500 14px/1.5 Plex,
+    monospace;
+  margin: 0;
+}
+.whyColumns p {
+  margin-top: 12px;
+}
+.whyConfidence {
+  margin-top: 6px;
+}
+.whyConfidence p:first-of-type {
+  margin-top: 0;
+}
+.whyFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.whyFilters button {
+  padding: 6px 0;
+  color: var(--hint);
+  border-bottom: 2px solid transparent;
+}
+.whyFilters button[aria-pressed='true'] {
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.whyFilters span {
+  font:
+    500 12px Plex,
+    monospace;
+  margin-left: 2px;
+}
+.whyList {
+  list-style: none;
+  max-height: 350px;
+  overflow: auto;
+  padding: 0 5px;
+  margin: 12px 0 0;
+}
+.whyList li {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.whyClip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.whyClip > div:first-child {
+  flex: 1 1 190px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.whyClip strong {
+  font-weight: 540;
+}
+.whyClip small {
+  font-size: 13px;
+  display: block;
+  margin-top: 3px;
+  color: var(--hint);
+}
+.whyImpact {
+  border-left: 2px solid var(--lime);
+  padding-left: 12px;
+}
+@media (max-width: 800px) {
+  .whyColumns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .whyColumns > div + div {
+    border: 0;
+    padding-left: 0;
+  }
+  .whyRecommendation summary small {
+    margin-left: 0;
+    display: block;
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Account } from './cloud'
-import { Modal } from './forms'
+import { Modal } from './modal'
 import { loadCloud, type Status } from './library'
 import { StatusIcon } from './status'
 

@@ -1,0 +1,219 @@
+.sessionSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  font-size: 13px;
+}
+.sessionFilters {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(135px, 1fr));
+  gap: 12px;
+}
+.sessionFilters label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--hint);
+}
+.sessionFilters input,
+.sessionFilters select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  color: #e6e6e9;
+  background: #ffffff0b;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding-inline: 10px;
+  font-size: 14px;
+}
+.sessionFilters input::placeholder {
+  color: var(--sub);
+}
+.sessionFilters select:disabled {
+  opacity: 0.6;
+}
+.sessionCount,
+.sessionPages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  color: var(--hint);
+  min-height: 36px;
+  scroll-margin-top: 24px;
+}
+.sessionCount button {
+  margin-left: auto;
+}
+.sessionCount span:first-child {
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.sessionVersions {
+  color: var(--hint);
+}
+.sessionVersions summary {
+  width: fit-content;
+}
+.sessionVersions p {
+  margin-top: 8px;
+  max-width: 80ch;
+}
+.sessionPages {
+  justify-content: space-between;
+}
+.sessionList table {
+  white-space: normal;
+}
+.sessionList :is(td, th) {
+  padding: 16px 12px 16px 0;
+}
+.sessionList :is(td, th):last-child {
+  text-align: right;
+  padding-right: 0;
+}
+.sessionList th {
+  font-size: 13px;
+}
+.sessionList td {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.sessionList td small {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.sessionList tbody tr:hover {
+  background: #ffffff05;
+}
+.sessionList .clipName {
+  max-width: clamp(175px, 21vw, 316px);
+}
+.sessionList .clipName .link {
+  max-width: 100%;
+  text-align: left;
+}
+.sessionList .clipName .checkPending {
+  display: block;
+  color: var(--lime);
+  font-size: 13px;
+  min-height: 32px;
+  margin-top: 4px;
+}
+.sessionList .clipName svg {
+  flex-shrink: 0;
+}
+.sessionList .clipName .truncate {
+  min-width: 0;
+  max-width: 100%;
+}
+.sessionList small.scanState {
+  color: var(--hint);
+  width: fit-content;
+  margin-top: 7px;
+  border-left: 2px solid var(--sub);
+  padding-left: 7px;
+}
+.sessionList .clipActions .actions {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.sessionList .clipActions .icon {
+  width: 36px;
+  height: 36px;
+}
+
+@media (max-width: 1110px) {
+  /* Preserve a single accessible table, with the field names beside each value. */
+  .sessionList :is(table, tbody) {
+    display: block;
+  }
+  .sessionList thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .sessionList tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1.9fr 1fr 0.8fr 1fr 0.8fr;
+    gap: 15px;
+    padding-block: 20px;
+    border-top: 1px solid var(--line);
+  }
+  .sessionList td {
+    padding: 0;
+    border: 0;
+  }
+  .sessionList td[data-field]::before {
+    display: block;
+    content: attr(data-field);
+    margin-bottom: 5px;
+    color: var(--sub);
+    font-size: 12px;
+  }
+  .sessionList .clipName {
+    grid-column: 1/-1;
+    max-width: none;
+    min-width: 0;
+  }
+  .sessionList .clipName .link {
+    min-height: 32px;
+    max-width: calc(100% - 110px);
+  }
+  .sessionList .clipActions {
+    position: absolute;
+    right: 0;
+    top: 17px;
+  }
+}
+@media (max-width: 900px) {
+  .sessionFilters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sessionFilters label:first-child {
+    grid-column: 1/-1;
+  }
+  .sessionList tbody tr {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .sessionList td[data-field='Recorded'],
+  .sessionList td[data-field='Sensitivity'],
+  .sessionList td[data-field='Flicks'],
+  .sessionList td[data-field='Accuracy'],
+  .sessionList td[data-field='Score'] {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 655px) {
+  .sessionFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sessionFilters select {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
+  .sessionFilters input {
+    font-size: 16px;
+  }
+  .sessionList tbody tr {
+    gap: 15px 9px;
+  }
+  .sessionList td[data-field='Recorded'],
+  .sessionList td[data-field='Sensitivity'] {
+    grid-column: span 4;
+  }
+  .sessionList td[data-field='Duration'],
+  .sessionList td[data-field='Warm-up'] {
+    grid-column: span 2;
+  }
+  .sessionCount span:nth-child(2) {
+    order: 3;
+    width: 100%;
+  }
+}

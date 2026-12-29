@@ -1,0 +1,198 @@
+main:not(.startPage) .nextSessionStep {
+  display: flex;
+  position: relative;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  border-block: 1px solid var(--line);
+  padding-block: clamp(15px, 1.45vw, 22px);
+  margin-block: -4px 0;
+}
+.nextSessionStep > div:first-child {
+  flex: 1 1 430px;
+}
+main:not(.startPage) .nextSessionStep h2 {
+  font-size: clamp(18px, 1.48vw, 22px);
+  letter-spacing: -0.032em;
+  font-weight: 570;
+}
+main:not(.startPage) .nextSessionStep p {
+  font-size: 14px;
+  color: var(--hint);
+  margin: 5px 0 0;
+  max-width: 76ch;
+}
+.nextSessionStep button.link {
+  display: flex;
+  align-items: center;
+  color: var(--lime);
+  font-weight: 560;
+  gap: 12px;
+  min-height: 36px;
+  padding-right: 3px;
+  font-size: 14px;
+}
+.nextSessionStep button span {
+  font-size: 18px;
+  transition: transform 180ms ease;
+}
+.nextSessionStep button:hover span {
+  transform: translateX(3px);
+}
+.stepMeter {
+  height: 2px;
+  position: absolute;
+  inset: auto 0 -1px;
+  pointer-events: none;
+}
+.stepMeter i,
+.factorTrack i {
+  display: block;
+  height: 100%;
+  background: var(--lime);
+  transform-origin: left;
+}
+.scoreButton {
+  min-height: 34px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+.scoreButton span {
+  color: var(--lime);
+  margin-left: 12px;
+}
+.scoreButton:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+dialog:has(.scoreMath) {
+  width: min(590px, 94vw);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #111213;
+  padding: 0;
+}
+.scoreMath,
+.scoreReference {
+  display: grid;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.scoreReference {
+  gap: 5px;
+  background: #ffffff07;
+  border-left: 2px solid var(--sub);
+  padding: 12px 14px;
+  line-height: 1.5;
+}
+.scoreReference strong,
+.scoreMath dt {
+  color: #f4f5f7;
+}
+.scoreReference button {
+  overflow-wrap: anywhere;
+  justify-self: start;
+  word-break: break-word;
+  max-width: 100%;
+}
+.scoreHeadline,
+.scoreMath dt {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.scoreHeadline {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  color: var(--hint);
+}
+.scoreHeadline strong {
+  font-size: 52px;
+  letter-spacing: -0.06em;
+  font-weight: 530;
+  color: var(--lime);
+  line-height: 1;
+}
+.scoreMath dl,
+.scoreMath dd {
+  margin: 0;
+}
+.scoreMath dl > div {
+  padding-block: 14px;
+  border-block-start: 1px solid var(--line);
+}
+.scoreMath dt {
+  font-size: 15px;
+  font-weight: 560;
+}
+.scoreMath dt span {
+  font:
+    13px Plex,
+    monospace;
+  color: var(--sub);
+}
+.scoreMath dt b {
+  color: #fff;
+  font-weight: 500;
+}
+.scoreMath dd,
+.scoreMath p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--hint);
+}
+.scoreMath dd {
+  margin-top: 6px;
+}
+.scoreMath dd.factorTrack {
+  position: relative;
+  margin-block: 11px;
+  height: 5px;
+}
+.factorTrack div {
+  height: 100%;
+  background: #ffffff24;
+}
+.factorTrack span {
+  position: absolute;
+  top: -3px;
+  height: 11px;
+  width: 2px;
+  transform: translateX(-1px);
+  background: #f4f5f7;
+  box-shadow: 0 0 0 1px #111213;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stepMeter i,
+  .factorTrack i {
+    animation: briefGrow 480ms var(--settle) both;
+  }
+}
+@keyframes briefGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@media (max-width: 530px) {
+  .overviewToolbar > .cardtitle {
+    gap: 4px 12px;
+  }
+  .scoreButton span {
+    margin-left: 7px;
+  }
+  .nextSessionStep > div:first-child {
+    min-width: 0;
+  }
+  .scoreMath dt {
+    font-size: 14px;
+  }
+  .scoreMath dt span {
+    font-size: 12px;
+  }
+}

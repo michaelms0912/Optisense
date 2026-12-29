@@ -3,15 +3,17 @@ import { createRoot } from 'react-dom/client'
 import { Upload, ChevronDown, X, Check } from 'lucide-react'
 import mark from '../desktop/mark.svg'
 import { clock, playedAt, sens, shortDate } from './data'
-import { download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
+import { cleanSettings, download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
 import { included, recommend } from './optimizer'
 import { History, Overview, Optimizer, Restore } from './dashboard'
-import { Modal, Setup } from './forms'
+import { Setup } from './forms'
+import { Modal } from './modal'
 import { Guide } from './guide'
 import { SiteNav } from './landing'
 import { hasAccounts, useAccount, useLibrary } from './library'
 import { Progress } from './progress'
 import { Replays } from './replays'
+import { needsReview } from './reviewQueue'
 import { Duels } from './duels'
 import { StatusIcon } from './status'
 import { trackTrial } from './trial'
@@ -32,6 +34,9 @@ import { usePageMotion } from './motion'
 import './motion.css'
 import './overview.css'
 import './analysis.css'
+import './sessionSummary.css'
+import './whyRecommendation.css'
+import './sessionSearch.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -49,7 +54,7 @@ const pages = [
   'History',
 ] as const
 type Page = (typeof pages)[number]
-type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'edit' | 'delete' | 'account'
+type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'repeat' | 'edit' | 'delete' | 'account'
 
 function SessionPicker({
   session,
@@ -114,6 +119,7 @@ function App() {
   const [dialog, show] = useState<Dialog>()
   const [opened, open] = useState<string>()
   const [demo, setDemo] = useState<Session>()
+  const [review, setReview] = useState(false)
   const [selection, select] = useState<AimEvent>()
   const [pending, ask] = useState<Session>()
   const [notice, setNotice] = useState<{ text: string; good?: boolean }>()
@@ -148,6 +154,7 @@ function App() {
 
   const raw = demo ?? past.find((p) => p.id === opened) ?? (past[0] as Session | undefined)
   const s = useMemo(() => raw && included(raw), [raw])
+  const pendingFlicks = useMemo(() => raw?.events.filter(needsReview) ?? [], [raw])
   const list = useMemo(() => (s?.demo ? [s] : past.map(included)), [s, past])
   const advice = useMemo(() => s && recommend(s, list), [s, list])
   const run = useMemo(() => {
@@ -160,11 +167,34 @@ function App() {
       note: `Guided test, run ${next + 1} of ${steps.length}: play at ${sens(sensitivity)}.`,
     }
   }, [trial, past])
+  useEffect(() => {
+    if (scanning || dialog || !ready || library.loading) return
+    function help(e: KeyboardEvent) {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.repeat) return
+      if (
+        document.querySelector('dialog[open]') ||
+        document.fullscreenElement ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]'))
+      )
+        return
+      e.preventDefault()
+      show('guide')
+    }
+    document.addEventListener('keydown', help)
+    return () => document.removeEventListener('keydown', help)
+  }, [scanning, dialog, ready, library.loading])
   const close = () => show(undefined)
-  function navigate(p: Page) {
+  function navigate(p: Page, startReview = false) {
+    setReview(startReview)
     setHome(false)
     go(p)
     window.scrollTo(0, 0)
+  }
+  function reviewPending(clip = raw) {
+    if (!clip || clip.demo) return
+    open(clip.id)
+    select(clip.events.find(needsReview))
+    navigate('Replays', true)
   }
   function choose(next: Session) {
     if (!next.demo) open(next.id)
@@ -176,7 +206,7 @@ function App() {
     refresh((n) => n + 1)
   }
   function edit(session: Session, source?: File) {
-    // History displays only included flicks. Editing needs the complete record.
+    // Always edit the latest complete record, including excluded flicks.
     const original = past.find((row) => row.id === session.id)
     if (!original) return
     if (source) videos.current.set(original.id, source)
@@ -518,7 +548,16 @@ function App() {
               (page === 'Overview' || page === 'Optimizer') && (
                 <section className="notes card">
                   <h2>No flicks included</h2>
-                  <p>Restore a flick in Replays or analyze another recording.</p>
+                  {pendingFlicks.length ? (
+                    <>
+                      <p>Check the markers before counting any uncertain flicks toward your score.</p>
+                      <button className="btn primary" onClick={() => reviewPending()}>
+                        Check flagged flicks
+                      </button>
+                    </>
+                  ) : (
+                    <p>Restore a flick in Replays or analyze another recording.</p>
+                  )}
                   <button className="btn" onClick={() => navigate('Replays')}>
                     Review excluded flicks
                   </button>
@@ -554,6 +593,13 @@ function App() {
               <Overview
                 key={s.id}
                 history={list}
+                choose={choose}
+                trial={trial}
+                pending={pendingFlicks.length}
+                review={reviewPending}
+                repeat={() => show('repeat')}
+                nextRun={() => show('run')}
+                practice={() => navigate('Practice')}
                 uid={uid}
                 session={s}
                 advice={advice}
@@ -567,7 +613,9 @@ function App() {
             )}
             {page === 'History' && (
               <History
-                list={list}
+                detector={__DETECTOR__}
+                list={s.demo ? [raw] : past}
+                review={reviewPending}
                 temporary={library.temporary}
                 choose={choose}
                 edit={edit}
@@ -638,6 +686,7 @@ function App() {
             {page === 'Replays' && !!raw.events.length && (
               <Replays
                 key={s.id}
+                startReview={review}
                 session={raw}
                 revise={revise}
                 initial={selection ?? s.events[0] ?? raw.events[0]}
@@ -662,7 +711,11 @@ function App() {
           </>
         )}
       </main>
-      {(dialog === 'setup' || dialog === 'import' || dialog === 'run' || dialog === 'edit') && (
+      {(dialog === 'setup' ||
+        dialog === 'import' ||
+        dialog === 'run' ||
+        dialog === 'repeat' ||
+        dialog === 'edit') && (
         <Setup
           {...setup}
           key={dialog}
@@ -670,8 +723,20 @@ function App() {
           editing={dialog === 'edit' ? pending : undefined}
           source={dialog === 'edit' && pending ? videos.current.get(pending.id) : undefined}
           edit={edit}
-          initial={(dialog === 'run' && run?.settings) || settings}
-          note={dialog === 'run' ? run?.note : undefined}
+          initial={
+            (dialog === 'run' && run?.settings) ||
+            (dialog === 'repeat' && raw && cleanSettings(raw)) ||
+            settings
+          }
+          note={
+            dialog === 'run'
+              ? run?.note
+              : dialog === 'repeat'
+                ? 'Using the setup from ' +
+                  raw?.name +
+                  '. Check it against the new recording. Warm-up and clip details start blank.'
+                : undefined
+          }
         />
       )}
       {accountDialog}
