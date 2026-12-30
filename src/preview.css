@@ -34,3 +34,63 @@
   color: var(--sub);
   font-size: 12px;
 }
+
+.preview .recordingCheck {
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.recordingCheck summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-block: 12px;
+  color: white;
+  font-weight: 530;
+}
+.recordingCheck summary::-webkit-details-marker {
+  display: none;
+}
+.recordingCheck summary span {
+  margin-left: auto;
+  color: var(--hint);
+  font-size: 12px;
+  font-weight: 450;
+}
+.recordingCheck summary:after {
+  content: '+';
+  font:
+    16px Plex,
+    monospace;
+  color: var(--lime);
+}
+.recordingCheck[open] summary:after {
+  content: '−';
+}
+.recordingCheck dl {
+  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns: minmax(90px, 25%) minmax(0, 1fr);
+  gap: 10px 16px;
+}
+.recordingCheck dt {
+  color: white;
+  font-weight: 520;
+}
+.recordingCheck dd {
+  margin: 0;
+  color: var(--hint);
+}
+.recordingCheck .link {
+  font-size: inherit;
+}
+@media (max-width: 480px) {
+  .recordingCheck dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .recordingCheck dt:not(:first-child) {
+    margin-top: 6px;
+  }
+}

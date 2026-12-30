@@ -51,6 +51,7 @@ function cleanDuel(v: unknown, duration: number): Duel {
   if (v.appeared !== undefined) duel.appeared = num(v.appeared, 0, duration)
   if (v.responded !== undefined && duel.appeared !== undefined)
     duel.responded = num(v.responded, duel.appeared, duration)
+  if (v.pressure !== undefined) duel.pressure = one(v.pressure, ['High', 'Normal'] as const)
   if (v.terrain !== undefined) duel.terrain = one(v.terrain, terrains)
   if (v.movement !== undefined) duel.movement = one(v.movement, [...movements, 'Unclassified'] as const)
   if (v.engagement !== undefined) duel.engagement = one(v.engagement, engagements)

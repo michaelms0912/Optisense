@@ -22,6 +22,7 @@ interface Preferences {
   order: Widget[]
   hidden: Widget[]
   priority: Priority
+  beginner?: boolean
   lock?: Lock
 }
 
@@ -37,6 +38,7 @@ export function readDashboard(value: string | null): Preferences {
     const known = (items: unknown) =>
       Array.isArray(items) ? items.filter((k): k is Widget => order.includes(k)) : []
     return {
+      ...(raw.beginner === true && { beginner: true }),
       order: [...new Set([...known(raw.order), ...order])],
       hidden: Array.isArray(raw.hidden) ? known(raw.hidden) : defaults.hidden,
       priority:
@@ -130,11 +132,33 @@ export function LayoutEditor({
     <div className="overviewToolbar">
       <div className="cardtitle">
         {score}
-        <button className="link" aria-expanded={editing} onClick={() => edit(!editing)}>
-          <Settings2 size={16} /> {editing ? 'Done' : 'Customize dashboard'}
-        </button>
+        <div className="modeToggle" role="group" aria-label="Dashboard detail">
+          <button
+            aria-pressed={!!prefs.beginner}
+            onClick={() => {
+              edit(false)
+              save({ beginner: true })
+            }}
+          >
+            Beginner
+          </button>
+          <button aria-pressed={!prefs.beginner} onClick={() => save({ beginner: false })}>
+            Advanced
+          </button>
+        </div>
+        {!prefs.beginner && (
+          <button className="link" aria-expanded={editing} onClick={() => edit(!editing)}>
+            <Settings2 size={16} /> {editing ? 'Done' : 'Customize dashboard'}
+          </button>
+        )}
       </div>
-      {editing && (
+      {prefs.beginner && (
+        <p>
+          The short view keeps your next step, results and replay map. Advanced restores your full
+          layout.
+        </p>
+      )}
+      {editing && !prefs.beginner && (
         <section aria-label="Dashboard layout">
           <div className="cardtitle">
             <p>Show or reorder sections on this device.</p>
@@ -183,7 +207,9 @@ export function LayoutEditor({
           </ol>
         </section>
       )}
-      {!visible.length && <p>Choose sections in Customize dashboard, or reset the layout.</p>}
+      {!prefs.beginner && !visible.length && (
+        <p>Choose sections in Customize dashboard, or reset the layout.</p>
+      )}
       {warning}
     </div>
   )

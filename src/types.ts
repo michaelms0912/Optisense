@@ -30,6 +30,7 @@ export interface Shot {
 }
 
 export interface Duel {
+  pressure?: 'High' | 'Normal'
   appeared?: number
   responded?: number
   terrain?: (typeof terrains)[number]

@@ -308,3 +308,65 @@
     font-size: 13px;
   }
 }
+
+.padDiagram {
+  display: block;
+  width: 100%;
+  height: clamp(120px, 18vw, 210px);
+  margin-top: 24px;
+}
+.toolSection .padLegend {
+  font-size: 12px;
+  color: var(--sub);
+}
+.deskActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.deskActions button:last-child {
+  color: var(--hint);
+}
+.comfortResults {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 22px;
+}
+.comfortResults h3 {
+  font-weight: 580;
+  font-size: 18px;
+}
+.comfortTable {
+  overflow-x: auto;
+  margin-top: 14px;
+}
+.comfortTable :is(td, th) {
+  padding: 12px 0 12px 6px;
+  font-size: 13px;
+  text-align: right;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.comfortTable th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.comfortTable small {
+  display: block;
+  font-size: 11px;
+  margin-top: 4px;
+  color: var(--sub);
+  white-space: normal;
+}
+@media (max-width: 500px) {
+  .comfortTable :is(td, th) {
+    font-size: 12px;
+    white-space: normal;
+  }
+  .deskActions .link {
+    font-size: 12px;
+  }
+}

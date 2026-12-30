@@ -384,7 +384,19 @@ function HomeContext({
   if (!latest)
     return (
       <button className="recordHelp" onClick={guide}>
-        How to record your first clip <span aria-hidden="true">↗</span>
+        How to record your first clip{' '}
+        <span aria-hidden="true">
+          <svg
+            width="11"
+            height="11"
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.35"
+          >
+            <path d="M1 11 11 1 M2 1h9v9" />
+          </svg>
+        </span>
       </button>
     )
   const included = latest.events.filter((e) => !e.ignored)
@@ -434,6 +446,7 @@ export function Landing({
   drop,
 }: LandingProps) {
   const scanning = useRef(false)
+  const example = useRef<(() => void) | null>(null)
   useEffect(() => {
     if (scanning.current === active) return
     scanning.current = active
@@ -469,8 +482,8 @@ export function Landing({
                   </span>
                 </h1>
                 <p>
-                  Import a Valorant recording after your match. See where your flicks land as you strafe
-                  and peek, then compare sensitivities.
+                  Use your Valorant recordings to compare sensitivities in the fights you actually play,
+                  from holding an angle to swinging wide.
                 </p>
                 <div className="startActions">
                   <button className="btn primary" onClick={choose} disabled={!!problem}>
@@ -494,7 +507,18 @@ export function Landing({
                     Try a sample
                   </button>
                 </div>
-                <HomeContext latest={latest} guide={showGuide} resume={resume} />
+                <div className="quickLinks">
+                  <button
+                    className="quickExample"
+                    onClick={() => {
+                      example.current?.()
+                      jumpTo('example')
+                    }}
+                  >
+                    Inspect a real flick <span aria-hidden>↓</span>
+                  </button>
+                  <HomeContext latest={latest} guide={showGuide} resume={resume} />
+                </div>
                 {problem && <p className="unavailable">{problem}</p>}
               </div>
               <MouseSetup settings={settings} edit={showSettings} />
@@ -526,7 +550,7 @@ export function Landing({
             </div>
           </section>
           <MatchReview showFlick={() => jumpTo('breakdown')} />
-          <Footage sample={sample} />
+          <Footage sample={sample} example={example} />
           <Breakdown />
         </>
       )}

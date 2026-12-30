@@ -57,6 +57,12 @@ const topics = [
           If rings land on a facecam or weapon, drag over that area to ignore it. Keep the area small
           because targets inside it will disappear too.
         </p>
+        <h4>Recording check</h4>
+        <p>
+          Open <b>Recording check</b> before scanning. It checks for uneven frame timing, soft edges and
+          a possible crosshair color conflict. It also looks for contrast at the standard ammo counter.
+          The samples can miss brief fights, so scrub to a clear target and check where the ring lands.
+        </p>
         <h4>Clip details</h4>
         <p>
           Labels come from the filename or a close match to the minimap and ability icons in a clip
@@ -119,6 +125,7 @@ const topics = [
             ['Z', 'Toggle 3× zoom'],
             ['T', 'Toggle the aim trail'],
             ['F', 'Toggle fullscreen'],
+            ['C', 'Toggle cinematic view'],
           ].map(([keys, action]) => (
             <div key={keys}>
               <dt>
@@ -136,6 +143,22 @@ const topics = [
           <b>Use recurring mistakes for the reel</b> to review up to six examples of a repeated error.
           Choose <b>Play highlights</b> to watch them in time order. Download a clip or a reel with the
           markers and trail as a silent half-speed WebM. Export needs a browser with VP8 encoding.
+        </p>
+        <h4>Simulate sensitivity</h4>
+        <p>
+          In Replays, select a measured flick with a continuous head track. Choose{' '}
+          <b>Simulate sensitivity</b> and move the slider. White shows the recorded path. The dashed line
+          shows a different sensitivity at the same DPI. Compare the distance to head center at the first
+          stop. This assumes a stationary target, identical hand motion and a 103° field of view.
+          Strafing, zoom or an incorrect ring can change the estimate. Simulations never enter your
+          results.
+        </p>
+        <h4>Build a highlight reel</h4>
+        <p>
+          In Library, choose <b>Build a highlight reel</b>. Select your best flicks, large overflicks,
+          first shots outside the ring, spray issues or a before and after comparison. Choose a speed,
+          check the selected clips and attach any missing recordings. The silent WebM includes the
+          visible game screen. Check for names and chat before sharing.
         </p>
         <h4>Check the detector</h4>
         <p>
@@ -185,6 +208,13 @@ const topics = [
         <p>
           Drag the timeline or type a time like 01:12.500 and press Enter. When the ammo counter drops,
           Duels may suggest a time. Step through the footage to verify when the shot fired.
+        </p>
+        <h4>What happened in this duel?</h4>
+        <p>
+          Mark a whiff or kill after watching the result. Below the player, select the time beside a
+          finding to check the evidence. Start with the first suggested drill. A crosshair outside the
+          ring does not prove a miss, and the footage alone cannot establish why a player died. Use the
+          pressure selector to compare high-pressure fights with ordinary ones later.
         </p>
         <h4>Compare the first bullet with later shots</h4>
         <p>
@@ -310,9 +340,33 @@ const topics = [
         </p>
         <h4>Customize the overview</h4>
         <p>
-          Choose <b>Customize dashboard</b> to move or hide sections. Your personal aim profile compares
-          skills across matching runs. The warm-up optimizer groups runs by minutes spent warming up. The
-          fatigue timeline compares early and late flicks. A drop can also mean the targets got harder.
+          <b>Beginner</b> shows a shorter summary. Choose <b>Advanced</b> for the full layout and expand
+          a row in Aim breakdown to see how it works. In Tools, choose a custom dashboard accent to
+          recolor the mouse and charts. Choose <b>Customize dashboard</b> to move or hide sections. Your
+          personal aim profile compares skills across matching runs. The warm-up optimizer groups runs by
+          minutes spent warming up. The fatigue timeline compares early and late flicks. A drop can also
+          mean the targets got harder.
+        </p>
+        <h4>Aim fingerprint</h4>
+        <p>
+          In Progress, choose a recording to set the comparison criteria. Drag the start and end sliders
+          or choose <b>Compare halves</b>. Select a skill to compare the highlighted runs with the
+          previous runs. Tag pressure in Duels to see that split. Spray alignment uses your marked sprays
+          when available and keeps ammo estimates separate.
+        </p>
+        <h4>After a sensitivity change</h4>
+        <p>
+          Progress compares the first full run after a switch with up to five full runs at the previous
+          setting. A baseline requires at least two runs with 15 or more flicks each and 40 total. Two
+          consecutive full runs within three points of the baseline or higher count as a return to that
+          level. Your opponents and warm-up may also have changed.
+        </p>
+        <h4>Player report</h4>
+        <p>
+          Choose <b>Create report</b> in Progress. The PNG covers all matching runs at the selected
+          sensitivity. Choose the sections to include and review the preview before downloading. A
+          display name, settings and a replay frame are optional. Optisense leaves the file on this
+          device.
         </p>
         <h4>Compare similar sessions</h4>
         <p>
@@ -342,6 +396,13 @@ const topics = [
           <b>Practice</b> ranks drills from your included flicks. Select a skill to see the measurements
           and open examples in Replays. Check Aim DNA for directional patterns and the weekly plan for
           drills to try. Drill checkmarks stay in this tab.
+        </p>
+        <h4>Timed warm-up</h4>
+        <p>
+          In Practice, choose 5, 10, 15 or 30 minutes. Start the timer or tick the first drill to set
+          your baseline. Save the last fifth for a new recording. The warm-up check uses the first new
+          matching clip with at least five included flicks, recorded and imported after you started. Keep
+          sensitivity and setup the same.
         </p>
         <p>
           Select a day on the <b>Progress</b> calendar to open that day’s clips. The weekly report
@@ -403,6 +464,19 @@ const topics = [
           interpolate a score, accuracy, smoothness or flick time. The gray band reflects run variation
           and how far the middle test falls from a straight line between its neighbors. Only measured
           results inform the supported range and recommendations.
+        </p>
+        <h4>Sensitivity by situation</h4>
+        <p>
+          Open a row to compare scores for the same type of fight. Tag holds, swings and transfers in
+          Duels. Apparent head size gives a rough near or far grouping. Each setting needs two full runs
+          with 40 matching flicks in total before the optimizer suggests a setting for that drill.
+          Compare it with the overall result before switching.
+        </p>
+        <h4>Mousepad fit</h4>
+        <p>
+          In Tools, enter the usable width and your comfortable one-way reach. Compare the travel needed
+          for a turn with your measured scores. Mouse weight and aiming style help you judge comfort.
+          Only sensitivity and DPI determine the calculated distance.
         </p>
         <h4>Reading your settings</h4>
         <p>

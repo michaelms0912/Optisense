@@ -1,6 +1,6 @@
 import { labels } from './data'
 import { estimateHead } from './trace'
-import type { AimEvent, Session } from './types'
+import type { AimEvent, ReviewTarget, Session } from './types'
 
 /** Use the same clip bounds for the player, highlight reel and exported clips. */
 export function replayWindow(event: AimEvent, duration: number) {
@@ -16,7 +16,7 @@ export function replayWindow(event: AimEvent, duration: number) {
  * the head in this frame, so the line ends at the crosshair even during a pan.
  * This includes target movement. No input-device data is available.
  */
-export function replayFrame(event: AimEvent, time: number) {
+export function replayFrame(event: ReviewTarget, time: number) {
   const sample = estimateHead(event, time)
   const head = event.added && sample?.interpolated ? undefined : sample
   const path: { x: number; y: number }[] = []

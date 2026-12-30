@@ -15,6 +15,14 @@ import {
   type Replay,
 } from './replayPairs'
 import type { AimEvent, Session } from './types'
+import { themes, descriptions, highlights, type Cut, type Theme } from './highlights'
+import {
+  canExportReplay,
+  exportCompilation,
+  exportSpeeds,
+  frameCount,
+  type ExportSpeed,
+} from './replayExport'
 import './replayLibrary.css'
 
 interface Props {
@@ -59,6 +67,233 @@ function Reconnect({ session, attach }: Pick<Props, 'attach'> & { session: Sessi
       </label>
       {error && <p role="alert">{error}</p>}
     </div>
+  )
+}
+
+function ReelBuilder({
+  history,
+  pair,
+  getFile,
+  attach,
+}: Omit<Props, 'open'> & { pair?: [Replay, Replay] }) {
+  const [theme, pick] = useState<Theme>('best')
+  const [source, setSource] = useState('')
+  const [speed, setSpeed] = useState<ExportSpeed>(0.5)
+  const [skipped, omit] = useState<string[]>([])
+  const [percent, progress] = useState<number>()
+  const [error, warn] = useState('')
+  const [message, inform] = useState('')
+  const job = useRef<AbortController | null>(null)
+  const busy = percent !== undefined
+  useEffect(() => () => job.current?.abort(), [])
+  const rows = useMemo(
+    () =>
+      highlights(
+        source ? history.filter((row) => row.id === source) : history,
+        theme,
+        source ? undefined : pair,
+      ),
+    [history, source, theme, pair],
+  )
+  const key = (row: Cut) => [row.session.id, row.event.time, row.time, row.label].join('/')
+  const cuts = rows.filter((row) => !skipped.includes(key(row)))
+  const missing = Array.from(new Set(cuts.map((row) => row.session))).filter((row) => !getFile(row))
+  const seconds = cuts.reduce((sum, row) => sum + frameCount(row, speed), 0) / 30
+  function clear() {
+    warn('')
+    inform('')
+  }
+  async function render() {
+    if (job.current || missing.length || !cuts.length) return
+    const controller = new AbortController()
+    job.current = controller
+    clear()
+    progress(0)
+    try {
+      const files = cuts.map((cut) => ({ ...cut, file: getFile(cut.session)! }))
+      const blob = await exportCompilation(files, speed, controller.signal, progress)
+      controller.signal.throwIfAborted()
+      const link = document.createElement('a')
+      const url = URL.createObjectURL(blob)
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+      link.href = url
+      link.download = 'Optisense-' + theme + '-reel.webm'
+      link.click()
+      inform('Download started.')
+    } catch (e) {
+      if (controller.signal.aborted) inform('Export canceled.')
+      else
+        warn(
+          e instanceof Error
+            ? e.message
+            : 'Could not export the reel. Check that each recording plays in this browser.',
+        )
+    } finally {
+      progress(undefined)
+      job.current = null
+    }
+  }
+  if (!canExportReplay()) return <p>Use Chrome or Edge to export a silent WebM with head markers.</p>
+  return (
+    <div className="reelBuilder">
+      <div className="libraryFilters">
+        <label>
+          Highlights
+          <select
+            disabled={busy}
+            value={theme}
+            onChange={(e) => {
+              pick(e.target.value as Theme)
+              if (e.target.value === 'pair') setSource('')
+              omit([])
+              clear()
+            }}
+          >
+            {Object.entries(themes).map(([id, name]) => (
+              <option value={id} key={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {history.length > 1 && theme !== 'pair' && (
+          <label>
+            Source
+            <select
+              disabled={busy}
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value)
+                omit([])
+                clear()
+              }}
+            >
+              <option value="">All recordings</option>
+              {history.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.name} · {shortDate(playedAt(row))}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Reel speed
+          <select
+            disabled={busy}
+            value={speed}
+            onChange={(e) => {
+              setSpeed(Number(e.target.value) as ExportSpeed)
+              clear()
+            }}
+          >
+            {exportSpeeds.map((value) => (
+              <option value={value} key={value}>
+                {value}×
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p>{descriptions[theme]}</p>
+      {rows.length ? (
+        <>
+          <div className="reelCuts">
+            {rows.map((row, i) => (
+              <label key={i}>
+                {theme === 'pair' ? (
+                  <b>{i + 1}</b>
+                ) : (
+                  <input
+                    type="checkbox"
+                    checked={!skipped.includes(key(row))}
+                    disabled={busy}
+                    onChange={(e) => {
+                      omit(
+                        e.target.checked
+                          ? skipped.filter((id) => id !== key(row))
+                          : [...skipped, key(row)],
+                      )
+                      clear()
+                    }}
+                  />
+                )}
+                <time>{timestamp(row.time)}</time>
+                <span>{row.label}</span>
+                <small title={row.session.name}>{row.session.name}</small>
+              </label>
+            ))}
+          </div>
+          {missing.length > 0 && (
+            <>
+              <p>Reattach the originals below to include these moments.</p>
+              {missing.map((row) => (
+                <div key={row.id} className="browseActions">
+                  <span>{row.name}</span>
+                  <Reconnect session={row} attach={attach} />
+                </div>
+              ))}
+            </>
+          )}
+          <div className="browseActions">
+            {busy ? (
+              <>
+                <progress aria-label="Reel export" value={percent} max={100} />
+                <span>Rendering {percent}% · Keep this tab open</span>
+                <button className="smallBtn" onClick={() => job.current?.abort()}>
+                  Cancel export
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  {cuts.length
+                    ? cuts.length +
+                      (cuts.length === 1 ? ' clip' : ' clips') +
+                      ' · ' +
+                      seconds.toFixed(1) +
+                      ' s · Silent WebM'
+                    : 'Choose at least one moment.'}
+                </span>
+                <button
+                  className="btn primary"
+                  disabled={!cuts.length || !!missing.length}
+                  onClick={render}
+                >
+                  Download highlight reel
+                </button>
+              </>
+            )}
+          </div>
+          <small>
+            Rendered on this device with head markers where available. Names and chat in the footage stay
+            visible.
+          </small>
+          {message && <small role="status">{message}</small>}
+          {error && <p role="alert">{error}</p>}
+        </>
+      ) : (
+        <p>
+          {theme === 'pair'
+            ? 'No pair yet. Record a comparable flick at a second sensitivity.'
+            : theme === 'first' || theme === 'spray'
+              ? 'No qualifying shots. Open Duels to mark shot times and visible heads.'
+              : 'No matching flicks. Choose another highlight or recording.'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function HighlightReel(props: Omit<Props, 'open'> & { pair?: [Replay, Replay] }) {
+  // Don't rank history until requested. Collapsing the controls keeps an
+  // export running, while navigating away releases the encoder.
+  const [loaded, load] = useState(false)
+  return (
+    <details className="highlightReel" onToggle={() => load(true)}>
+      <summary>Build a highlight reel</summary>
+      {loaded && <ReelBuilder {...props} />}
+    </details>
   )
 }
 
@@ -411,7 +646,14 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
     pin(next)
     if (next.length === 2) comparison.current?.focus()
   }
-  if (!all.length) return <p>Analyze a recording to browse your flicks here.</p>
+  const reel = <HighlightReel history={history} pair={pair} getFile={getFile} attach={attach} />
+  if (!all.length)
+    return (
+      <section className="replayLibrary">
+        {reel}
+        <p>Analyze a recording to browse your flicks here.</p>
+      </section>
+    )
   return (
     <section className="replayLibrary" aria-label="Replay library">
       <div className="comparisonTop" tabIndex={-1} ref={comparison}>
@@ -477,6 +719,7 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           </>
         )}
       </div>
+      {reel}
       <details className="correctionLog">
         <summary>
           Correction history · {learning.labels} reviewed or edited · {learning.flagged} similar to

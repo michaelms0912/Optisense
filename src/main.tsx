@@ -11,6 +11,7 @@ import { Modal } from './modal'
 import { Guide } from './guide'
 import { SiteNav } from './landing'
 import { hasAccounts, useAccount, useLibrary } from './library'
+import { sampleFrames } from './video'
 import { Progress } from './progress'
 import { Replays } from './replays'
 import { needsReview } from './reviewQueue'
@@ -37,6 +38,7 @@ import './analysis.css'
 import './sessionSummary.css'
 import './whyRecommendation.css'
 import './sessionSearch.css'
+import './player.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -649,7 +651,14 @@ function App() {
                 startRun={() => show('run')}
               />
             )}
-            {page === 'Progress' && <Progress history={list} choose={choose} />}
+            {page === 'Progress' && (
+              <Progress
+                uid={uid}
+                history={list}
+                choose={choose}
+                video={{ getFile: (s) => videos.current.get(s.id), attach, sample: sampleFrames }}
+              />
+            )}
             {page === 'Library' && (
               <ReplayLibrary
                 history={s.demo ? [raw] : past}
@@ -664,6 +673,8 @@ function App() {
             )}
             {page === 'Practice' && (
               <Practice
+                uid={uid}
+                repeat={() => show('repeat')}
                 history={list}
                 key={s.id}
                 session={s}
@@ -743,7 +754,7 @@ function App() {
       {accountDialog}
       {dialog === 'tools' && (
         <Modal title="Tools" close={close}>
-          <Tools settings={settings} />
+          <Tools settings={settings} session={s} history={list} />
         </Modal>
       )}
       {dialog === 'guide' && <Guide close={close} />}

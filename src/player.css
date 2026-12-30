@@ -1,0 +1,432 @@
+/* Keep the same guides across capture, comparison and reporting. */
+main:not(.startPage) {
+  .playerView,
+  .profilePicker {
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    padding-top: var(--gap);
+  }
+  .playerView,
+  .testedBand {
+    font-variant-numeric: tabular-nums;
+    h3 {
+      font:
+        550 19px/1.3 Public,
+        sans-serif;
+      letter-spacing: -0.035em;
+      margin: 13px 0 8px;
+    }
+    p {
+      font-size: 14px;
+      max-width: 76ch;
+      margin-top: 10px;
+      color: var(--hint);
+      text-wrap: pretty;
+    }
+    p strong {
+      color: var(--lime);
+      font-weight: 560;
+    }
+    .cardtitle {
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    label,
+    details {
+      color: var(--hint);
+      font-size: 14px;
+    }
+    details {
+      margin-top: 20px;
+    }
+    summary {
+      color: var(--lime);
+    }
+    input[type='checkbox'] {
+      margin: 0 6px 0 0;
+      vertical-align: -1px;
+    }
+  }
+  .playerSplit,
+  .testedBand {
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    align-items: start;
+    margin-top: 24px;
+  }
+  .testedBand {
+    margin: 24px 0 32px;
+    border-block: 1px solid var(--line);
+    padding-block: 24px;
+    align-items: center;
+    strong {
+      display: block;
+      font:
+        520 clamp(28px, 3.3vw, 48px)/1.14 Public,
+        sans-serif;
+      letter-spacing: -0.055em;
+      color: var(--lime);
+      margin-top: 5px;
+    }
+    p {
+      font-size: 13px;
+      max-width: 52ch;
+    }
+  }
+  .situationList > *,
+  .profilePlot button,
+  .testedBand button,
+  .situationScore {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 55px 80px;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    > :first-child {
+      text-align: left;
+    }
+    &[aria-pressed='true'] {
+      color: var(--lime);
+    }
+  }
+  .situationList > div {
+    color: var(--sub);
+    font-size: 13px;
+    padding-top: 0;
+  }
+  .playerFocus {
+    padding-left: var(--gap);
+    border-left: 1px solid var(--line);
+    min-width: 0;
+    h3:first-child {
+      margin-top: 0;
+    }
+  }
+  :is(.profilePlot, .testedBand, .situationList) button:is(:hover, :focus-visible) {
+    background: #ffffff08;
+  }
+  .profilePlot button {
+    grid-template-columns: minmax(124px, 32%) 1fr 38px;
+  }
+  .testedBand button {
+    grid-template-columns: 65px 1fr 64px;
+  }
+  .situationScore {
+    grid-template-columns: 55px 1fr 42px;
+    small {
+      grid-column: 1/-1;
+      text-align: left;
+      font-size: 13px;
+      color: var(--hint);
+    }
+  }
+  .profilePlot button > div,
+  .testedBand button > div,
+  .situationScore > div {
+    height: 5px;
+    position: relative;
+    background: var(--line);
+    i,
+    b {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: var(--lime);
+    }
+    b {
+      top: -5px;
+      height: 15px;
+      width: 2px;
+      background: white;
+      transform: translateX(-50%);
+    }
+  }
+  .testedBand button > div b {
+    width: 10px;
+    height: 10px;
+    top: -2.5px;
+    border-radius: 50%;
+  }
+  .profileSliders {
+    display: grid;
+    gap: 14px;
+    margin-top: 22px;
+    input {
+      display: block;
+      width: 100%;
+      margin: 9px 0 0;
+      cursor: ew-resize;
+    }
+    p {
+      margin: 0;
+      font-size: 13px;
+    }
+  }
+  .profilePicker {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    color: var(--hint);
+  }
+  .profilePicker select,
+  .reportEditor :is(input[type='text'], select) {
+    padding: 10px;
+    min-width: 0;
+    max-width: 100%;
+    color: white;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+  }
+  .switchChart {
+    overflow: auto;
+    display: flex;
+    gap: 0;
+    margin-top: 20px;
+    padding: 5px 0 10px;
+    button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: end;
+      min-width: 52px;
+      height: 146px;
+      position: relative;
+    }
+    span,
+    b {
+      font:
+        500 13px/24px Plex,
+        monospace;
+    }
+    span {
+      color: var(--sub);
+    }
+    i {
+      background: var(--lime);
+      width: 21px;
+      opacity: 0.72;
+      min-height: 1px;
+    }
+    button:hover i {
+      opacity: 1;
+    }
+    em {
+      position: absolute;
+      border-top: 1px dashed white;
+      width: 100%;
+    }
+  }
+  .finding {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr) auto;
+    gap: var(--gap);
+    align-items: center;
+    margin-top: 24px;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
+    h3 {
+      margin: 6px 0;
+    }
+    small {
+      color: var(--lime);
+      font-size: 13px;
+    }
+    p:first-child {
+      color: white;
+      margin-top: 0;
+    }
+    button {
+      font-family: Plex, monospace;
+      font-size: 13px;
+    }
+  }
+  .reportEditor {
+    grid-template-columns: minmax(230px, 0.75fr) minmax(0, 1fr);
+    > div {
+      display: grid;
+      gap: 16px;
+      min-width: 0;
+      justify-items: start;
+    }
+    label {
+      overflow-wrap: anywhere;
+      min-width: 0;
+      max-width: 100%;
+    }
+    :is(input[type='text'], select) {
+      display: block;
+      margin-top: 10px;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--line);
+    }
+    p {
+      margin: 0;
+      font-size: 13px;
+    }
+  }
+  .metricDetail + .metricDetail {
+    border-top: 1px solid var(--line);
+  }
+  .metricDetail {
+    summary {
+      display: flex;
+      list-style: none;
+      gap: 8px;
+      align-items: center;
+    }
+    summary b {
+      margin-left: auto;
+    }
+    summary::after {
+      content: '+';
+      color: var(--sub);
+      width: 1ch;
+    }
+    &[open] summary::after {
+      content: '−';
+      color: var(--lime);
+    }
+    p {
+      margin: 0 0 16px;
+      color: var(--hint);
+      font-size: 13px;
+    }
+  }
+  .overviewToolbar > .cardtitle {
+    gap: 6px 16px;
+    flex-wrap: wrap;
+  }
+  .overviewToolbar > p {
+    font-size: 13px;
+    margin: 10px 0;
+  }
+  .modeToggle {
+    display: flex;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    button {
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+    button[aria-pressed='true'] {
+      color: var(--lime);
+      background: color-mix(in srgb, var(--lime) 9%, transparent);
+    }
+  }
+  @media (max-width: 760px) {
+    .playerSplit,
+    .testedBand,
+    .reportEditor,
+    .finding {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 22px;
+    }
+    .playerFocus {
+      padding: 0;
+      border: 0;
+    }
+    .finding {
+      gap: 12px;
+    }
+    .profilePlot button {
+      font-size: 13px;
+      grid-template-columns: minmax(112px, 32%) 1fr 26px;
+    }
+    .situationList > * {
+      gap: 4px;
+      grid-template-columns: minmax(0, 1fr) 44px 68px;
+      font-size: 13px;
+    }
+    .profilePicker select {
+      width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .profilePlot i,
+    .situationScore i {
+      transition: width 0.25s ease-out;
+    }
+  }
+}
+.quickLinks {
+  display: flex;
+  align-items: center;
+  gap: 0 24px;
+  flex-wrap: wrap;
+}
+.quickLinks .quickExample {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  margin-top: 20px;
+  color: var(--lime);
+  font-size: 14px;
+}
+.quickExample:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.footage .exampleSeek {
+  display: block;
+  width: 100%;
+  cursor: ew-resize;
+  margin: 16px 0 4px;
+}
+#example:focus {
+  outline: none;
+}
+@media (max-width: 970px) {
+  .quickLinks :is(.recordHelp, .resumeSession) {
+    margin-top: 6px;
+  }
+}
+.accentChoices .accentPicker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--hint);
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.accentChoices .accentPicker input[type='color'] {
+  width: 21px;
+  height: 21px;
+  display: block;
+  appearance: none;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid var(--hint);
+  border-radius: 4px;
+  background: var(--lime);
+}
+.accentChoices .accentPicker input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.accentChoices .accentPicker input::-webkit-color-swatch {
+  border: 0;
+}
+.accentChoices .accentPicker input:focus-visible,
+.accentChoices .accentPicker:hover input {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+.accentChoices small {
+  color: var(--hint);
+  font-size: 13px;
+  flex-basis: 100%;
+  text-align: center;
+}

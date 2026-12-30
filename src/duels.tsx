@@ -19,6 +19,7 @@ import { spraySets, type Spray } from './spray'
 import { SprayReview, SprayNavigator } from './sprayReview'
 import { MovementReview } from './movementReview'
 import { readMovement } from './movement'
+import { explainDuel } from './duelReview'
 import { DuelPlayer } from './duelPlayer'
 import {
   engagements,
@@ -248,6 +249,15 @@ function Notes({
           {[...movements, 'Unclassified'].map((name) => (
             <option key={name}>{name}</option>
           ))}
+        </select>
+        <select
+          aria-label="Duel pressure"
+          value={duel.pressure ?? ''}
+          onChange={(e) => update({ pressure: (e.target.value as Duel['pressure']) || undefined })}
+        >
+          <option value="">Pressure?</option>
+          <option value="Normal">Normal</option>
+          <option value="High">High pressure</option>
         </select>
       </div>
       <p className="movementReason">
@@ -645,6 +655,10 @@ export function Duels({
     if (startSpray) seeSprays()
   }, [startSpray])
   const row = groups.All[index] ?? groups.All[0]
+  const findings = useMemo(
+    () => (row ? explainDuel(row.event, aspect, estimates, sets) : []),
+    [row, aspect, estimates, sets],
+  )
   if (!row)
     return (
       <section className="card notes">
@@ -727,6 +741,51 @@ export function Duels({
           seeSprays={sets.marks.length || sets.estimates.length ? seeSprays : undefined}
         />
       </div>
+      <section className="playerView duelReview" aria-label="Duel diagnosis">
+        <h2>
+          {row.event.duel?.end?.kind === 'Whiff'
+            ? 'What may explain the whiff'
+            : row.event.duel?.end?.kind === 'Kill'
+              ? 'Review the kill'
+              : 'Review the duel'}{' '}
+          · {row.index + 1}
+        </h2>
+        <p>
+          {row.event.duel?.end
+            ? 'Result marked by you.'
+            : 'Mark a whiff or kill above to record the result.'}{' '}
+          Crosshair position alone cannot confirm a hit or explain a death.
+        </p>
+        {!findings.length && (
+          <p>
+            No clear error in the available frames. Mark the first bullet and check the ring placement.
+          </p>
+        )}
+        {findings.map((f, i) => (
+          <div className="finding" key={i}>
+            <div>
+              <small>{i ? 'Also check' : 'Check first'}</small>
+              <h3>{f.title}</h3>
+            </div>
+            <div>
+              <p>{f.evidence}</p>
+              <p>{f.practice}</p>
+            </div>
+            {file && (
+              <button
+                className="link"
+                onClick={() => {
+                  jump(row, f.time, f.head)
+                  stage.current?.focus({ preventScroll: true })
+                  stage.current?.scrollIntoView({ block: 'start' })
+                }}
+              >
+                See {preciseClock(f.time)}
+              </button>
+            )}
+          </div>
+        ))}
+      </section>
       <SprayReview
         ref={panel}
         sets={sets}

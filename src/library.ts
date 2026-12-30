@@ -335,6 +335,7 @@ export function useLibrary(
           await dropStore(owner)
           try {
             localStorage.removeItem(storeName(owner) + '.dashboard')
+            localStorage.removeItem(storeName(owner) + '.retest')
           } catch {
             // Storage may be disabled on this device.
           }

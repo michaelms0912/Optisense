@@ -1,5 +1,7 @@
 import { useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Hint, Picker } from './charts'
+import { PlayerReport, type ReportVideo } from './playerReport'
+import { PlayerHistory } from './player'
 import { Reports } from './reports'
 import { mapPatterns } from './aimHistory'
 import { PatternTable } from './patterns'
@@ -83,13 +85,18 @@ function spread(labels: { key: Key; at: number }[], gap: number) {
 }
 
 export function Progress({
+  video,
+  uid,
   history,
   choose,
 }: {
+  video?: ReportVideo
+  uid?: string
   history: Session[]
   choose: (session: Session) => void
 }) {
   const [mode, setMode] = useState('All modes')
+  const [anchor, pickAnchor] = useState<string>()
   const [index, setIndex] = useState<number>()
   const all = useMemo(() => progressRows(history), [history])
   const modes = ['All modes', ...new Set(all.map((r) => r.session.mode))]
@@ -114,6 +121,7 @@ export function Progress({
       </section>
     )
 
+  const reference = rows.find((r) => r.session.id === anchor)?.session ?? rows[n - 1].session
   const tiles = series.map((s) => {
     const values = rows.map((r) => r.values[s.key])
     const latest = values[n - 1]
@@ -357,6 +365,24 @@ export function Progress({
           </div>
         </details>
       </section>
+      <label className="profilePicker">
+        Recording for your profile and report
+        <select value={reference.id} onChange={(e) => pickAnchor(e.target.value)}>
+          {[...rows].reverse().map(({ session: s }) => (
+            <option key={s.id} value={s.id}>
+              {shortDate(playedAt(s))} · {sens(s.sensitivity)} · {s.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <PlayerHistory key={reference.id} history={history} session={reference} choose={choose} />
+      <PlayerReport
+        key={'report' + reference.id}
+        session={reference}
+        video={video}
+        uid={uid}
+        history={history}
+      />
       <Reports key={picked} rows={rows} mode={picked} choose={choose} minimum={ENOUGH} />
       <MapInsights rows={rows} choose={choose} />
       <section className="notes" aria-labelledby="warmup-heading">

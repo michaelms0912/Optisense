@@ -8,6 +8,7 @@ import type { Area, Color, Settings } from './types'
 import { sampleFrames, type PreviewFrame, type PreviewResult } from './video'
 import { Outlines } from './vision'
 import { qualityCheck } from './context'
+import { recordingQuality } from './recordingQuality'
 import './preview.css'
 
 const palette: Color[] = ['red', 'purple', 'yellow']
@@ -20,6 +21,115 @@ function Frame({ frame }: { frame: PreviewFrame }) {
     canvas.current!.getContext('2d')!.putImageData(image, 0, 0)
   }, [frame])
   return <canvas ref={canvas} width={frame.width} height={frame.height} />
+}
+
+function RecordingCheck({
+  frames,
+  color,
+  heads,
+  choose,
+}: {
+  frames: PreviewFrame[]
+  color: Color
+  heads: readonly (readonly { radius: number }[])[]
+  choose: (frame: PreviewFrame) => void
+}) {
+  const q = useMemo(() => recordingQuality(frames), [frames])
+  const radii = heads.map((list) => Math.max(0, ...list.map((h) => h.radius)))
+  const largest = Math.max(...radii)
+  const visible = radii.filter(Boolean).length
+  const conflict = q.crosshair?.includes(color)
+  const pace = !q.fps || q.fps < 30 || q.irregular
+  const advice = conflict
+    ? 'Check crosshair color'
+    : !visible
+      ? 'Check enemy visibility'
+      : pace
+        ? 'Check frame timing'
+        : q.detail !== 'sharp'
+          ? 'Check image detail'
+          : !q.hud
+            ? 'Check ammo display'
+            : 'View sampled evidence'
+  return (
+    <details className="recordingCheck">
+      <summary>
+        Recording check <span>{advice}</span>
+      </summary>
+      <dl>
+        <dt>Enemy visibility</dt>
+        <dd>
+          {visible ? (
+            <>
+              {visible} of {frames.length} samples have a possible {color} head.
+              {largest < 2
+                ? ' Even the largest ring spans under four pixels at scan size. Look for a closer fight.'
+                : ' Check the ring before scanning.'}{' '}
+              <button
+                type="button"
+                className="link"
+                onClick={() => choose(frames[radii.indexOf(largest)])}
+              >
+                Show largest candidate
+              </button>
+            </>
+          ) : (
+            'No target in the automatic sample. Check the outline color and scrub to a duel. Short appearances can fall between samples.'
+          )}
+        </dd>
+        <dt>Frame timing</dt>
+        <dd>
+          {q.fps ? (
+            <>
+              About {q.fps} fps.
+              {q.irregular
+                ? ' Frame lengths vary from ' +
+                  q.shortest.toFixed(1) +
+                  ' to ' +
+                  q.longest!.toFixed(1) +
+                  ' ms. Use the original recording for timing checks.'
+                : q.measured >= 4
+                  ? ' Sampled frame lengths look consistent.'
+                  : ' Too few samples to check consistency.'}
+              {q.fps < 30 && ' Record at 30 fps or higher to capture short flicks.'}
+            </>
+          ) : (
+            'No frame durations available. Check the frame rate in your recorder.'
+          )}
+        </dd>
+        <dt>Image detail</dt>
+        <dd>
+          {q.detail === 'sharp'
+            ? 'Distinct edges in the sampled scenes.'
+            : q.detail === 'soft'
+              ? 'Soft edges suggest blur or compression. Try the original clip and turn off motion blur when recording.'
+              : 'Too few edges to judge blur. Check a frame with a visible enemy.'}
+        </dd>
+        <dt>Crosshair</dt>
+        <dd>
+          {conflict
+            ? 'A fixed ' +
+              color +
+              ' mark near the center matches your outline setting. Check the rings closely or use a contrasting crosshair next time.'
+            : q.crosshair
+              ? 'A distinct mark stays near the center. Check that the recording is centered on your crosshair.'
+              : 'Could not verify a steady center mark. Optisense uses screen center, so check for cropping or an off-center recording.'}
+        </dd>
+        <dt>Ammo display</dt>
+        <dd>
+          {q.hud === undefined
+            ? 'Automatic shot timing expects a standard 16:9 HUD. Mark shots by hand in Duels.'
+            : q.hud
+              ? 'The counter area has visible contrast in ' +
+                q.hud +
+                ' of ' +
+                frames.length +
+                ' samples. Only a readable ammo drop can suggest a shot.'
+              : 'No clear ammo counter in these samples. Keep the HUD visible for shot timing, or mark shots in Duels.'}
+        </dd>
+      </dl>
+    </details>
+  )
 }
 
 /** Show what the detector sees before a full scan, and let the player mask overlays. */
@@ -42,6 +152,7 @@ export function Preview({
   setAreas: (areas: Area[]) => void
   initialTime?: number
 }) {
+  const framePanel = useRef<HTMLDivElement>(null)
   const [samples, setSamples] = useState<PreviewResult>()
   const frames = samples?.frames
   const [error, setError] = useState('')
@@ -108,9 +219,12 @@ export function Preview({
   }, [frames, areas])
   const selected = useMemo(() => {
     if (!picked) return
+    // Use the same calibrated rings as the thumbnail and recording check.
+    const index = frames?.indexOf(picked) ?? -1
+    if (index >= 0) return { frame: picked, heads: found.get(color)![index] }
     const { time, pixels, width, height } = picked
     return { frame: picked, heads: new Outlines(areas).detect(time, pixels, width, height, color) }
-  }, [picked, color, areas])
+  }, [picked, color, areas, frames, found])
   const quality = useMemo(() => qualityCheck(frames ?? []), [frames])
 
   if (error)
@@ -213,6 +327,7 @@ export function Preview({
         )}
       </p>
       <div
+        ref={framePanel}
         className="previewFrame"
         style={{ aspectRatio: shown.frame.width / shown.frame.height }}
         onPointerDown={(e) => {
@@ -363,6 +478,17 @@ export function Preview({
           <SquareDashed size={14} /> Add area
         </button>
       </div>
+      <RecordingCheck
+        frames={frames}
+        color={color}
+        heads={heads}
+        choose={(frame) => {
+          seek(undefined)
+          setSeekError('')
+          pick(frame)
+          framePanel.current?.scrollIntoView({ block: 'center' })
+        }}
+      />
     </section>
   )
 }

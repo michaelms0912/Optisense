@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cm360, defaults } from '../src/data'
 import {
+  accentColor,
   convertSensitivity,
   padFit,
   readAppearance,
@@ -64,6 +65,11 @@ test('the mousepad and comfortable reach independently limit one centered turn',
 })
 
 test('customizing the accent and replay sight survives storage and rejects corrupt preferences', () => {
+  assert.equal(accentColor('Ice'), '#85dafa')
+  assert.equal(accentColor('#72e7b2'), '#72e7b2')
+  assert.notEqual(accentColor('#003300'), '#003300')
+  assert.equal(readAppearance('{"accent":"#ff22aa"}').accent, '#ff22aa')
+  assert.equal(readAppearance('{"accent":"#fffffe; color:red"}').accent, 'Lime')
   const valid = { accent: 'Ice', sight: { ...standardSight, enabled: true, gap: 3, color: '#a9c0cc' } }
   const fallback = { accent: 'Lime', sight: standardSight }
   assert.deepEqual(readAppearance(JSON.stringify(valid)), valid)

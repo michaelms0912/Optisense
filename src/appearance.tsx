@@ -1,5 +1,5 @@
 import { useId, useSyncExternalStore } from 'react'
-import { accents, readAppearance, type Accent } from './toolModel'
+import { accentColor, accents, readAppearance, type Accent } from './toolModel'
 import mouse from './mouse.webp'
 
 const storageKey = 'optisense.appearance'
@@ -13,7 +13,7 @@ function loadAppearance() {
 
 function applyAccent(accent: Accent) {
   const root = document.documentElement
-  root.style.setProperty('--lime', accents[accent])
+  root.style.setProperty('--lime', accentColor(accent))
   root.toggleAttribute('data-custom-accent', accent !== 'Lime')
 }
 
@@ -47,13 +47,15 @@ export function saveAppearance(change: Partial<ReturnType<typeof readAppearance>
 
 export function AccentChoices({ compact = false }: { compact?: boolean }) {
   const { accent, failed } = useAppearance()
+  const color = accentColor(accent)
+  const custom = accent.startsWith('#')
   return (
     <div
       className={compact ? 'accentChoices compact' : 'accentChoices'}
       role="group"
       aria-label="Dashboard accent"
     >
-      {(Object.keys(accents) as Accent[]).map((name) => (
+      {(Object.keys(accents) as (keyof typeof accents)[]).map((name) => (
         <button
           type="button"
           key={name}
@@ -66,6 +68,20 @@ export function AccentChoices({ compact = false }: { compact?: boolean }) {
           {!compact && name}
         </button>
       ))}
+      {(!compact || custom) && (
+        <label className="accentPicker">
+          <input
+            type="color"
+            aria-label="Custom accent"
+            value={custom ? accent : color}
+            onChange={(e) => saveAppearance({ accent: e.currentTarget.value as Accent })}
+          />
+          {!compact && <span>Custom {custom && color}</span>}
+        </label>
+      )}
+      {!compact && custom && color !== accent && (
+        <small>Lightened for readability on dark backgrounds.</small>
+      )}
       {failed && <p role="alert">Storage unavailable. Changes will last until you reload.</p>}
     </div>
   )

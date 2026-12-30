@@ -1,4 +1,5 @@
 import { ScoreButton, SessionBrief } from './sessionSummary'
+import { Situations } from './player'
 import { Curve, Readiness } from './insights'
 import { Fragment, useState } from 'react'
 import {
@@ -255,11 +256,26 @@ export function Overview({
               [m.left, m.right].map((x) => (x === null ? '—' : x + '%')).join(' / '),
             ],
           ] as const
-        ).map(([title, value]) => (
-          <div key={title} className="metric">
-            {title}
-            <b>{value}</b>
-          </div>
+        ).map(([title, value], i) => (
+          <details key={title} className="metricDetail">
+            <summary className="metric">
+              {title}
+              <b>{value}</b>
+            </summary>
+            <p>
+              {
+                [
+                  'Half of measured responses were at or below the median. Nine in ten were at or below p90. Check the first visible frame in Duels.',
+                  'Average time from the start of the flick to its first stop. Compare similar distances before working on speed.',
+                  'Share of tracked samples inside the head ring just after landing, averaged across measured flicks. Target movement also matters.',
+                  'Short, uneven changes in the tracked path after the stop. Lower values indicate less jitter.',
+                  'Average number of small corrections after a landing. Look for a second reversal in the replay.',
+                  'Average vertical gap at the start of a flick as a percentage of screen height. Compare similar elevations.',
+                  'The share of accurate first stops for each horizontal direction. Retest with equal counts on each side.',
+                ][i]
+              }
+            </p>
+          </details>
         ))}
         <div className="actions">
           <button className="link" onClick={() => duels()}>
@@ -293,7 +309,9 @@ export function Overview({
     warmup: <WarmupOptimizer session={session} history={history} />,
   }
   const { prefs } = dashboard
-  const keys = visibleWidgets(prefs, session.reviewOnly).filter((key) => !prefs.hidden.includes(key))
+  const keys = prefs.beginner
+    ? (['readings', 'advice', 'coaching', 'heatmap'] as const)
+    : visibleWidgets(prefs, session.reviewOnly).filter((key) => !prefs.hidden.includes(key))
   const rows = []
   // Keep the readings full width wherever the player puts them.
   for (let i = 0; i < keys.length; i++) {
@@ -552,6 +570,7 @@ export function Optimizer({
         rows={rows}
         range={range}
       />
+      <Situations session={session} history={history} priority={priority} locked={!!lock} />
       <div className="halves analysisRow">
         <AimProfile session={session} history={history} />
         <FatigueTimeline session={session} />

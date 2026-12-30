@@ -82,7 +82,7 @@
 .replays .autoBookmarks button:is([aria-current='true'], :hover) time {
   color: var(--lime);
 }
-.studioPlayer:fullscreen {
+.studioPlayer:is(:fullscreen, .studioCinema) {
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -90,14 +90,14 @@
   gap: 10px;
   background: #09090b;
 }
-.studioPlayer:fullscreen .studioViewport {
+.studioPlayer:is(:fullscreen, .studioCinema) .studioViewport {
   display: grid;
   place-items: center;
   flex: 1;
   min-height: 130px;
   container-type: size;
 }
-.studioPlayer:fullscreen .screen {
+.studioPlayer:is(:fullscreen, .studioCinema) .screen {
   width: min(100cqw, calc(100cqh * var(--ratio)));
 }
 @media (max-width: 575px) {
@@ -185,4 +185,120 @@
   color: var(--hint);
   font-size: 13px;
   line-height: 1.5;
+}
+
+body:has(.studioCinema) {
+  overflow: hidden;
+}
+.replays .studioPlayer.studioCinema {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  margin: 0;
+  overscroll-behavior: contain;
+  padding-block: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom));
+}
+.studioCinema .cinemaTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.cinemaTitle span {
+  color: var(--sub);
+  font:
+    12px Plex,
+    monospace;
+}
+.cinemaTitle b {
+  font-size: 14px;
+  font-weight: 540;
+  margin-right: auto;
+}
+.cinemaTitle .smallBtn {
+  margin-left: auto;
+}
+.studioPlayer .simulatedPoint {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--lime);
+  border: 1px solid #101010;
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+main:not(.startPage) .studioPlayer .simulationButton[aria-pressed='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.flickSimulation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 13px;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.simulationResult,
+.simulationLegend,
+.simulationSlider {
+  display: flex;
+  align-items: center;
+  gap: 7px 16px;
+  flex-wrap: wrap;
+}
+.simulationResult span {
+  color: var(--hint);
+  margin-right: auto;
+}
+.simulationResult b {
+  font-weight: 540;
+}
+.simulationLegend,
+.simulationSlider {
+  font:
+    12px Plex,
+    monospace;
+}
+.simulationLegend span {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: white;
+}
+.simulationLegend span:before {
+  content: '';
+  width: 20px;
+  border-top: 2px solid currentColor;
+}
+.simulationLegend span:last-child {
+  color: var(--lime);
+}
+.simulationLegend span:last-child:before {
+  border-top-style: dashed;
+}
+.simulationSlider {
+  gap: 6px 12px;
+  color: var(--sub);
+}
+.simulationSlider input {
+  margin: 0;
+  flex: 1 0 120px;
+  min-width: 0;
+  cursor: ew-resize;
+}
+.simulationSlider .smallBtn {
+  margin-left: auto;
+  font-family: Public, sans-serif;
+}
+.studioPlayer .simulationNote {
+  font:
+    12px/1.5 Public,
+    sans-serif;
+  color: var(--hint);
+}
+@media (max-width: 500px) {
+  .studioCinema .cinemaTitle b {
+    display: none;
+  }
 }

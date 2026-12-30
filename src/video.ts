@@ -73,9 +73,11 @@ export function unsupported(): string | undefined {
 
 /** Read a sample across the recording, or just the frame at the chosen time. */
 export function sampleFrames(file: File, time?: number) {
-  const worker = new DecodeWorker()
+  let worker: Worker | undefined
   let cancel = () => {}
   const result = new Promise<PreviewResult>((resolve, reject) => {
+    // A blocked Worker constructor must reject just like a failed decode.
+    worker = new DecodeWorker()
     cancel = () => reject(new DOMException('Preview cancelled', 'AbortError'))
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
       if (data.type === 'frames') resolve(data)
@@ -84,7 +86,7 @@ export function sampleFrames(file: File, time?: number) {
     worker.onerror = () => reject(new Error('Could not read a preview of this recording.'))
     worker.onmessageerror = () => reject(new Error('Could not read the preview frames.'))
     worker.postMessage({ type: 'preview', file, time } satisfies Command)
-  }).finally(() => worker.terminate())
+  }).finally(() => worker?.terminate())
   return { result, cancel: () => cancel() }
 }
 

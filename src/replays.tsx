@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,6 +32,8 @@ import { detectionEvidence } from './evidence'
 import { DetectionAudit } from './audit'
 import { FlickTimeline } from './flickTimeline'
 import { mistakeReel, replayBookmarks, replayFrame, replayWindow, type Bookmark } from './replayStudio'
+import { simulateFlick, simulationLimits } from './replaySimulation'
+import { SimulationControl, SimulationPaths } from './simulationControl'
 import { ReplayDownload } from './replayDownload'
 import {
   beginReview,
@@ -52,11 +62,11 @@ function useShortcuts(keys: Record<string, () => void>) {
     function press(e: KeyboardEvent) {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       // Holding X must never restore the rest of a review queue.
-      if (e.repeat && e.key.toLowerCase() === 'x') return
+      if ((e.repeat || document.querySelector('.studioCinema')) && e.key.toLowerCase() === 'x') return
       const run = latest.current[e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!run || document.querySelector('dialog[open]')) return
       const target = e.target as HTMLElement
-      if (target.closest('input:not([type=checkbox]), select, textarea')) return
+      if (e.key !== 'Escape' && target.closest('input:not([type=checkbox]), select, textarea')) return
       if (e.key === ' ') {
         // Space still presses a control reached with the keyboard. After a
         // mouse click on one, it should play the replay instead.
@@ -94,6 +104,9 @@ function Player({
   reviewing,
   reel,
   highlight,
+  position,
+  count,
+  jump,
   move,
   add,
   leave,
@@ -108,6 +121,9 @@ function Player({
   reviewing: boolean
   reel: number
   highlight: (index: number) => void
+  position: number
+  count: number
+  jump: (index: number) => void
   move: (head: { x: number; y: number }, aspect: number) => void
   add: (event: AimEvent) => void
   leave: () => void
@@ -117,6 +133,39 @@ function Player({
   const [full, setFull] = useState(false)
   const [screenError, screenFail] = useState('')
   const [trail, showTrail] = useState(true)
+  const [compare, setCompare] = useState(false)
+  const [candidate, change] = useState(() => simulationLimits(session.sensitivity).example)
+  const [immersive, setImmersive] = useState(false)
+  const browsing = mode === 'watch' && !reviewing
+  const cinema = immersive && browsing
+  const comparing = compare && browsing
+  const simulation = useMemo(
+    () => (comparing ? simulateFlick(event, session, candidate) : undefined),
+    [event, session, candidate, comparing],
+  )
+  // Expand the existing player in place. Remounting it in a modal would
+  // discard the decoded frame, scroll position and any running playback.
+  const cinemaButton = useRef<HTMLButtonElement>(null)
+  const exitButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!cinema) return
+    const inactive: HTMLElement[] = []
+    let node: HTMLElement | null = playerPanel.current
+    while (node && node !== document.body && node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (sibling !== node && sibling instanceof HTMLElement && !sibling.inert) {
+          sibling.inert = true
+          inactive.push(sibling)
+        }
+      }
+      node = node.parentElement
+    }
+    exitButton.current?.focus({ preventScroll: true })
+    return () => {
+      for (const item of inactive) item.inert = false
+      requestAnimationFrame(() => cinemaButton.current?.focus({ preventScroll: true }))
+    }
+  }, [cinema])
   useEffect(() => {
     function sync() {
       setFull(document.fullscreenElement === playerPanel.current)
@@ -297,6 +346,7 @@ function Player({
     if (ready && target !== undefined) scrub(target)
   }
   const { head, path, movement } = replayFrame(event, frameReady ? shown : NaN)
+  const comparisonPaths = simulation?.frame(head)
   const canTrace = !event.added && (event.trace?.length ?? 0) > 1
   const tracePoints = path.map((p) => p.x * 100 + ',' + p.y * 100).join(' ')
   const fullLabel = full ? 'Exit fullscreen' : 'Enter fullscreen'
@@ -311,6 +361,8 @@ function Player({
       f: fullscreen,
       t: () => showTrail(!trail),
     }),
+    ...(browsing && { c: () => setImmersive(!immersive) }),
+    ...(cinema && !full && { Escape: () => setImmersive(false) }),
     ...(mode !== 'watch' && { Escape: leave }),
   })
 
@@ -355,7 +407,43 @@ function Player({
   })
   return (
     <>
-      <div className="studioPlayer" ref={playerPanel} style={{ '--ratio': ratio } as CSSProperties}>
+      <div
+        className={'studioPlayer' + (cinema ? ' studioCinema' : '')}
+        ref={playerPanel}
+        style={{ '--ratio': ratio } as CSSProperties}
+        role={cinema ? 'dialog' : undefined}
+        aria-modal={cinema || undefined}
+        aria-label={cinema ? 'Cinematic replay' : undefined}
+      >
+        {cinema && (
+          <div className="cinemaTitle">
+            <button
+              className="icon"
+              aria-label="Previous flick"
+              onClick={() => jump(position - 1)}
+              disabled={position <= 0}
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <span>
+              {position + 1} / {count}
+            </span>
+            <button
+              className="icon"
+              aria-label="Next flick"
+              onClick={() => jump(position + 1)}
+              disabled={position + 1 >= count}
+            >
+              <ArrowRight size={18} />
+            </button>
+            <b>
+              {event.ignored ? 'Excluded' : labels[event.outcome]} · {event.flickMs} ms
+            </b>
+            <button ref={exitButton} className="smallBtn" onClick={() => setImmersive(false)}>
+              Exit cinematic view
+            </button>
+          </div>
+        )}
         <div className="studioViewport">
           <div
             className={'screen' + (mode === 'watch' ? '' : ' placing')}
@@ -409,7 +497,8 @@ function Player({
                   }}
                 />
               )}
-              {mode === 'watch' && overlay && trail && path.length > 1 && (
+              {overlay && trail && comparisonPaths && <SimulationPaths paths={comparisonPaths} />}
+              {mode === 'watch' && overlay && trail && !simulation && path.length > 1 && (
                 <svg
                   aria-hidden="true"
                   className="aimTrail"
@@ -580,6 +669,28 @@ function Player({
                 <input type="checkbox" checked={zoom} onChange={(e) => magnify(e.target.checked)} />
                 3× zoom
               </label>
+              {browsing && (
+                <button
+                  className="smallBtn simulationButton"
+                  aria-pressed={comparing}
+                  disabled={!ready}
+                  onClick={() => {
+                    setCompare(!compare)
+                    if (!compare) {
+                      toggle(true)
+                      showTrail(true)
+                      if (!playing && reel < 0) go(t)
+                    }
+                  }}
+                >
+                  Simulate sensitivity
+                </button>
+              )}
+              {browsing && !cinema && (
+                <button ref={cinemaButton} className="smallBtn" onClick={() => setImmersive(true)}>
+                  Cinematic view
+                </button>
+              )}
               {mode === 'watch' && !reviewing && bookmarks.length > 0 && (
                 <button
                   className="smallBtn reelControl"
@@ -590,6 +701,15 @@ function Player({
                 </button>
               )}
             </div>
+            {comparing && (
+              <SimulationControl
+                session={session}
+                simulation={simulation}
+                value={candidate}
+                change={change}
+                trails={overlay && trail}
+              />
+            )}
             {mode === 'watch' && (
               <div className="frameDetails">
                 {reel >= 0 && (
@@ -791,6 +911,9 @@ export function Replays({
             bookmarks={bookmarks}
             reel={reel}
             highlight={highlight}
+            position={position}
+            count={filtered.length}
+            jump={(index) => select(filtered[index])}
             leave={() => setMode('watch')}
             move={(head, aspect) => {
               replace(moveLanding(event, head, aspect))
@@ -958,6 +1081,7 @@ export function Replays({
               ['M', 'Show or hide markers'],
               ['Z', '3× zoom'],
               ['F', 'Toggle fullscreen'],
+              ...(!queue ? [['C', 'Toggle cinematic view']] : []),
               ['T', 'Show or hide the aim trail'],
             ].map(([keys, action]) => (
               <div key={keys}>

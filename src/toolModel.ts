@@ -55,7 +55,22 @@ export const accents = {
   Gold: '#ffd475',
   White: '#f4f5f7',
 }
-export type Accent = keyof typeof accents
+export type Accent = keyof typeof accents | `#${string}`
+const customAccent = (s: string): s is `#${string}` => /^#[0-9a-f]{6}$/i.test(s)
+
+// Retain the selected hue, adding only enough white for small labels and the
+// black type on accent buttons to remain readable against the dark workspace.
+export function accentColor(accent: Accent) {
+  if (!customAccent(accent)) return accents[accent]
+  const rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16))
+  for (let k = 0; k <= 100; k++) {
+    const color = rgb.map((v) => Math.round(v + ((255 - v) * k) / 100))
+    const [r, g, b] = color.map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.32)
+      return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
+  }
+  return accents.White
+}
 export const standardSight = {
   enabled: false,
   color: '#ffffff',
@@ -85,7 +100,10 @@ export function readAppearance(raw: string | null): { accent: Accent; sight: Sig
       typeof sight.dot === 'boolean' &&
       typeof sight.outline === 'boolean'
     return {
-      accent: typeof accent === 'string' && Object.hasOwn(accents, accent) ? (accent as Accent) : 'Lime',
+      accent:
+        typeof accent === 'string' && (Object.hasOwn(accents, accent) || customAccent(accent))
+          ? (accent as Accent)
+          : 'Lime',
       sight: validSight ? sight : standardSight,
     }
   } catch {

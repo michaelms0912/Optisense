@@ -1,5 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Settings } from './types'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { Session, Settings } from './types'
+import { sens } from './data'
+import {
+  deskDefaults,
+  deskError,
+  measuredFit,
+  readDesk,
+  styles,
+  turnThreshold,
+  type Desk,
+} from './comfort'
 import { AccentChoices, MousePhoto, useAppearance, saveAppearance } from './appearance'
 import { convertSensitivity, padFit, standardSight, yaw, type Game, type Sight } from './toolModel'
 import { Benchmark } from './benchmarkView'
@@ -9,7 +19,9 @@ const games = Object.keys(yaw) as Game[]
 const format = (n: number, digits = 2) =>
   n > 0 && n < 10 ** -digits ? n.toPrecision(3) : String(Number(n.toFixed(digits)))
 
-function Converter({ settings }: { settings: Settings }) {
+type Selection = { session?: Session; history?: Session[] }
+type ToolProps = { settings: Settings } & Selection
+function Converter({ settings, session, history }: ToolProps) {
   const [from, setFrom] = useState<Game>('Valorant')
   const [to, setTo] = useState<Game>('Counter-Strike 2')
   const [dpi, setDpi] = useState(String(settings.dpi))
@@ -119,61 +131,216 @@ function Converter({ settings }: { settings: Settings }) {
           )}
         </div>
       </section>
-      <Mousepad cm={result?.cm} />
+      <Mousepad cm={result?.cm} session={session} history={history} />
     </>
   )
 }
 
-function Mousepad({ cm }: { cm?: number }) {
-  const [width, setWidth] = useState('45')
-  const [mouse, setMouse] = useState('6')
-  const [reach, setReach] = useState('20')
-  const [turn, setTurn] = useState('180')
-  const fit = cm && padFit(cm, +width, +mouse, +reach, +turn)
+const padKey = 'optisense.desk'
+const dimensions = [
+  ['width', 'Pad width (cm)'],
+  ['depth', 'Pad depth (cm)'],
+  ['usable', 'Usable pad width (cm)'],
+  ['mouse', 'Mouse width (cm)'],
+  ['reach', 'Comfortable swipe (cm)'],
+  ['weight', 'Mouse weight (g, optional)'],
+] as const
+
+function currentDesk() {
+  try {
+    return readDesk(localStorage.getItem(padKey))
+  } catch {
+    return deskDefaults
+  }
+}
+
+function ComfortResults({ desk, session, history }: { desk: Desk } & Selection) {
+  const rows = useMemo(() => measuredFit(session, history ?? [], desk), [desk, session, history])
+  if (!rows.length || !session)
+    return (
+      <p>
+        Open your own analyzed recording to compare each tested Valorant sensitivity with your reach.
+      </p>
+    )
+  const winner = rows.find((row) => row.qualified)
+  const leaders = rows.filter((row) => row.qualified && row.score === winner?.score)
+  const threshold = turnThreshold(session.dpi, rows[0].fit.travel, +desk.turn)
+  return (
+    <div className="comfortResults">
+      <h3>Reach at your recorded settings</h3>
+      <p>
+        {session.mode} · {session.dpi} DPI · Balanced score
+      </p>
+      <p>
+        {threshold ? (
+          <>
+            A single {desk.turn}° swipe here needs at least <strong>{sens(threshold)}</strong> in
+            Valorant.
+          </>
+        ) : (
+          'A single swipe would exceed the Valorant sensitivity limit.'
+        )}{' '}
+        You can lift and recenter for a wider turn.
+      </p>
+      <div className="comfortTable">
+        <table aria-label="Comfort and performance">
+          <thead>
+            <tr>
+              <th>Sens.</th>
+              <th>Score</th>
+              <th>Swipe</th>
+              <th>{desk.turn}° turn</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.sensitivity}>
+                <th scope="row">
+                  {sens(row.sensitivity)}
+                  {row.sensitivity === session.sensitivity && <small>Open clip</small>}
+                </th>
+                <td>
+                  {row.score}
+                  <small>
+                    {row.qualified ? row.fullFlicks : row.count} flicks{row.qualified ? '' : ' · early'}
+                  </small>
+                </td>
+                <td>{format(row.fit.degrees, 1)}°</td>
+                <td className={row.fits ? 'lime' : ''}>
+                  {row.fits ? 'Fits' : format(row.fit.required - row.fit.travel, 1) + ' cm short'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        {leaders.length > 1 ? (
+          <>
+            {leaders.length} settings tied at {leaders[0].score} across repeated tests. You can make this
+            turn at {leaders.filter((row) => row.fits).length} of those settings.
+          </>
+        ) : winner ? (
+          <>
+            Your highest repeated score was {winner.score} at {sens(winner.sensitivity)}.{' '}
+            {winner.fits
+              ? 'That setting fits this turn.'
+              : 'It needs a longer swipe than you have here.'}
+          </>
+        ) : (
+          'Each early score needs two runs of at least 15 flicks and 40 total before it counts as a repeated test.'
+        )}{' '}
+        Scores use matching runs from the open clip’s setup. Reach uses the measurements above.
+      </p>
+    </div>
+  )
+}
+
+function Mousepad({ cm, session, history }: { cm?: number } & Selection) {
+  const [desk, setDesk] = useState(currentDesk)
+  const [notice, notify] = useState('')
+  const { width, depth, usable, mouse, reach, weight, turn, style } = desk
+  const problem = deskError(desk)
+  const fit = cm && !problem && padFit(cm, +usable, +mouse, +reach, +turn)
+  function change(key: keyof Desk, value: string) {
+    notify('')
+    setDesk({
+      ...desk,
+      [key]: value,
+      ...(key === 'width' && +usable === +width && { usable: value }),
+    })
+  }
+  function persist(reset: boolean) {
+    if (reset) setDesk(deskDefaults)
+    try {
+      if (reset) localStorage.removeItem(padKey)
+      else localStorage.setItem(padKey, JSON.stringify(desk))
+      notify(reset ? 'Example measurements restored.' : 'Measurements saved on this device.')
+    } catch {
+      notify('Couldn’t update this device. Changes apply while Tools is open.')
+    }
+  }
+
   return (
     <section className="toolSection">
       <div>
         <h2>Mousepad fit</h2>
         <p>
-          Center your mouse on the usable part of your pad. Measure how far you can move it comfortably
-          to one side. This uses the sensitivity above.
+          Enter your pad dimensions and the width left after your keyboard or other gear. Center your
+          mouse on that space. Use the shorter of your comfortable left and right swipes.
         </p>
+        <p>{styles[style as keyof typeof styles]}</p>
+        {fit && (
+          <>
+            <svg
+              className="padDiagram"
+              viewBox={'0 0 ' + +width + ' ' + +depth}
+              role="img"
+              aria-label={
+                'Top view of the ' +
+                width +
+                ' by ' +
+                depth +
+                ' cm pad. One centered swipe covers ' +
+                format(fit.travel) +
+                ' cm.'
+              }
+            >
+              <rect width={+width} height={+depth} fill="#232628" />
+              <rect x={(+width - +usable) / 2} width={+usable} height={+depth} fill="#3d4346" />
+              <line
+                x1={+width / 2 - fit.travel}
+                x2={+width / 2 + fit.travel}
+                y1={+depth / 2}
+                y2={+depth / 2}
+                stroke="var(--lime)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+              {[-1, 0, 1].map((n) => (
+                <circle
+                  key={n}
+                  cx={+width / 2 + n * fit.travel}
+                  cy={+depth / 2}
+                  r={Math.min(+mouse / 2, +depth / 2)}
+                  stroke={n ? 'var(--lime)' : 'white'}
+                  strokeWidth="1.5"
+                  vectorEffect="non-scaling-stroke"
+                  fill={n ? 'none' : '#161718'}
+                />
+              ))}
+            </svg>
+            <p className="padLegend">
+              Centered on {usable} cm of usable width. Circles show mouse width at center and both
+              endpoints.
+            </p>
+          </>
+        )}
+        {weight && !problem && (
+          <p>
+            Repeat the swipe with your {weight} g mouse. Weight can affect how far you comfortably move.
+            The turn angle depends on distance and settings.
+          </p>
+        )}
       </div>
       <div>
         <div className="toolInputs">
-          <label>
-            Usable pad width (cm)
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={width}
-              onChange={(e) => setWidth(e.target.value)}
-            />
-          </label>
-          <label>
-            Mouse width (cm)
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={mouse}
-              onChange={(e) => setMouse(e.target.value)}
-            />
-          </label>
-          <label>
-            Comfortable swipe (cm)
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={reach}
-              onChange={(e) => setReach(e.target.value)}
-            />
-          </label>
+          {dimensions.map(([key, label]) => (
+            <label key={key}>
+              {label}
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                step="any"
+                value={desk[key]}
+                onChange={(e) => change(key, e.target.value)}
+              />
+            </label>
+          ))}
           <label>
             Target turn
-            <select value={turn} onChange={(e) => setTurn(e.target.value)}>
+            <select value={turn} onChange={(e) => change('turn', e.target.value)}>
               {['90', '180', '360'].map((deg) => (
                 <option value={deg} key={deg}>
                   {deg}°
@@ -181,13 +348,26 @@ function Mousepad({ cm }: { cm?: number }) {
               ))}
             </select>
           </label>
+          <label>
+            Aiming style
+            <select value={style} onChange={(e) => change('style', e.target.value)}>
+              {Object.keys(styles).map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
         </div>
+        <div className="deskActions">
+          <button className="link" disabled={!!problem} onClick={() => persist(false)}>
+            Save measurements
+          </button>
+          <button className="link" onClick={() => persist(true)}>
+            Reset measurements
+          </button>
+        </div>
+        {notice && <p role="status">{notice}</p>}
         {!fit ? (
-          <p role="alert">
-            {cm
-              ? 'Enter positive distances. The pad must be wider than the mouse.'
-              : 'Check the sensitivity converter above.'}
-          </p>
+          <p role="alert">{problem || 'Check the sensitivity converter above.'}</p>
         ) : (
           <>
             <div className="swipeRuler" aria-hidden>
@@ -203,8 +383,9 @@ function Mousepad({ cm }: { cm?: number }) {
               <i style={{ width: Math.min(100, (100 * fit.required) / fit.travel) + '%' }} />
             </div>
             <p role="status">
-              From center, you can turn about <strong>{format(fit.degrees, 1)}°</strong> in one swipe. A{' '}
-              {turn}° turn needs a pad at least <strong>{format(fit.padWidth)} cm</strong> wide.{' '}
+              At the converter settings you can turn about <strong>{format(fit.degrees, 1)}°</strong>{' '}
+              from center. A {turn}° turn needs at least <strong>{format(fit.padWidth)} cm</strong> of
+              usable width.{' '}
               {!fit.fitsReach
                 ? 'That turn exceeds your comfortable reach, even on a wider pad.'
                 : fit.fitsPad
@@ -213,6 +394,7 @@ function Mousepad({ cm }: { cm?: number }) {
             </p>
           </>
         )}
+        {!problem && <ComfortResults desk={desk} session={session} history={history} />}
       </div>
     </section>
   )
@@ -459,10 +641,10 @@ function Offline() {
   )
 }
 
-export function Tools({ settings }: { settings: Settings }) {
+export function Tools(props: ToolProps) {
   return (
     <div className="aimTools">
-      <Converter settings={settings} />
+      <Converter {...props} />
       <Appearance />
       <Benchmark />
       {__WEB__ && <Offline />}

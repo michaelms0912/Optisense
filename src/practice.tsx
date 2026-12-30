@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
-import { labels, playedAt, sens } from './data'
+import { useEffect, useMemo, useState } from 'react'
+import { labels, playedAt, sens, storeName } from './data'
 import { flickStart } from './fixes'
-import { aimPatterns, contrast, timingChecks } from './aimHistory'
+import { aimPatterns, contrast, missBias, timingChecks } from './aimHistory'
 import { PatternTable } from './patterns'
 import { warmupPlan, readinessGroups, readinessNote } from './insightLogic'
 import { included, matched } from './optimizer'
 import { timestamp } from './replayPairs'
+import { WarmupRoutine } from './warmupRoutine'
+import { findRetest, readRetest, type Retest } from './warmupTimer'
 import type { AimEvent, Session } from './types'
 
 type Observation = { event: AimEvent; value: number; detail: string }
@@ -143,12 +145,6 @@ export function aimFingerprint(session: Session) {
   ]
 }
 
-const retest: Drill = {
-  name: 'Check the same drill',
-  minutes: 2,
-  how: 'Record another run with the same settings and target distances. Open Practice on the new clip to compare the percentages.',
-}
-
 export function practicePlan(skills: Skill[]) {
   return skills
     .filter((s) => s.score !== null && s.score < 100 && s.count >= minimum)
@@ -156,61 +152,209 @@ export function practicePlan(skills: Skill[]) {
     .slice(0, 2)
 }
 
-function Routine({ focus, storage }: { focus: Skill[]; storage: string }) {
-  const drills = [...focus.map((s) => s.drill), retest]
-  const total = drills.reduce((sum, d) => sum + d.minutes, 0)
-  const [done, mark] = useState<boolean[]>(() => {
-    try {
-      return drills.map((d) => sessionStorage.getItem(storage + d.name) === '1')
-    } catch {
-      return []
-    }
+function readComparison(key: string) {
+  try {
+    return readRetest(localStorage.getItem(key))
+  } catch {
+    return undefined
+  }
+}
+
+export function retestRows(pair: NonNullable<ReturnType<typeof findRetest>>) {
+  const scores = (clip: Session) => {
+    const skills = aimFingerprint(clip)
+    return [
+      {
+        name: 'First stop on target',
+        count: clip.events.length,
+        score: Math.round(
+          (100 * clip.events.filter((e) => e.outcome === 'accurate').length) / clip.events.length,
+        ),
+      },
+      ...skills.filter((s) => pair.test.skills.includes(s.name)),
+    ]
+  }
+  const later = pair.next ? scores(pair.next) : []
+  return scores(pair.baseline).map((before, index) => {
+    const after = later[index]
+    const change =
+      before.count >= minimum && before.score !== null && after?.count >= minimum && after.score !== null
+        ? after.score - before.score
+        : null
+    return { before, after, change }
   })
-  const change = (i: number, checked: boolean) => {
-    mark(drills.map((_, j) => (j === i ? checked : !!done[j])))
+}
+
+function Routine({ session, history, uid, repeat, plan }: Props & { plan: Skill[] }) {
+  const key = storeName(uid) + '.retest'
+  const [test, setTest] = useState(() => readComparison(key))
+  const [blocked, warn] = useState(false)
+  const canTrack = !session.demo && !session.reviewOnly && !!history
+  // Timers are per tab, but only the newest comparison is saved per account.
+  useEffect(() => {
+    if (!canTrack) return
+    const sync = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) {
+        setTest(readComparison(key))
+        warn(false)
+      }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [canTrack, key])
+  const pair = useMemo(
+    () => (canTrack && history ? findRetest(test, history) : undefined),
+    [test, history, canTrack],
+  )
+  const names = plan.map((s) => s.name)
+  const storage = [storeName(uid), 'practice', session.id, session.date, ...names].join('.')
+
+  function link(next?: Retest) {
+    setTest(next)
     try {
-      const key = storage + drills[i].name
-      if (checked) sessionStorage.setItem(key, '1')
-      else sessionStorage.removeItem(key)
+      if (next) localStorage.setItem(key, JSON.stringify(next))
+      else {
+        const latest = readComparison(key)
+        // A second tab may have started a new plan before the storage event arrived.
+        if (latest && (latest.id !== test?.id || latest.started !== test.started)) {
+          setTest(latest)
+          return
+        }
+        localStorage.removeItem(key)
+      }
+      warn(false)
     } catch {
-      /* Keep the checklist usable when browser storage is blocked. */
+      warn(true)
     }
   }
-  const completed = done.filter(Boolean).length
+  const baseline = pair?.baseline
+  const bias = useMemo(() => missBias(aimPatterns([session]).directions), [session])
   return (
-    <section className="practicePlan">
-      <div className="cardtitle">
-        <h2>{total}-minute routine</h2>
-        <span aria-live="polite">
-          {completed} of {drills.length} done
-        </span>
-      </div>
-      <p>Start with the lowest percentages from at least five measurements each.</p>
-      {drills.map((d, i) => (
-        <label key={d.name}>
-          <input
-            type="checkbox"
-            checked={!!done[i]}
-            onChange={(e) => change(i, e.currentTarget.checked)}
-            aria-label={d.name}
-          />
-          <span>
-            <strong>{d.name}</strong>
-            {d.how}
-          </span>
-          <b>{d.minutes} min</b>
-        </label>
-      ))}
-    </section>
+    <>
+      <WarmupRoutine
+        key={storage}
+        storage={storage}
+        drills={plan.map((s) => ({
+          ...s.drill,
+          evidence: s.name + ' · ' + s.score + '% over ' + s.count + ' flicks',
+        }))}
+        begin={(minutes, started) => {
+          if (canTrack) link({ id: session.id, date: session.date, started, skills: names, minutes })
+        }}
+        reset={(started) => {
+          if (baseline?.id === session.id && !pair?.next && test?.started === started) link()
+        }}
+      />
+      {bias && (
+        <p className="practiceBias">
+          <strong>
+            {bias.label} · {bias.count} flicks
+          </strong>
+          {bias.lead > 0
+            ? bias.overRate + '% went past the head. Start braking a little earlier in this direction.'
+            : bias.underRate + '% stopped short. Try reaching the head in one motion at a slower pace.'}
+        </p>
+      )}
+      {canTrack && (
+        <section className="practiceRetest">
+          <div className="cardtitle">
+            <h2>Warm-up check</h2>
+            {pair && (
+              <button className="link" onClick={() => link()}>
+                Clear comparison
+              </button>
+            )}
+          </div>
+          {blocked && (
+            <p role="alert">
+              Couldn’t save the comparison on this device. Check your browser storage permissions and
+              restart the timer.
+            </p>
+          )}
+          {pair && baseline ? (
+            <>
+              <p>
+                {pair.test.minutes}-minute plan · {baseline.mode} · {sens(baseline.sensitivity)} ·{' '}
+                {baseline.dpi} DPI
+                <br />
+                Baseline <strong>{baseline.name}</strong>
+                {pair.next && (
+                  <>
+                    {' '}
+                    · Next <strong>{pair.next.name}</strong>
+                  </>
+                )}
+              </p>
+              {pair.next ? (
+                <>
+                  <div className="patternTable">
+                    <table aria-label="Warm-up results">
+                      <thead>
+                        <tr>
+                          <th>Skill</th>
+                          <th>Before</th>
+                          <th>Next</th>
+                          <th>Change</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {retestRows(pair).map(({ before, after, change }) => (
+                          <tr key={before.name}>
+                            <th scope="row">{before.name}</th>
+                            {[before, after].map((s, i) => (
+                              <td key={i}>
+                                {s.score === null ? '—' : s.score + '%'}
+                                <small>{s.count} tries</small>
+                              </td>
+                            ))}
+                            <td>{change === null ? '—' : (change > 0 ? '+' : '') + change + ' pp'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p>
+                    Changes are in percentage points (pp). Both runs need five measurements per skill.
+                    Target difficulty can also change your scores.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Record the same drill with these settings. Open Practice on the next recording to
+                    compare results.
+                  </p>
+                  {baseline.id === session.id && repeat && (
+                    <button className="btn" onClick={repeat}>
+                      Import retest
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <p>Starting a fresh timer or ticking the first drill sets this clip as your baseline.</p>
+          )}
+          <p>
+            We compare the first clip you record and import after starting. Use the same setup, mode and
+            sensitivity with at least five included flicks. If the recording date is missing, we use
+            import time. Each new routine replaces the previous comparison on this device.
+          </p>
+        </section>
+      )}
+    </>
   )
 }
 
 interface Props {
   session: Session
   history?: Session[]
+  uid?: string
+  repeat?: () => void
   replay: (event: AimEvent) => void
 }
-function Fingerprint({ session, history, replay }: Props) {
+function Fingerprint(props: Props) {
+  const { session, history, replay } = props
   const skills = useMemo(() => aimFingerprint(session), [session])
   const plan = practicePlan(skills)
   const [selected, select] = useState<string>()
@@ -278,6 +422,7 @@ function Fingerprint({ session, history, replay }: Props) {
           <p>{active.drill.how}</p>
         </section>
       </div>
+      <Routine {...props} plan={plan} />
       {history &&
         (session.demo || session.reviewOnly ? (
           <p>
@@ -287,19 +432,6 @@ function Fingerprint({ session, history, replay }: Props) {
         ) : (
           <HistoryCoach session={session} history={history} />
         ))}
-      {plan.length ? (
-        <Routine
-          key={plan.map((s) => s.name).join()}
-          focus={plan}
-          storage={'optisense.practice.' + session.id + '.' + session.date + '.'}
-        />
-      ) : (
-        <p>
-          {skills.some((s) => s.count >= minimum)
-            ? 'Every skill with at least five measurements reached 100%. Try a longer run or vary the target distances.'
-            : 'Record at least five flicks for a suggested routine. You can try each skill’s drill now.'}
-        </p>
-      )}
     </>
   )
 }

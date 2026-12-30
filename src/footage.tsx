@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useImperativeHandle, type Ref, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { preciseClock } from './data'
 import { loadSample } from './sample'
 import measured from './sample-analysis.json'
@@ -163,12 +163,22 @@ function Comparison({ frame }: { frame: Frame }) {
   )
 }
 
-export function Footage({ sample }: { sample: () => void }) {
+export function Footage({ sample, example }: { sample: () => void; example?: Ref<() => void> }) {
   const [selection, select] = useState<{ index: number; step: number } | null>(null)
   const choose = (index: number) => select({ index, step: cueSteps[index] })
+  useImperativeHandle(
+    example,
+    () => () =>
+      choose(
+        Math.max(
+          0,
+          moments.findIndex((m) => 'flickMs' in m),
+        ),
+      ),
+  )
   const moment = selection && moments[selection.index]
   return (
-    <section className="footage" aria-labelledby="clipTitle">
+    <section id="example" tabIndex={-1} className="footage" aria-labelledby="clipTitle">
       <div className="footageLayout siteWidth">
         <div className="footageIntro">
           <h2 id="clipTitle">Check the ring.</h2>
@@ -211,6 +221,18 @@ export function Footage({ sample }: { sample: () => void }) {
               height="648"
               loading="lazy"
               alt="Original frame from the sample match"
+            />
+          )}
+          {selection && moment && (
+            <input
+              className="exampleSeek"
+              type="range"
+              aria-label="Sample replay frame"
+              aria-valuetext={preciseClock(moment.trace[selection.step].time)}
+              min={0}
+              max={moment.trace.length - 1}
+              value={selection.step}
+              onChange={(e) => select({ ...selection, step: e.target.valueAsNumber })}
             />
           )}
           <figcaption>

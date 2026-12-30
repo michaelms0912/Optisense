@@ -20,6 +20,8 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 ## Check a replay
 
+Choose **Inspect a real flick** on the homepage to jump directly to the measured landing in the match sample. Drag the frame slider to follow the approach. The comparison starts only on request.
+
 Under **Check the ring** on the homepage, select **Start comparison**. Drag the divider to compare the original recording with the head estimate and a magnified view. Pick a timestamp or use the arrows to step through measured frames. Scrolling leaves your frame and divider in place. **End comparison** returns to the still image.
 
 Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Play it in slow motion or select a time in the clip index to inspect the head estimate. The sample has one scored flick and three other encounters. Its mouse settings are examples. Sample edits stay out of your history and your sensitivity results.
@@ -50,6 +52,11 @@ Hover over a heatmap point or use the arrows below the chart to inspect a flick.
 | X | Exclude or restore the flick |
 | M, Z | Markers, 3× zoom |
 | T, F | Aim trail, fullscreen |
+| C | Cinematic view |
+
+**Simulate sensitivity** overlays the recorded path in white and a dashed projection at another sensitivity. The slider covers up to 25% on either side of the recorded value. The model scales the turn to a stationary head at 103° horizontal field of view, with unchanged hand motion and DPI. Compare distances from head center at landing. Zoom, target movement and strafing can distort this estimate. Only included, measured flicks with continuous tracks qualify. The projection never changes results.
+
+Open **Library → Build a highlight reel** for the fastest accurate stops, largest overflicks, first bullets outside the ring, spray control issues or a matched before and after. Review the selected clips and attach any missing recordings. Export a silent WebM at 0.25×, 0.5× or 1× with head markers. The full screen is visible, including names and chat.
 
 The trail shows the crosshair relative to the moving head over the last 300 ms. It breaks across gaps. The detection percentage reflects track evidence, including sample count and consistency of apparent size. It cannot tell you whether a shot hit.
 
@@ -64,6 +71,8 @@ You can exclude or restore flicks even after a restart without reattaching the f
 ## Review a duel
 
 Open **Duels** and select a time in the clip index. Alongside included flicks, the index can show an encounter when the detector tracks a target near the crosshair around a possible shot. This lets you review an angle you were already holding without counting it as a flick in the optimizer.
+
+Below the player, review the main finding and any secondary finding for that duel. Select a timestamp to verify the evidence and try the suggested practice cue. Only your result marks establish a kill or whiff. Tag pressure as High or Normal to compare those fights in Progress.
 
 In **Movement comparison**, choose a row to revisit its duels. The estimates use relative screen motion and your Swing or Hold tags. You can confirm or correct wide swings, close peeks, stationary holds, strafing duels, transfers and vertical adjustments. Tag crouch sprays by hand. **Confirmed only** uses your movement tags and marked transfers. **Unclassified** declines an estimate. Only included flicks count toward flick speed and accuracy.
 
@@ -106,6 +115,8 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 ![The overview after analyzing the included practice recording](docs/overview.png)
 
+**Recording check** uses the preview frames to look for soft edges, uneven frame timing, enemy visibility, ammo counter contrast and a crosshair color that might overlap the selected outline. It runs before the scan without a second decoding pass. Short encounters can fall between sampled frames.
+
 ## After a scan
 
 Start in **Overview**. The next step depends on the clip. If there isn’t enough evidence to check whether you tend to overshoot or stop short, you’ll see how many more flicks to record and which directions to include. **Reuse these settings** copies the setup into a new import. Rate your warm-up separately for the new recording.
@@ -118,7 +129,19 @@ In **Optimizer**, expand **Why this recommendation?** to see which clips count, 
 
 Press **?** or choose **Guide** to search for help. Try “no enemies” if a scan came back empty. Select a result to jump to the matching paragraph.
 
+**Optimizer → Sensitivity by situation** compares holds, swings, transfers, strafing duels, high-pressure fights and apparent near or far targets. Tag the fights in Duels. An apparent head diameter of at least 2.4% of screen width counts as near and up to 1.6% as far. Zoom changes apparent size. A setting qualifies for a situation after two runs with at least 15 matching flicks each and 40 in total. On the sensitivity curve, each supported setting shows the mean and spread of full run scores. Gaps between tested values remain unverified.
+
 ## Follow your progress
+
+Choose **Beginner** for a short summary or **Advanced** to restore your saved layout. Expand a row in **Aim breakdown** for an explanation. Use **Tools** to pick a custom accent or compare your scores with the mouse travel needed for a comfortable turn.
+
+**Progress → Aim fingerprint** compares matching recordings at a selected setup. Select a metric and drag the two sliders to compare one period with the preceding runs. Pressure uses only tagged flicks. Spray alignment uses the longest continuous section of each measured spray, with marked sprays taking precedence over ammo estimates.
+
+**After a sensitivity change** compares balanced scores with the previous setting using up to five earlier full runs. A baseline requires two or more runs with at least 15 flicks each and 40 total. Two consecutive full runs at or above the baseline minus three points count as a return to that level.
+
+**Progress → Create report** saves a customizable PNG covering all matching runs at the selected sensitivity. Display name, sensitivity advice and a replay frame are opt-in. Check the preview for identifying details before sharing.
+
+Choose a 5, 10, 15 or 30 minute routine in **Practice**. Starting the timer or checking the first drill sets the baseline on this device. Save the final fifth for a retest. The first new recording with matching settings and at least five included flicks is compared with that baseline. It must have been recorded and imported after you started.
 
 **Customize dashboard** lets you move and hide overview sections on this device. The personal aim profile compares recorded skills at the same sensitivity. The fatigue timeline shows how the first, middle and final thirds of your flicks compare. The warm-up optimizer groups matching runs by warm-up minutes. Each duration needs at least two runs of 15 or more included flicks and 40 total. A lead of five accuracy points prompts another test when the available playing-time data is comparable.
 
@@ -194,7 +217,7 @@ npm run test:benchmark  # rerun the detector in the built website
 
 Pushing to `main` tests and publishes the website with [GitHub Actions](.github/workflows/deploy.yml). In the repository's **Settings → Pages**, the source must be **GitHub Actions**. [Set up accounts](docs/accounts.md) to turn on sign-in and to test it locally.
 
-The browser tests use Python 3, FFmpeg with libx264 and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing either clip or the detector, run `node tools/sample-events.mjs` to refresh the match markers and the practice charts. The sample opens with these measurements so visitors can review it without running the video scanner.
+The browser tests use Python 3, FFmpeg with libx264, FFprobe and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing either clip or the detector, run `node tools/sample-events.mjs` to refresh the match markers and the practice charts. The sample opens with these measurements so visitors can review it without running the video scanner.
 
 `npm run build` produces a self-contained `dist/index.html` that cannot use the network and has no accounts. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.
 

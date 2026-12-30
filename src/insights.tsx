@@ -12,6 +12,7 @@ import {
   type Priority,
   type Recommendation,
 } from './optimizer'
+import { TestedBand } from './player'
 import { WhyRecommendation } from './whyRecommendation'
 import { movementComparison } from './sensitivity'
 import { estimate, estimateIntervals, metrics, observations, type Observation } from './sensitivityLab'
@@ -195,24 +196,17 @@ export function Curve({
             change={pick}
           />
         </div>
-        <p className="insightCopy">
-          {locked ? (
-            'Unlock sensitivity to resume range recommendations.'
-          ) : range ? (
-            <>
-              <strong>
-                {range[0] === range[1]
-                  ? 'Best supported setting ' + sens(range[0])
-                  : 'Best supported range ' + range.map(sens).join(' – ')}
-              </strong>{' '}
-              · Based on repeated tests within three score points of the leader.
-            </>
-          ) : results.filter((row) => row.qualified).length >= 2 ? (
-            'Repeat the tests to confirm a range.'
-          ) : (
-            'Repeat at least two settings including your current one to estimate a range.'
-          )}
-        </p>
+        {range && !locked ? (
+          <TestedBand range={range} rows={ordered} sets={sets} inspect={inspect} />
+        ) : (
+          <p className="insightCopy">
+            {locked
+              ? 'Unlock sensitivity to resume range recommendations.'
+              : results.filter((row) => row.qualified).length >= 2
+                ? 'Repeat the tests to confirm a range.'
+                : 'Repeat at least two settings including your current one to estimate a range.'}
+          </p>
+        )}
         <div className="curveLayout">
           {points.length ? (
             <div className="curvePlot">
