@@ -26,15 +26,23 @@ function Frame({ frame }: { frame: PreviewFrame }) {
 function RecordingCheck({
   frames,
   color,
+  level,
+  duration,
+  gpu,
   heads,
   choose,
 }: {
   frames: PreviewFrame[]
   color: Color
+  level: Settings['quality']
+  duration: number
+  gpu: boolean
   heads: readonly (readonly { radius: number }[])[]
   choose: (frame: PreviewFrame) => void
 }) {
   const q = useMemo(() => recordingQuality(frames), [frames])
+  const { sourceWidth, sourceHeight, height } = frames[0]
+  const rate = level === 'full' ? q.fps : Math.min(q.fps ?? Infinity, level === 'eco' ? 20 : 30)
   const radii = heads.map((list) => Math.max(0, ...list.map((h) => h.radius)))
   const largest = Math.max(...radii)
   const visible = radii.filter(Boolean).length
@@ -50,7 +58,7 @@ function RecordingCheck({
           ? 'Check image detail'
           : !q.hud
             ? 'Check ammo display'
-            : 'View sampled evidence'
+            : 'View details'
   return (
     <details className="recordingCheck">
       <summary>
@@ -64,7 +72,7 @@ function RecordingCheck({
               {visible} of {frames.length} samples have a possible {color} head.
               {largest < 2
                 ? ' Even the largest ring spans under four pixels at scan size. Look for a closer fight.'
-                : ' Check the ring before scanning.'}{' '}
+                : ''}{' '}
               <button
                 type="button"
                 className="link"
@@ -74,7 +82,7 @@ function RecordingCheck({
               </button>
             </>
           ) : (
-            'No target in the automatic sample. Check the outline color and scrub to a duel. Short appearances can fall between samples.'
+            'No candidates in the sample. Short appearances can fall between frames.'
           )}
         </dd>
         <dt>Frame timing</dt>
@@ -127,6 +135,20 @@ function RecordingCheck({
                 ' samples. Only a readable ammo drop can suggest a shot.'
               : 'No clear ammo counter in these samples. Keep the HUD visible for shot timing, or mark shots in Duels.'}
         </dd>
+        {sourceWidth && sourceHeight && (
+          <>
+            <dt>Scan estimate</dt>
+            <dd>
+              {rate
+                ? (q.fps ? 'About ' : 'Up to ') +
+                  Math.max(1, Math.round(rate * duration)).toLocaleString() +
+                  ' frames'
+                : 'Every frame'}{' '}
+              before downtime filtering. About {bufferEstimate(sourceWidth, sourceHeight, height, gpu)}{' '}
+              MiB for frame buffers.
+            </dd>
+          </>
+        )}
       </dl>
     </details>
   )
@@ -160,8 +182,10 @@ export function Preview({
   const [requested, seek] = useState<number>()
   const [seekError, setSeekError] = useState('')
   const [draft, setDraft] = useState<Area>()
-  const origin = useRef<{ x: number; y: number } | null>(null)
+  const origin = useRef<{ x: number; y: number; pointer: number } | null>(null)
   useEffect(() => {
+    origin.current = null
+    setDraft(undefined)
     setSamples(undefined)
     setError('')
     setSeekError('')
@@ -204,28 +228,36 @@ export function Preview({
       job?.cancel()
     }
   }, [file, samples, requested])
-  // Detection is cheap compared with decoding, so color and mask changes update at once.
-  const found = useMemo(() => {
-    const result = new Map(
-      palette.map((c) => {
-        const outlines = new Outlines(areas)
-        return [
-          c,
-          (frames ?? []).map((f) => outlines.detect(f.time, f.pixels, f.width, f.height, c)),
-        ] as const
-      }),
-    )
-    return result
-  }, [frames, areas])
+  // Calibrate in time order. Only test other colors when the chosen one found
+  // nothing, and avoid recommending a color when the evidence is tied.
+  const { heads, hits, alternative } = useMemo(() => {
+    function detect(c: Color) {
+      const outlines = new Outlines(areas)
+      return (frames ?? []).map((f) => outlines.detect(f.time, f.pixels, f.width, f.height, c))
+    }
+    const count = (heads: ReturnType<typeof detect>) => heads.filter((list) => list.length).length
+    const heads = detect(color)
+    const hits = count(heads)
+    if (hits || !frames) return { heads, hits }
+    const [best, other] = palette
+      .filter((c) => c !== color)
+      .map((color) => ({ color, hits: count(detect(color)) }))
+      .sort((a, b) => b.hits - a.hits)
+    return { heads, hits, alternative: best.hits >= 2 && best.hits > other.hits ? best : undefined }
+  }, [frames, areas, color])
   const selected = useMemo(() => {
     if (!picked) return
     // Use the same calibrated rings as the thumbnail and recording check.
-    const index = frames?.indexOf(picked) ?? -1
-    if (index >= 0) return { frame: picked, heads: found.get(color)![index] }
+    const index = frames?.findIndex((frame) => frame.time === picked.time) ?? -1
+    if (index >= 0) return { frame: picked, heads: heads[index] }
     const { time, pixels, width, height } = picked
     return { frame: picked, heads: new Outlines(areas).detect(time, pixels, width, height, color) }
-  }, [picked, color, areas, frames, found])
+  }, [picked, color, areas, frames, heads])
   const quality = useMemo(() => qualityCheck(frames ?? []), [frames])
+  const ranked = useMemo(
+    () => thumbnails((frames ?? []).map((frame, i) => ({ frame, heads: heads[i] }))),
+    [frames, heads],
+  )
 
   if (error)
     return (
@@ -233,25 +265,24 @@ export function Preview({
         No preview available. {error}
       </p>
     )
-  if (!frames || !samples)
+  if (!frames?.length || !samples)
     return (
       <p className="previewNote" role="status">
         Checking a few frames…
       </p>
     )
 
-  const heads = found.get(color)!
-  const count = (c: Color) => found.get(c)!.filter((list) => list.length).length
-  const hits = count(color)
-  const better =
-    !selected?.heads.length && palette.find((c) => c !== color && hits === 0 && count(c) >= 2)
-  const ranked = thumbnails(frames.map((frame, i) => ({ frame, heads: heads[i] })))
+  const better = !selected?.heads.length && alternative
   const shown = selected ?? ranked.find((r) => r.heads.length) ?? ranked[0]
   const time = requested ?? shown.frame.time
   const next = shown.frame.time + 1 / (shown.frame.sourceFps || 30)
   const jump = (target: number) => {
     setSeekError('')
-    seek(Math.min(samples.duration, Math.max(0, target)))
+    // Reuse an already decoded sample when stepping back to it.
+    const time = Math.min(samples.duration, Math.max(0, target))
+    const frame = frames.find((f) => f.sourceFps && f.time <= time && time < f.time + 1 / f.sourceFps)
+    if (frame) pick(frame)
+    seek(frame ? undefined : time)
   }
 
   const point = (e: PointerEvent<HTMLElement>) => {
@@ -264,8 +295,14 @@ export function Preview({
     width: Math.abs(a.x - b.x),
     height: Math.abs(a.y - b.y),
   })
+  // A new mask can change the highest-ranked thumbnail. Keep the frame still
+  // so the player can compare the rings before and after marking an overlay.
+  const mask = (next: Area[]) => {
+    pick(shown.frame)
+    setAreas(next)
+  }
   const replace = (index: number, change: Partial<Area>) =>
-    setAreas(
+    mask(
       areas.map((area, i) => {
         if (i !== index) return area
         const next = { ...area, ...change }
@@ -285,27 +322,13 @@ export function Preview({
     width: area.width * 100 + '%',
     height: area.height * 100 + '%',
   })
-  const { sourceWidth, sourceHeight, height, sourceFps } = shown.frame
-  const rate = level === 'full' ? sourceFps : Math.min(sourceFps ?? Infinity, level === 'eco' ? 20 : 30)
   return (
     <section className="preview" aria-label="Detection preview">
       {quality && (
         <p className={'previewNote' + (quality.warning ? ' warn' : '')}>
-          Source · {quality.source}
-          {quality.warning ? ' · ' + quality.warning : ''}
-        </p>
-      )}
-      {sourceWidth && sourceHeight && (
-        <p className="previewNote scanBudget">
-          {clock(samples.duration)} clip ·{' '}
-          {rate
-            ? 'about ' + Math.round(rate * samples.duration).toLocaleString() + ' frames'
-            : 'every frame'}{' '}
-          before downtime filtering · ~{bufferEstimate(sourceWidth, sourceHeight, height, gpu)} MiB of
-          frame buffers.{' '}
-          {level === 'eco'
-            ? 'Eco aims for playback speed or slower.'
-            : 'Time remaining appears once the scan measures your device.'}
+          {clock(samples.duration)}
+          {quality.source && ' · ' + quality.source}
+          {quality.warning && ' · ' + quality.warning}
         </p>
       )}
       <p className={'previewNote' + (hits || shown.heads.length ? '' : ' warn')} role="status">
@@ -317,9 +340,9 @@ export function Preview({
         {better ? (
           <>
             {' '}
-            Found {better} in {count(better)}.{' '}
-            <button type="button" className="link" onClick={() => setColor(better)}>
-              Use {better}
+            Found {better.color} in {better.hits}.{' '}
+            <button type="button" className="link" onClick={() => setColor(better.color)}>
+              Use {better.color}
             </button>
           </>
         ) : (
@@ -331,22 +354,29 @@ export function Preview({
         className="previewFrame"
         style={{ aspectRatio: shown.frame.width / shown.frame.height }}
         onPointerDown={(e) => {
-          if (e.button !== 0 || areas.length >= MAX_AREAS || (e.target as Element).closest('.area'))
+          if (
+            !e.isPrimary ||
+            e.button !== 0 ||
+            origin.current ||
+            areas.length >= MAX_AREAS ||
+            (e.target as Element).closest('.area')
+          )
             return
           e.currentTarget.setPointerCapture(e.pointerId)
-          origin.current = point(e)
+          origin.current = { ...point(e), pointer: e.pointerId }
         }}
         onPointerMove={(e) => {
-          if (origin.current) setDraft(between(origin.current, point(e)))
+          if (origin.current?.pointer === e.pointerId) setDraft(between(origin.current, point(e)))
         }}
         onPointerUp={(e) => {
-          if (!origin.current) return
+          if (origin.current?.pointer !== e.pointerId) return
           const area = between(origin.current, point(e))
           origin.current = null
           setDraft(undefined)
-          if (area.width > 0.015 && area.height > 0.015) setAreas([...areas, area])
+          if (area.width > 0.015 && area.height > 0.015) mask([...areas, area])
         }}
-        onPointerCancel={() => {
+        onLostPointerCapture={(e) => {
+          if (origin.current?.pointer !== e.pointerId) return
           origin.current = null
           setDraft(undefined)
         }}
@@ -384,14 +414,14 @@ export function Preview({
                 )
               } else if (e.key === 'Delete' || e.key === 'Backspace') {
                 e.preventDefault()
-                setAreas(areas.filter((_, k) => k !== i))
+                mask(areas.filter((_, k) => k !== i))
               }
             }}
           >
             <button
               type="button"
               aria-label={`Remove ignored area ${i + 1}`}
-              onClick={() => setAreas(areas.filter((_, k) => k !== i))}
+              onClick={() => mask(areas.filter((_, k) => k !== i))}
             >
               <X size={13} />
             </button>
@@ -473,7 +503,7 @@ export function Preview({
           type="button"
           className="link"
           disabled={areas.length >= MAX_AREAS}
-          onClick={() => setAreas([...areas, { x: 0.02, y: 0.65, width: 0.2, height: 0.3 }])}
+          onClick={() => mask([...areas, { x: 0.02, y: 0.65, width: 0.2, height: 0.3 }])}
         >
           <SquareDashed size={14} /> Add area
         </button>
@@ -482,6 +512,9 @@ export function Preview({
         frames={frames}
         color={color}
         heads={heads}
+        level={level}
+        duration={samples.duration}
+        gpu={gpu}
         choose={(frame) => {
           seek(undefined)
           setSeekError('')

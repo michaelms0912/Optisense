@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, StepBack, StepForward } from 'lucide-react'
 import { Picker } from './charts'
-import { preciseClock, fingerprint, recordingTypes } from './data'
+import { preciseClock } from './data'
+import { presentedTime } from './replayStudio'
+import { Reconnect } from './reconnect'
 import { landingHead } from './fixes'
 import { CustomCrosshair } from './tools'
 import { shotHead } from './duelLogic'
@@ -23,40 +25,14 @@ interface Props {
 
 export function DuelPlayer(props: Props) {
   const { file, attach, session, onReady } = props
-  const [error, setError] = useState('')
-  const [checking, check] = useState(false)
   useEffect(() => {
     if (!file) onReady?.(false)
   }, [file, onReady])
   if (file) return <Player {...props} file={file} />
   return (
     <div className="duelRelink">
-      <p>Choose {session.name} to view the footage. Your saved analysis is still here.</p>
-      <label className="btn">
-        {checking ? 'Checking file…' : 'Choose recording'}
-        <input
-          className="hidden"
-          type="file"
-          disabled={checking}
-          accept={recordingTypes}
-          onChange={async (e) => {
-            const source = e.target.files?.[0]
-            e.target.value = ''
-            if (!source) return
-            setError('')
-            check(true)
-            try {
-              if ((await fingerprint(source)) === session.id) attach(source)
-              else setError('That file does not match this session.')
-            } catch {
-              setError('Could not read this recording.')
-            } finally {
-              check(false)
-            }
-          }}
-        />
-      </label>
-      {error && <p role="alert">{error}</p>}
+      <p>Choose {session.name} for playback. Your marks are saved.</p>
+      <Reconnect session={session} attach={attach} />
     </div>
   )
 }
@@ -116,17 +92,8 @@ function Player({
     }
   }, [file, origin, duration])
 
-  // A paused seek within one frame may produce no new callback. Read the
-  // presented frame's timestamp directly without copying any pixels.
   function capture(player: HTMLVideoElement) {
-    if (player.seeking) return
-    try {
-      const sample = new VideoFrame(player)
-      display(clamp(sample.timestamp / 1e6 - origin))
-      sample.close()
-    } catch {
-      display(clamp(player.currentTime - origin))
-    }
+    if (!player.seeking) display(clamp(presentedTime(player, origin)))
   }
 
   function settled() {

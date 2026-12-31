@@ -17,17 +17,19 @@ interface Drill {
 
 const starter: Drill = {
   name: 'Find your pace',
-  how: 'Alternate between two range bots. Start at a pace that lets you stop on each head. Increase the gap when five stops in a row feel easy.',
+  how: 'Alternate between two bots at a comfortable pace. Widen the gap after five clean stops.',
 }
 
 const retest: Drill = {
   name: 'Check the same drill',
-  how: 'Record at least five attempts with the original settings and target distances. Import the clip and open Practice to check your results.',
+  how: 'Record five or more attempts at the same distance and settings. Import the clip to compare.',
 }
 
 interface Props {
   drills: Drill[]
   storage: string
+  trackable: boolean
+  replacesComparison: boolean
   begin: (minutes: Timer['minutes'], started: number) => void
   reset: (started?: number) => void
 }
@@ -40,8 +42,16 @@ function load(storage: string, pair: boolean) {
   }
 }
 
-export function WarmupRoutine({ drills, storage, begin, reset }: Props) {
-  const steps = [...(drills.length ? drills : [starter]), retest]
+export function WarmupRoutine({ drills, storage, trackable, replacesComparison, begin, reset }: Props) {
+  const steps = [
+    ...(drills.length ? drills : [starter]),
+    trackable
+      ? retest
+      : {
+          ...retest,
+          how: 'Repeat five attempts at the original distance. Check where you stop on each one. Comparisons need five included flicks in your own recording.',
+        },
+  ]
   const pair = drills.length === 2
   const [saved, save] = useState(() => load(storage, pair))
   const [now, setNow] = useState(Date.now)
@@ -88,6 +98,10 @@ export function WarmupRoutine({ drills, storage, begin, reset }: Props) {
   function toggle() {
     const stamp = Date.now()
     const current = advancePlan(saved, stamp)
+    if (!current.remaining.some(Boolean)) {
+      commit(current, stamp)
+      return
+    }
     if (!started) begin(minutes, stamp)
     commit(
       { ...current, startedAt: started ? saved.startedAt : stamp, since: running ? null : stamp },
@@ -137,9 +151,15 @@ export function WarmupRoutine({ drills, storage, begin, reset }: Props) {
       </div>
       <p>
         {drills.length
-          ? 'These drills target your lowest scores from at least five attempts each.'
-          : 'Try a general routine until a skill scores below 100% across at least five attempts.'}{' '}
-        The timer moves through each drill automatically. You can also tick them off at your own pace.
+          ? 'Based on your lowest scores across at least five attempts per skill.'
+          : 'Use this general drill until a skill scores below 100% over at least five attempts.'}{' '}
+        {trackable && !started
+          ? replacesComparison
+            ? 'Starting this routine replaces your saved comparison.'
+            : 'Start the timer or check a drill to set this clip as your baseline.'
+          : trackable && !replacesComparison
+            ? 'Reset the timer and start again to use this clip as a baseline.'
+            : 'The timer advances automatically. You can also check off drills yourself.'}
       </p>
       <div className="routineClock">
         <span role="timer" aria-label="Time left in this drill">

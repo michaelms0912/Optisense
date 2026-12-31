@@ -1,41 +1,40 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { progressRows } from '../src/progress'
-import { calendarWeeks, personalBests, reportText, weekReport, weekStart } from '../src/reports'
+import { calendarMonths, personalBests, monthReport, monthStart } from '../src/reports'
 import { flick, session } from './helpers'
 
-const monday = new Date(2026, 2, 9, 0).getTime()
-const sunday = new Date(2026, 2, 8, 23, 59).getTime()
-const prior = new Date(2026, 2, 2, 0).getTime()
-test('week boundaries use recorded dates and compare consecutive calendar weeks only', () => {
-  assert.equal(weekStart(monday), monday)
-  assert.equal(weekStart(sunday), prior)
-  const weeks = calendarWeeks(
+const firstDay = new Date(2026, 2, 1, 0).getTime()
+const lastDay = new Date(2026, 1, 28, 23, 59).getTime()
+const prior = new Date(2026, 1, 1, 0).getTime()
+test('month boundaries use recorded dates and compare consecutive calendar months only', () => {
+  assert.equal(monthStart(firstDay), firstDay)
+  assert.equal(monthStart(lastDay), prior)
+  const months = calendarMonths(
     progressRows([
-      session(1, { recorded: sunday, events: [flick(1)] }),
-      session(2, { recorded: monday, events: [flick(1), flick(2, { ignored: true })] }),
+      session(1, { recorded: lastDay, events: [flick(1)] }),
+      session(2, { recorded: firstDay, events: [flick(1), flick(2, { ignored: true })] }),
       session(3, {
-        date: monday + 100,
+        date: firstDay + 100,
         events: [flick(1, { outcome: 'over' }), flick(2, { outcome: 'under' })],
       }),
-      session(4, { recorded: monday, demo: true }),
-      session(5, { recorded: sunday, reviewOnly: true }),
-      session(6, { recorded: new Date(2026, 1, 18).getTime() }),
+      session(4, { recorded: firstDay, demo: true }),
+      session(5, { recorded: lastDay, reviewOnly: true }),
+      session(6, { recorded: new Date(2025, 11, 18).getTime() }),
     ]),
   )
-  const report = weekReport(weeks, monday)!
+  const report = monthReport(months, firstDay)!
   assert.equal(report.rows.length, 2)
   assert.deepEqual(
     report.readings.find((r) => r.label === 'Accuracy'),
     { label: 'Accuracy', value: '33%', before: '100%', change: '-67 pt' },
   )
-  assert.equal(weekReport(weeks, prior)?.compared, false)
-  assert.equal(weekReport(weeks, prior)?.readings[0].change, '—')
-  const text = reportText(report, 'Practice range')
-  assert.match(text, /Practice range/)
-  assert.match(text, /2\.mp4/)
-  assert.match(text, /3\.mp4/)
-  assert.doesNotMatch(text, /[1456]\.mp4/)
+  assert.equal(monthReport(months, prior)?.compared, false)
+  assert.equal(monthReport(months, prior)?.readings[0].change, '—')
+  assert.deepEqual(
+    report.rows.map((r) => r.session.name),
+    ['2.mp4', '3.mp4'],
+  )
 })
 test('personal bests skip short clips, ignored flicks and unavailable path measurements', () => {
   const hand = flick(5, {
@@ -58,7 +57,7 @@ test('personal bests skip short clips, ignored flicks and unavailable path measu
     best.map((b) => b.row.session.name),
     ['2.mp4', '3.mp4', '3.mp4'],
   )
-  const report = weekReport(calendarWeeks([rows[1]]), weekStart(rows[1].session.date))!
+  const report = monthReport(calendarMonths([rows[1]]), monthStart(rows[1].session.date))!
   assert.equal(report.readings.find((r) => r.label === 'Smoothness')?.value, '—')
   assert.deepEqual(personalBests(rows, 12), [])
 })

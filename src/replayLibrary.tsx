@@ -1,7 +1,9 @@
 import { feedbackModel } from './feedback'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colors, fingerprint, labels, playedAt, recordingTypes, sens, shortDate } from './data'
-import { estimateHead } from './trace'
+import { colors, labels, playedAt, sens, shortDate } from './data'
+import { Reconnect } from './reconnect'
+import { shotHead } from './duelLogic'
+import { presentedTime } from './replayStudio'
 import { CustomCrosshair } from './tools'
 import {
   beforeAfter,
@@ -30,44 +32,6 @@ interface Props {
   open: (session: Session, event: AimEvent) => void
   getFile: (session: Session) => File | undefined
   attach: (session: Session, file: File) => void
-}
-
-function Reconnect({ session, attach }: Pick<Props, 'attach'> & { session: Session }) {
-  const [error, warn] = useState('')
-  const [busy, check] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
-  return (
-    <div className="reconnect">
-      <label className="btn">
-        {busy ? 'Checking file…' : 'Choose recording'}
-        <input
-          ref={input}
-          className="hidden"
-          type="file"
-          accept={recordingTypes}
-          disabled={busy}
-          aria-label={'Choose original ' + session.name}
-          onChange={async (e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            if (!file) return
-            check(true)
-            warn('')
-            try {
-              const matches = (await fingerprint(file)) === session.id
-              if (!matches) warn('That file does not match this recording.')
-              else if (input.current) attach(session, file)
-            } catch {
-              warn('Could not read the file. Choose the original recording again.')
-            } finally {
-              check(false)
-            }
-          }}
-        />
-      </label>
-      {error && <p role="alert">{error}</p>}
-    </div>
-  )
 }
 
 function ReelBuilder({
@@ -226,11 +190,11 @@ function ReelBuilder({
           </div>
           {missing.length > 0 && (
             <>
-              <p>Reattach the originals below to include these moments.</p>
+              <p>Choose the original recordings for the selected clips.</p>
               {missing.map((row) => (
                 <div key={row.id} className="browseActions">
                   <span>{row.name}</span>
-                  <Reconnect session={row} attach={attach} />
+                  <Reconnect session={row} attach={(file) => attach(row, file)} />
                 </div>
               ))}
             </>
@@ -265,10 +229,7 @@ function ReelBuilder({
               </>
             )}
           </div>
-          <small>
-            Rendered on this device with head markers where available. Names and chat in the footage stay
-            visible.
-          </small>
+          <small>Local export includes available markers. Names and chat stay visible.</small>
           {message && <small role="status">{message}</small>}
           {error && <p role="alert">{error}</p>}
         </>
@@ -343,26 +304,27 @@ function Film({
     player.addEventListener('seeking', reset)
     let id = 0
     function frame(_now: number, metadata: VideoFrameCallbackMetadata) {
-      display(metadata.mediaTime - origin)
+      if (!player.seeking) display(metadata.mediaTime - origin)
       id = player.requestVideoFrameCallback(frame)
     }
-    function fallback() {
-      display(player.currentTime - origin)
+    function capture() {
+      if (!player.seeking) display(presentedTime(player, origin))
     }
+    function fallback() {
+      if (!player.paused && !player.seeking) display(player.currentTime - origin)
+    }
+    player.addEventListener('seeked', capture)
     const native = typeof player.requestVideoFrameCallback === 'function'
     if (native) id = player.requestVideoFrameCallback(frame)
-    else {
-      player.addEventListener('timeupdate', fallback)
-      player.addEventListener('seeked', fallback)
-    }
+    else player.addEventListener('timeupdate', fallback)
     return () => {
       if (native) player.cancelVideoFrameCallback(id)
       player.removeEventListener('seeking', reset)
       player.removeEventListener('timeupdate', fallback)
-      player.removeEventListener('seeked', fallback)
+      player.removeEventListener('seeked', capture)
     }
   }, [s.timeOrigin])
-  const head = markers && time !== undefined ? estimateHead(event, time) : undefined
+  const head = markers && time !== undefined ? shotHead(event, time) : undefined
   return (
     <div className="screen" style={{ aspectRatio: ratio }}>
       <div className="scene">
@@ -378,7 +340,7 @@ function Film({
             if (video.videoHeight) setRatio(video.videoWidth / video.videoHeight)
           }}
         />
-        {head && !(head.interpolated && event.added) && (
+        {head && (
           <span
             className={'marker' + (head.interpolated ? ' estimated' : '')}
             style={{
@@ -680,16 +642,15 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
         )}
         {!a ? (
           <p>
-            Choose two flicks to watch side by side.{' '}
-            {pair
-              ? 'Before and after pairs two settings by direction and starting distance, regardless of the outcome.'
-              : 'To unlock before and after, record similar flicks at a second sensitivity with the same setup.'}
+            Choose two flicks to watch side by side.
+            {pair &&
+              ' Before and after matches direction and starting distance across two sensitivities.'}
           </p>
         ) : !b ? (
           <>
             <ClipInfo row={a} />
             <div className="browseActions">
-              <p>Choose another flick below. Your first selection stays in place when you filter.</p>
+              <p>Choose a second flick. Filters keep your first selection.</p>
               {match && (
                 <button className="smallBtn" onClick={() => choose(match.id)}>
                   Find similar at another sensitivity
@@ -701,7 +662,7 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           <PairPlayer key={a.id + '|' + b.id} a={a} b={b} first={first} second={second} />
         ) : (
           <>
-            <p>Reselect the original recordings to play these flicks. Only the analysis was saved.</p>
+            <p>Choose the original files for playback.</p>
             <div className="replayDuo">
               {[a, b].map((row, i) => (
                 <div key={row.id}>
@@ -711,7 +672,7 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
                   ) : i > 0 && row.session.id === a.session.id ? (
                     <p>Uses the same recording</p>
                   ) : (
-                    <Reconnect session={row.session} attach={attach} />
+                    <Reconnect session={row.session} attach={(file) => attach(row.session, file)} />
                   )}
                 </div>
               ))}
@@ -726,8 +687,8 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           review
         </summary>
         <p>
-          Open a flick in Replays to change its label or correction. Labels for rejected tracks are in
-          the recording’s Detection audit. Clear a label to remove that example from future scans.
+          Edit labels in Replays or check rejected tracks in Detection audit. Clear a label to stop using
+          that example.
         </p>
         <div className="browseActions">
           <button
@@ -761,9 +722,9 @@ export function ReplayLibrary({ history, open, getFile, attach }: Props) {
           {learning.counts.map(({ color, examples }) => examples + ' ' + color).join(' / ')}
         </p>
         <p>
-          Each scan rebuilds a small pattern library from up to 256 labeled shapes per color. A close
-          enemy match protects a flick. One exact or two similar rejected shapes put it in review. Sample
-          and review-only clips never teach this filter.
+          Scans use up to 256 labeled shapes per color. Confirmed enemies protect close matches. One
+          exact or two similar rejections flag a target for review. Sample and review-only clips stay
+          out.
         </p>
       </details>
       <div className="libraryFilters" onChangeCapture={() => go(0)}>

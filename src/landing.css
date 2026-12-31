@@ -391,161 +391,11 @@ main.startPage {
   border-color: var(--lime);
   color: var(--lime);
 }
-/* The playback strip follows one measured movement. */
-.breakdown {
-  background: #101012;
-  padding: clamp(68px, 7.4vw, 122px) 0;
-}
 .landing h2 {
   font-size: clamp(40px, 4vw, 60px);
   font-weight: 615;
   line-height: 1.08;
   letter-spacing: -0.055em;
-}
-.exampleBar,
-.examples,
-.examples button,
-.browse,
-.sampleTrack {
-  display: flex;
-  align-items: center;
-}
-.exampleBar {
-  justify-content: space-between;
-  gap: 26px;
-  margin-bottom: clamp(30px, 3.4vw, 53px);
-}
-.examples {
-  padding: 4px;
-  border-bottom: 1px solid #ffffff30;
-  gap: 2px;
-}
-.examples button {
-  color: #c6c6cb;
-  font-size: 14px;
-  letter-spacing: -0.018em;
-  font-weight: 500;
-  gap: 8px;
-  padding: 12px 18px;
-}
-.examples button:hover {
-  color: white;
-}
-.examples button[aria-pressed='true'] {
-  box-shadow: 0 5px var(--lime);
-  color: white;
-}
-.examples i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-.illustration {
-  display: grid;
-  grid-template-columns: minmax(0, 1.78fr) minmax(325px, 1fr);
-  gap: 6.6%;
-  align-items: center;
-}
-.pathDemo {
-  background: black;
-  border: 1px solid #ffffff20;
-  overflow: hidden;
-  position: relative;
-}
-.aimCanvas {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-}
-.sampleTrack {
-  height: 54px;
-  gap: 14px;
-  padding: 0 21px 0 10px;
-  border-top: 1px solid #ffffff1a;
-}
-.sampleTrack button,
-.browse button {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-}
-.sampleTrack button:hover {
-  color: var(--lime);
-}
-.sampleTrack input[type='range'] {
-  cursor: pointer;
-  flex: 1;
-  min-width: 0;
-  height: 4px;
-  accent-color: var(--lime);
-  border: 0;
-}
-.sampleTrack span {
-  font:
-    500 12px Plex,
-    monospace;
-  min-width: 6ch;
-  text-align: right;
-  color: #c6c6ca;
-}
-.explain h3 {
-  font-size: clamp(30px, 2.7vw, 40px);
-  letter-spacing: -0.05em;
-  font-weight: 590;
-}
-.explain p {
-  margin: 14px 0 0;
-  max-width: 39ch;
-  font-size: clamp(16px, 1.28vw, 19px);
-  line-height: 1.45;
-  color: #aeaeb5;
-  letter-spacing: -0.017em;
-  text-wrap: pretty;
-}
-.explain dl,
-.explain dl div {
-  display: flex;
-}
-.explain dl {
-  margin: 30px 0;
-  gap: clamp(38px, 4.25vw, 68px);
-  padding-top: 25px;
-  border-top: 1px solid #ffffff20;
-}
-.explain dl div {
-  flex-direction: column;
-  gap: 6px;
-}
-.explain dt {
-  font-size: 14px;
-  color: #a3a3aa;
-}
-.explain dd {
-  font-size: clamp(25px, 2.25vw, 34px);
-  font-weight: 550;
-  letter-spacing: -0.04em;
-  margin: 0;
-}
-.explain dd span {
-  font-size: 0.68em;
-}
-.browse {
-  gap: 18px;
-  font-size: 13px;
-  color: #d1d1d7;
-  font-variant-numeric: tabular-nums;
-}
-.browse button {
-  background: #2b2b2e;
-  border-radius: 50%;
-}
-.browse button:hover {
-  background: #424246;
-}
-.browse span {
-  min-width: 13ch;
-  text-align: center;
 }
 .entry {
   padding: clamp(48px, 5vw, 80px) 0 66px;
@@ -757,10 +607,6 @@ main.startPage {
   .front .siteNav {
     gap: 24px;
   }
-  .illustration {
-    gap: 5%;
-    grid-template-columns: minmax(0, 1.6fr) 1fr;
-  }
   .mouseSetup button {
     font-size: 20px;
   }
@@ -814,14 +660,6 @@ main.startPage {
   .measure {
     margin-top: 12px;
   }
-  .explain dl {
-    margin: 20px 0;
-    padding-top: 18px;
-  }
-  .examples button {
-    font-size: 13px;
-    padding: 11px 14px;
-  }
 }
 @media (max-width: 860px) {
   :root {
@@ -867,29 +705,6 @@ main.startPage {
   }
   .sessionTipText {
     max-width: none;
-  }
-  .exampleBar {
-    align-items: start;
-    flex-direction: column;
-    gap: 22px;
-  }
-  .illustration {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-  .explain {
-    position: relative;
-  }
-  .explain .browse {
-    position: absolute;
-    right: 0;
-    top: 0;
-  }
-  .explain p {
-    max-width: 54ch;
-  }
-  .explain dl {
-    margin-bottom: 0;
   }
 }
 @media (max-width: 680px) {
@@ -959,31 +774,8 @@ main.startPage {
   .landing h2 {
     font-size: 36px;
   }
-  .breakdown,
   .entry:not(:has(.busy, .report)) {
     padding-block: 54px;
-  }
-  .explain .browse {
-    position: static;
-    margin-top: 25px;
-  }
-  .sampleTrack {
-    height: 50px;
-    padding-right: 16px;
-    gap: 9px;
-  }
-
-  .examples {
-    justify-content: space-between;
-    width: 100%;
-    max-width: 405px;
-  }
-  .examples button {
-    font-size: clamp(12px, 3.3vw, 14px);
-    padding: 11px 0;
-    justify-content: center;
-    flex: 1;
-    gap: 6px;
   }
   .siteFooter {
     font-size: 13px;
@@ -1082,9 +874,6 @@ main.startPage {
   }
   .warmup legend {
     font-size: 12px;
-  }
-  .examples button {
-    font-size: 11px;
   }
   .mouseSetup button {
     font-size: 15px;

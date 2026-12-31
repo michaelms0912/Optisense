@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { aimProfile } from '../src/analysis'
-import { readDashboard, visibleWidgets } from '../src/dashboardLayout'
+import { readDashboard } from '../src/dashboardLayout'
 import { warmupPlan } from '../src/insightLogic'
 import { compare, fatigueTimeline, recommend, summarize } from '../src/optimizer'
 import { trialResult } from '../src/trial'
@@ -49,7 +48,7 @@ test('training priority changes repeated comparisons and guided tests on the sam
   assert.equal(summarize(history[0].events).score, original)
 })
 
-test('the profile uses included flicks at one setup and only earlier runs for the baseline', () => {
+test('comparison counts included flicks once and separates other setups and sample clips', () => {
   const current = session(4, { events: [...run(15), flick(95, { ignored: true })] })
   current.events[0].feedback = 'enemy'
   const history = [
@@ -62,16 +61,12 @@ test('the profile uses included flicks at one setup and only earlier runs for th
     session(7, { sensitivity: 0.4 }),
     session(8, { dpi: 1200 }),
   ]
-  const profile = aimProfile({ session: current, history })!
-  assert.equal(profile.count, 80)
-  assert.equal(profile.clips, 4)
-  assert.equal(profile.reviewed, 1)
-  assert.equal(profile.delta, 25)
-  assert.equal(profile.focus?.name, 'Horizontal flicks')
-  assert.equal(aimProfile({ session: current, history: [] })!.focus, undefined)
-  for (const flags of [{ demo: true }, { reviewOnly: true }]) {
-    assert.equal(aimProfile({ session: { ...current, ...flags }, history }), undefined)
-  }
+  const rows = compare(current, history)
+  assert.equal(rows.length, 2)
+  const row = rows.find((r) => r.sensitivity === current.sensitivity)!
+  assert.equal(row.count, 80)
+  assert.equal(row.fullRuns, 4)
+  assert.deepEqual(compare({ ...current, reviewOnly: true }, history), [])
 })
 
 test('warm-up duration needs a repeated lead, including a real zero-minute group', () => {
@@ -120,7 +115,7 @@ test('timeline follows recorded times and shares fatigue thresholds with coachin
   assert.equal(fatigueTimeline(session(1, { events: run(40, 200, 40) })).signal, false)
 })
 
-test('dashboard preferences recover from invalid values and keep review-only sections separate', () => {
+test('old layout settings do not override valid training preferences', () => {
   const defaults = readDashboard(null)
   assert.deepEqual(readDashboard('broken'), defaults)
   const prefs = readDashboard(
@@ -131,13 +126,12 @@ test('dashboard preferences recover from invalid values and keep review-only sec
       priority: 'constructor',
     }),
   )
-  assert.equal(prefs.order[0], 'profile')
-  assert.equal(prefs.order.length, defaults.order.length)
-  assert.deepEqual(prefs.hidden, ['trend'])
   assert.equal(prefs.lock, undefined)
   assert.equal(prefs.priority, 'Balanced')
-  assert.ok(!visibleWidgets(prefs, true).includes('profile'))
-  assert.ok(!visibleWidgets(prefs, true).includes('warmup'))
+  assert.ok(!('hidden' in prefs))
   const lock = { sensitivity: 0.32, dpi: 800 }
-  assert.deepEqual(readDashboard(JSON.stringify({ lock })).lock, lock)
+  assert.deepEqual(
+    readDashboard(JSON.stringify({ lock, priority: 'Control', beginner: true, order: [] })),
+    { lock, priority: 'Control' },
+  )
 })

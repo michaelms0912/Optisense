@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
@@ -11,7 +11,7 @@ import { serve } from './serve.mjs'
 const scratch = mkdtempSync(join(tmpdir(), 'optisense-features-'))
 const first = join(scratch, 'first.mp4')
 const second = join(scratch, 'Bind-Sova.mp4')
-const site = await serve('dist-web')
+const site = await serve(process.env.OPTISENSE_WEB_DIR || 'dist-web')
 let browser, page
 try {
   execFileSync('python3', ['tests/fixture.py', first])
@@ -32,9 +32,6 @@ try {
     'veryfast',
     second,
   ])
-  // Keep the report independent of a local week boundary during encoding.
-  const recorded = new Date()
-  for (const clip of [first, second]) utimesSync(clip, recorded, recorded)
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' })
   page = await browser.newPage({ viewport: { width: 1440, height: 930 } })
   page.setDefaultTimeout(35000)
@@ -119,15 +116,15 @@ try {
   }
   await click('Tools')
   assert.equal(await button('Peach').getAttribute('aria-pressed'), 'true')
-  await label('Starting sensitivity').fill('0.22')
-  await label('New DPI').fill('1600')
-  const output = page.locator('.converted output')
-  assert.equal(await output.innerText(), '0.35')
-  await click('Swap games')
-  assert.equal(await output.innerText(), '0.22')
-  await label('New DPI').fill('0')
-  await page.getByText(/Enter whole DPI/).waitFor()
-  await label('New DPI').fill('800')
+  const pad = page.locator('.deskFit')
+  await pad.getByText(/Current setup.*0.320.*800 DPI/).waitFor()
+  await label('Pad width (cm)').fill('36')
+  assert.equal(await label('Usable pad width (cm)').inputValue(), '36')
+  await label('Mouse width (cm)').fill('36')
+  await pad.getByText('The usable pad must be wider than the mouse.').waitFor()
+  assert.equal(await button('Save measurements').isDisabled(), true)
+  await click('Reset measurements')
+  await pad.getByText(/cm short/).waitFor()
   await click('Ice')
   assert.equal(
     await page.locator('.accentPreview .mouseLight').evaluate((el) => getComputedStyle(el).floodColor),
@@ -148,7 +145,7 @@ try {
   assert.equal(await label('Line length').inputValue(), '16')
   await click('Close')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  console.log('  mouse lighting, converter, invalid input, persisted accent and crosshair')
+  console.log('  mouse lighting, pad measurements, invalid input, persisted accent and crosshair')
 
   const details = {
     Map: 'Pearl',
@@ -185,15 +182,14 @@ try {
   await click('Progress')
   await layouts()
   await page.locator('.recordLine').first().waitFor()
-  const [file] = await Promise.all([page.waitForEvent('download'), click('Download report')])
-  const report = readFileSync(await file.path(), 'utf8')
-  assert.match(report, /Weekly report/)
-  assert.match(report, /Bind-Sova\.mp4/)
-  assert.match(report, /Included flicks\t18\t/)
   await page.locator('.recordLine').first().click()
   await text('12 flicks')
-  console.log('  weekly report download and personal best link')
+  await click('Tools')
+  await pad.getByText(/Open clip.*0.280.*800 DPI/).waitFor()
+  await click('Close')
+  console.log('  personal best opens the measured clip and its setup')
 
+  await click('Replays')
   await click('Library')
   const search = label('Search replay library')
   const rows = page.locator('.replayLibrary tbody tr')
@@ -249,6 +245,7 @@ try {
 
   const excluded = async () => {
     await click('Dashboard')
+    await click('Replays')
     await click('Library')
     await label('Review status').selectOption('excluded')
     await search.fill('ability')

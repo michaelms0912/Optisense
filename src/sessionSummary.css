@@ -180,9 +180,6 @@ dialog:has(.scoreMath) {
   }
 }
 @media (max-width: 530px) {
-  .overviewToolbar > .cardtitle {
-    gap: 4px 12px;
-  }
   .scoreButton span {
     margin-left: 7px;
   }

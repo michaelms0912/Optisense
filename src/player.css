@@ -301,27 +301,6 @@ main:not(.startPage) {
       font-size: 13px;
     }
   }
-  .overviewToolbar > .cardtitle {
-    gap: 6px 16px;
-    flex-wrap: wrap;
-  }
-  .overviewToolbar > p {
-    font-size: 13px;
-    margin: 10px 0;
-  }
-  .modeToggle {
-    display: flex;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    button {
-      font-size: 13px;
-      padding: 8px 12px;
-    }
-    button[aria-pressed='true'] {
-      color: var(--lime);
-      background: color-mix(in srgb, var(--lime) 9%, transparent);
-    }
-  }
   @media (max-width: 760px) {
     .playerSplit,
     .testedBand,
@@ -382,7 +361,7 @@ main:not(.startPage) {
   cursor: ew-resize;
   margin: 16px 0 4px;
 }
-#example:focus {
+#why:focus {
   outline: none;
 }
 @media (max-width: 970px) {

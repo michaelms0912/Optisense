@@ -1,4 +1,4 @@
-import { driftSpike, markedHead, startHead, type estimatedShots } from './duelLogic'
+import { driftSpike, markedHead, originalTargetUntil, startHead, type estimatedShots } from './duelLogic'
 import { MIN_SPRAY, readSpray, type spraySets } from './spray'
 import type { ReviewTarget, HeadSample } from './types'
 
@@ -24,9 +24,7 @@ export function explainDuel(
   const possible = estimates.find((r) => r.target === event)?.duel.shots[0]
   const shot = manual ?? possible
   const head = shot && (shot.head || event.trace?.length) ? markedHead(event, shot) : undefined
-  const end = event.duel?.end?.time ?? Infinity
-  const transfer = event.duel?.shots?.find((s) => s.kind === 'Transfer')?.time ?? Infinity
-  const limit = Math.min(end, transfer - 0.001)
+  const limit = originalTargetUntil(event)
   const flick = 'outcome' in event && event.time <= limit ? event : undefined
   const offset = (p: HeadSample) => Math.hypot(p.x - 0.5, (p.y - 0.5) / aspect) / p.radius
   const shotError = head && head.radius > 0 && shot && shot.time <= limit ? offset(head) : undefined
@@ -128,7 +126,7 @@ export function explainDuel(
       })
   }
   const spike = driftSpike(event, aspect)
-  if (spike && spike.time <= limit)
+  if (spike)
     findings.push({
       title: 'Drift after landing',
       evidence: 'The gap grew by ' + spike.rise.toFixed(1) + ' head radii.',

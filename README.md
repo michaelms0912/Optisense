@@ -22,19 +22,19 @@ The experimental Windows 10/11 x64 launcher is unsigned and needs a current inst
 
 Choose **Inspect a real flick** on the homepage to jump directly to the measured landing in the match sample. Drag the frame slider to follow the approach. The comparison starts only on request.
 
-Under **Check the ring** on the homepage, select **Start comparison**. Drag the divider to compare the original recording with the head estimate and a magnified view. Pick a timestamp or use the arrows to step through measured frames. Scrolling leaves your frame and divider in place. **End comparison** returns to the still image.
+To start at the beginning, select **Why Optisense** and press **Start comparison**. Drag the divider to compare the original recording with the head estimate and a magnified view. Pick a timestamp or use the arrows to step through measured frames. Scrolling leaves your frame and divider in place. **End comparison** returns to the still image.
 
 Select **Try a sample** to open an 11-second Valorant recording in **Duels**. Play it in slow motion or select a time in the clip index to inspect the head estimate. The sample has one scored flick and three other encounters. Its mouse settings are examples. Sample edits stay out of your history and your sensitivity results.
 
-**Flick breakdown** on the homepage uses a separate practice drill with 36 scripted flicks. Choose an outcome or step through the flicks with the arrows. Play at one-fifth speed or drag the slider to see the crosshair position at a particular time. The dashed ring shows the estimated head area. The head illustration stays fixed so you can compare the paths.
+**Replays** groups the current clip’s **Flicks** and **Duels** with the cross-session **Library**. The recording picker switches clips without leaving the current view.
 
-The dashboard draws charts as they come into view. Turn on reduced motion in your device settings to show results immediately and keep the sample paused until you press play.
+The dashboard draws charts as they come into view. Turn on reduced motion in your device settings to skip the animations.
 
 Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. The website opens on the homepage every time. If you have saved recordings, select **Dashboard** to open your latest session. Select the Optisense logo to return to the homepage.
 
 Select the ruler under the mouse to switch between effective DPI and the distance in centimeters for a full turn. Choose the DPI or sensitivity label to edit the settings. The color swatches and **Tools → Dashboard accent** change the mouse lighting and dashboard together. Your choice stays on this device. Flick outcomes and head markers keep their own colors.
 
-Hover over a heatmap point or use the arrows below the chart to inspect a flick. The line follows the crosshair relative to the head up to the first stop. If the trace is missing or interrupted, only the landing appears. Select a point or use **Replay** to open the recording. Choose **Replays** to browse the list. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
+Hover over a heatmap point to inspect a flick. With multiple flicks, you can filter the map and use the arrows below the chart. The line follows the crosshair relative to the head up to the first stop. If the trace is missing or interrupted, only the landing appears. Select a point or use **Replay** to open the recording. Choose **Replays** to browse the list. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
 - A solid green ring marks a head position estimated from the outline in that frame. The crosshair shows screen center.
 - A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track or across a gap longer than 75 ms.
@@ -82,7 +82,7 @@ When the first shot has a tracked head, **Ammo estimates** groups counter drops 
 
 1. Pause on the first shot. Check the ring or click the head to set it yourself, then choose **Mark first bullet**. For each later shot, choose Burst, Spray or Transfer and select **Add shot**. Place the ring on the new target for a transfer.
 2. Mark a kill or whiff on the result frame. **Fast kills** shows kills within 250 ms of the marked first bullet. **Drift spikes** jumps to sustained increases of more than 1.5 head radii in the crosshair-to-head gap within 350 ms of a landing or closest approach.
-3. Tag **Swing** when you cleared an angle or **Hold** when you waited for a peek. Under **Reaction time**, mark the first frame showing the enemy and the start of your aim movement to replace the estimate in the table. The median and 90th percentile (p90) use only available timings.
+3. Tag **Swing** when you cleared an angle or **Hold** when you waited for a peek. Under **Reaction time**, mark the first frame showing the enemy and the start of your aim movement to replace the estimate in the table, coaching checks and CSV export. The median and 90th percentile (p90) use only available timings.
 4. Tag the terrain and filter **Head level by angle** to compare level ground, stairs, ramps and elevation changes. The grid shows where the target appeared on screen and how high you aimed at flick start or first detection. Select a count to cycle through those frames. **Blind spots** flags a direction after two flicks take at least 35 ms and 25% longer than the clip median for a similar distance, with at least five samples in that distance group.
 
 **First bullet vs. spray** compares the share of marked shots with the crosshair inside the ring and the median vertical offset in head radii. Positive values mean high aim. Shots without a ring contribute timing only. Recoil and target movement can both change alignment. The recording alone cannot confirm a hit.
@@ -121,7 +121,7 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 Start in **Overview**. The next step depends on the clip. If there isn’t enough evidence to check whether you tend to overshoot or stop short, you’ll see how many more flicks to record and which directions to include. **Reuse these settings** copies the setup into a new import. Rate your warm-up separately for the new recording.
 
-**See breakdown** shows how accuracy, control, speed and timing consistency contributed to your score. The thin marks compare your points with the last earlier recording at the same sensitivity and setup. Each clip needs at least 15 included flicks for that comparison. A score reflects where your aim stopped. It can’t confirm a hit.
+**See breakdown** shows how accuracy, control, speed and timing consistency contributed to your score. Timing consistency requires at least two flicks and control requires a measured path. The remaining factors share any unused weight. The thin marks compare your points with the last earlier recording at the same sensitivity and setup. Each clip needs at least 15 included flicks for that comparison. A score reflects where your aim stopped. It can’t confirm a hit.
 
 Choose **History → Show → Needs review** to find unfinished reviews across recordings. Open the flagged flicks and check the ring against each target. Choose **Confirm enemy** to include a flick or label the object to keep it excluded. You can skip a frame and return to it, or undo the last decision during review. After reopening the site, choose the original video to see the footage again.
 
@@ -133,7 +133,7 @@ Press **?** or choose **Guide** to search for help. Try “no enemies” if a sc
 
 ## Follow your progress
 
-Choose **Beginner** for a short summary or **Advanced** to restore your saved layout. Expand a row in **Aim breakdown** for an explanation. Use **Tools** to pick a custom accent or compare your scores with the mouse travel needed for a comfortable turn.
+In **Overview**, expand a row in **Aim breakdown** for an explanation. Use **Tools** to pick a custom accent or compare your scores with the mouse travel needed for a comfortable turn.
 
 **Progress → Aim fingerprint** compares matching recordings at a selected setup. Select a metric and drag the two sliders to compare one period with the preceding runs. Pressure uses only tagged flicks. Spray alignment uses the longest continuous section of each measured spray, with marked sprays taking precedence over ammo estimates.
 
@@ -143,30 +143,30 @@ Choose **Beginner** for a short summary or **Advanced** to restore your saved la
 
 Choose a 5, 10, 15 or 30 minute routine in **Practice**. Starting the timer or checking the first drill sets the baseline on this device. Save the final fifth for a retest. The first new recording with matching settings and at least five included flicks is compared with that baseline. It must have been recorded and imported after you started.
 
-**Customize dashboard** lets you move and hide overview sections on this device. The personal aim profile compares recorded skills at the same sensitivity. The fatigue timeline shows how the first, middle and final thirds of your flicks compare. The warm-up optimizer groups matching runs by warm-up minutes. Each duration needs at least two runs of 15 or more included flicks and 40 total. A lead of five accuracy points prompts another test when the available playing-time data is comparable.
+Expand **Session trend, distance and fatigue** to compare the first, middle and final thirds of your flicks. In **Optimizer → Warm-up and fatigue**, select **Warm-up duration** to compare matching runs by warm-up minutes. Each duration needs at least two runs of 15 or more included flicks and 40 total. A lead of five accuracy points prompts another test when the available playing-time data is comparable.
 
 **How warmed up were you?** Give a recording a rating from 1 (cold) to 10 (fully warmed up), or leave it blank. In a batch, set the rating beside each filename. To change or clear it later, choose **History → Edit**. You don't need to reattach the recording.
 
 In **Progress**, compare flick accuracy at each warm-up rating. Each included flick counts once. Choose the same game mode and compare similar drills, since different targets and settings can change the result. Your rating leaves the score unchanged. A cold start or a repeated drop under similar conditions can prompt a retest before a sensitivity change. Open **Clip details** to add warm-up minutes and minutes played before the clip.
 
-Use the **Progress** calendar to open a day's recordings and compare accuracy, timing consistency or warm-up across days. Map patterns combine measured starting angles with your terrain and engagement tags. The monthly SVG report includes aggregate results only. The weekly text report includes recording names. Review-only clips and the sample are left out.
+Use the **Progress** calendar to open a day's recordings and compare accuracy, timing consistency or warm-up across days. Map patterns combine measured starting angles with your terrain and engagement tags. Monthly results compare consecutive calendar months when both contain recordings. Review-only clips and the sample are left out.
 
-In **Practice**, Aim DNA shows how your flicks vary by direction and movement. Use the weekly training plan to work on a weakness and compare your latest performance with up to five earlier comparable recordings. Enter warm-up times and ratings to see which routines have worked for you.
+**Practice** shows skills with measurements from the selected clip. Open a drill to review the flicks behind its score. Repeated directional misses can guide which movement you practice.
 
 Search **History** by filename, map or agent. Filter by game mode, sensitivity or review status and sort by recording date, accuracy or score. Backups still include all sessions and CSV exports include every flick. Restoring adds missing sessions and keeps the newest copy of those you already have.
 
 ## Review and practice
 
 - **Clip details** accepts map and agent names. Blank fields on import use names in the filename or a strong match between the current HUD and a labelled recording. Check guesses in **History → Edit**. Rotating minimaps, HUD changes and ambiguous matches can leave fields blank.
-- The preview checks resolution, frame rate and lighting. **Skip downtime** leaves out nearly blank or frozen frames, likely replay screens and long HUD disappearances. It preserves the video and timeline. Turn it off to scan unusual footage. Remaining time is estimated per recording.
+- The preview checks resolution, frame rate and lighting. **Scan options → Skip downtime** leaves out nearly blank or frozen frames, likely replay screens and long HUD disappearances. It preserves the video and timeline. Turn it off to scan unusual footage. Remaining time is estimated per recording.
 - **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability, fallen agent or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
 - **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity. **Correction history** shows the latest edits and labels per flick, the number of personal examples and matches awaiting review. Changing a label affects future scans. Demo and review-only sessions stay separate.
-- **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The checklist lasts for the current tab.
+- **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The timer and checklist are saved on this device.
 - **Optimizer** plots accuracy, score, smoothness and flick time. Select a setting to see the recordings behind it. The optimizer checks performance across days and compares similar movements or starting distances when available. One poor run or frequent changes can prompt a retest.
 - After repeated trials at three comparable settings no more than 20% apart from their neighbors, use the slider to estimate results between them. The band reflects variation across runs and the error when estimating the middle setting. Only measurements count toward recommendations.
-- **Progress** lists personal bests and offers a downloadable weekly report. Weeks begin on Monday in your local time zone.
+- **Progress** links each personal best to its recording and groups clips by local recording date.
 - **Tools → Detector benchmark** runs the current detector on the included match and practice recordings. Check head precision, recall and flick counts, then download the results. See [test data and limitations](docs/validation.md#match-recording-and-flick-timing).
-- **Tools** includes a sensitivity converter, mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
+- **Tools** includes mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
 
 When you choose a recording already in History, **Open saved results** reattaches the file without another scan. **Scan options → Check for updates** compares the detector build identifier with the website. Reload to use a new release. Saved sessions keep their previous results. The standalone build bundles its detector and works offline.
 
@@ -217,7 +217,7 @@ npm run test:benchmark  # rerun the detector in the built website
 
 Pushing to `main` tests and publishes the website with [GitHub Actions](.github/workflows/deploy.yml). In the repository's **Settings → Pages**, the source must be **GitHub Actions**. [Set up accounts](docs/accounts.md) to turn on sign-in and to test it locally.
 
-The browser tests use Python 3, FFmpeg with libx264, FFprobe and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing either clip or the detector, run `node tools/sample-events.mjs` to refresh the match markers and the practice charts. The sample opens with these measurements so visitors can review it without running the video scanner.
+The browser tests use Python 3, FFmpeg with libx264, FFprobe and Chromium with H.264 support. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. They generate a 720p60 clip and serve the production files on a temporary loopback port. The match sample in `src/sample.mp4` is a silent 1080p60 encode of the supplied recording. The synthetic practice drill in `tests/drill.mp4` can be regenerated with Pillow and `python3 tests/sample.py tests/drill.mp4`. After changing the match or the detector, run `node tools/sample-events.mjs` to refresh the match markers. The sample opens with these measurements so visitors can review it without running the video scanner.
 
 `npm run build` produces a self-contained `dist/index.html` that cannot use the network and has no accounts. See [Windows build instructions](desktop/README.md) for packaging. Bundled library and font notices are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and in **Guide**.
 

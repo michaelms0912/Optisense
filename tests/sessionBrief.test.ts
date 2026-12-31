@@ -115,7 +115,20 @@ test('the score explanation and ranking use exactly the same measured points', (
     assert.ok(Math.abs(earned - performanceScore(events)) < 1e-8)
     assert.equal(Math.round(earned), summarize(events).score)
   }
-  assert.equal(scoreBreakdown([flick(1, { smoothness: null, jitter: null })]).denominator, 80)
+  assert.equal(scoreBreakdown([flick(1, { smoothness: null, jitter: null })]).denominator, 65)
+  const one = scoreBreakdown([flick(1, { outcome: 'over', flickMs: 450 })])
+  assert.equal(one.values.consistency, null)
+  assert.equal(one.denominator, 85)
+  assert.equal(scoreBreakdown([flick(1), flick(2)]).values.consistency, 100)
+  for (const priority of Object.keys(priorities) as (keyof typeof priorities)[]) {
+    assert.equal(
+      performanceScore(
+        [flick(1, { smoothness: null, jitter: null, outcome: 'under', flickMs: 450 })],
+        priority,
+      ),
+      0,
+    )
+  }
   assert.equal(performanceScore([]), 0)
 })
 test('guide search ranks headings, indexes formatted terms and leaves notices out', () => {

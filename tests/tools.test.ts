@@ -1,38 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cm360, defaults } from '../src/data'
-import {
-  accentColor,
-  convertSensitivity,
-  padFit,
-  readAppearance,
-  standardSight,
-  yaw,
-  type Game,
-} from '../src/toolModel'
+import { accentColor, padFit, readAppearance, standardSight } from '../src/toolModel'
 
-test('FPS conversion preserves horizontal turn distance when changing game and DPI', () => {
-  for (const game of Object.keys(yaw) as Game[]) {
-    const converted = convertSensitivity('Valorant', defaults.sensitivity, defaults.dpi, game, 1600)!
-    assert.ok(Math.abs(converted.cm - cm360(defaults)) < 1e-10)
-    const back = convertSensitivity(game, converted.value, 1600, 'Valorant', defaults.dpi)!
-    assert.ok(Math.abs(back.value - defaults.sensitivity) < 1e-10)
-  }
-  assert.ok(
-    Math.abs(convertSensitivity('Valorant', 0.32, 800, 'Counter-Strike 2', 800)!.value - 1.01818182) <
-      1e-8,
-  )
-  assert.equal(convertSensitivity('Valorant', 0.32, 800, 'Valorant', 1600)!.value, 0.16)
-  assert.ok(Math.abs(convertSensitivity('Overwatch 2', 10, 800, 'Apex Legends', 800)!.value - 3) < 1e-8)
-})
-
-test('invalid DPI, sensitivity or geometry never yields a conversion', () => {
+test('invalid turn distance or geometry never produces a fit', () => {
   for (const invalid of [NaN, Infinity, 0, -1]) {
-    assert.equal(convertSensitivity('Valorant', invalid, 800, 'Counter-Strike 2', 800), undefined)
-    assert.equal(convertSensitivity('Valorant', 1, invalid, 'Counter-Strike 2', 800), undefined)
-    assert.equal(convertSensitivity('Valorant', 1, 800, 'Counter-Strike 2', invalid), undefined)
-    assert.equal(padFit(45, 65, 7, invalid, 180), undefined)
+    for (let i = 0; i < 5; i++) {
+      const args: [number, number, number, number, number] = [45, 65, 7, 20, 180]
+      args[i] = invalid
+      assert.equal(padFit(...args), undefined)
+    }
   }
+  assert.equal(padFit(45, 65, 7, 20, 361), undefined)
   assert.equal(padFit(45, 6, 7, 20, 180), undefined)
   assert.equal(padFit(45, 6, 6, 20, 180), undefined)
 })

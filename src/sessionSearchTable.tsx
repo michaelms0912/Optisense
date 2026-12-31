@@ -78,94 +78,98 @@ export function SessionSearch({
         <p>This sample stays out of your history.</p>
       ) : (
         <>
-          <div className="sessionFilters" role="search" aria-label="Recording history">
-            <label>
-              Search recordings
-              <input
-                type="search"
-                placeholder="Name, map, agent or mode"
-                value={filters.query}
-                onChange={(e) => update({ query: e.target.value })}
-              />
-            </label>
-            <label>
-              Game mode
-              <select
-                aria-label="Game mode"
-                value={filters.mode}
-                onChange={(e) => update({ mode: e.target.value as HistoryFilters['mode'] })}
-              >
-                <option value="">All modes</option>
-                <option>Competitive</option>
-                <option>Deathmatch</option>
-                <option>Practice range</option>
-              </select>
-            </label>
-            <label>
-              Sensitivity
-              <select
-                aria-label="Sensitivity"
-                value={filters.sensitivity}
-                disabled={filters.scope === 'review'}
-                onChange={(e) => update({ sensitivity: e.target.value })}
-              >
-                <option value="">{filters.scope === 'review' ? 'Not used' : 'All settings'}</option>
-                {[...sensitivities]
-                  .sort((a, b) => Number(a) - Number(b))
-                  .map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Show
-              <select
-                aria-label="Show"
-                value={filters.scope}
-                onChange={(e) => {
-                  const scope = e.target.value as HistoryFilters['scope']
-                  update({ scope, ...(scope === 'review' && { sensitivity: '' }) })
-                }}
-              >
-                {Object.entries(historyScopes).map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sort by
-              <select
-                aria-label="Sort by"
-                value={filters.sort}
-                onChange={(e) => update({ sort: e.target.value as HistoryFilters['sort'] })}
-              >
-                {Object.entries(historySorts).map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="sessionCount" ref={results} tabIndex={-1}>
-            <span role="status">
-              {matches.length
-                ? (pageCount > 1 ? first + 1 + '–' + (first + rows.length) + ' of ' : '') +
-                  matches.length +
-                  (matches.length === 1 ? ' recording' : ' recordings')
-                : 'No recordings match these filters.'}
-            </span>
-            {rows.length !== list.length && (
-              <span>Search and filters don’t limit backups or CSV exports.</span>
-            )}
-            {changed && (
-              <button className="smallBtn" onClick={() => update(defaultHistoryFilters)}>
-                Clear filters
-              </button>
-            )}
-          </div>
+          {(list.length > 1 || changed) && (
+            <>
+              <div className="sessionFilters" role="search" aria-label="Recording history">
+                <label>
+                  Search recordings
+                  <input
+                    type="search"
+                    placeholder="Name, map, agent or mode"
+                    value={filters.query}
+                    onChange={(e) => update({ query: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Game mode
+                  <select
+                    aria-label="Game mode"
+                    value={filters.mode}
+                    onChange={(e) => update({ mode: e.target.value as HistoryFilters['mode'] })}
+                  >
+                    <option value="">All modes</option>
+                    <option>Competitive</option>
+                    <option>Deathmatch</option>
+                    <option>Practice range</option>
+                  </select>
+                </label>
+                <label>
+                  Sensitivity
+                  <select
+                    aria-label="Sensitivity"
+                    value={filters.sensitivity}
+                    disabled={filters.scope === 'review'}
+                    onChange={(e) => update({ sensitivity: e.target.value })}
+                  >
+                    <option value="">{filters.scope === 'review' ? 'Not used' : 'All settings'}</option>
+                    {[...sensitivities]
+                      .sort((a, b) => Number(a) - Number(b))
+                      .map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Show
+                  <select
+                    aria-label="Show"
+                    value={filters.scope}
+                    onChange={(e) => {
+                      const scope = e.target.value as HistoryFilters['scope']
+                      update({ scope, ...(scope === 'review' && { sensitivity: '' }) })
+                    }}
+                  >
+                    {Object.entries(historyScopes).map(([value, text]) => (
+                      <option key={value} value={value}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Sort by
+                  <select
+                    aria-label="Sort by"
+                    value={filters.sort}
+                    onChange={(e) => update({ sort: e.target.value as HistoryFilters['sort'] })}
+                  >
+                    {Object.entries(historySorts).map(([value, text]) => (
+                      <option key={value} value={value}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="sessionCount" ref={results} tabIndex={-1}>
+                <span role="status">
+                  {matches.length
+                    ? (pageCount > 1 ? first + 1 + '–' + (first + rows.length) + ' of ' : '') +
+                      matches.length +
+                      (matches.length === 1 ? ' recording' : ' recordings')
+                    : 'No recordings match these filters.'}
+                </span>
+                {matches.length !== list.length && (
+                  <span>Search and filters don’t limit backups or CSV exports.</span>
+                )}
+                {changed && (
+                  <button className="smallBtn" onClick={() => update(defaultHistoryFilters)}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            </>
+          )}
           {hasVersions && (
             <details className="sessionVersions">
               <summary>What do the detector labels mean?</summary>

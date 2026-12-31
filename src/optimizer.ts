@@ -1,3 +1,4 @@
+import { reactionTime } from './duelLogic'
 import { playedAt } from './data'
 import { conditionsDiffer, missPatterns, readinessGroups } from './insightLogic'
 import {
@@ -106,7 +107,7 @@ export function fatigueTimeline(session: Session) {
 export function summarize(events: Events): Summary {
   const left = events.filter((e) => e.direction === 'left')
   const right = events.filter((e) => e.direction === 'right')
-  const reaction = events.flatMap((e) => (e.reactionMs === null ? [] : [e.reactionMs]))
+  const reaction = events.map(reactionTime).filter((ms) => ms !== null)
   let fatigue = false
   if (events.length >= 36) {
     const [first, , last] = thirds(events)

@@ -16,11 +16,12 @@ export function Situations({
   locked,
 }: Props & { priority: Priority; locked: boolean }) {
   const results = useMemo(
-    () => situationResults(session, history, priority, locked),
+    () => situationResults(session, history, priority, locked).filter((s) => s.rows.length),
     [session, history, priority, locked],
   )
   const [kind, pick] = useState<Situation>()
-  if (!results.length) return null
+  if (!results.length)
+    return session.demo ? null : <p>Tag a hold or swing in Duels to compare similar fights here.</p>
   const focus =
     results.find((s) => s.kind === kind) ??
     results.find((s) => s.test) ??
@@ -31,8 +32,8 @@ export function Situations({
     <section className="playerView" aria-label="Situational sensitivity">
       <h2>Sensitivity by situation</h2>
       <p>
-        Compare the same kind of fight across settings. Select a row to see the evidence for that
-        situation.
+        Choose a situation to compare it across settings. Only groups with measured or tagged flicks
+        appear.
       </p>
       <div className="playerSplit">
         <div className="situationList">
@@ -165,60 +166,51 @@ export function TestedBand({
 
 function SwitchHistory({ session, history, choose }: Props & { choose: (s: Session) => void }) {
   const data = useMemo(() => adaptation(session, history), [session, history])
+  if (!data) return null
   return (
     <section className="playerView" aria-label="Sensitivity adaptation">
       <h2>After a sensitivity change</h2>
-      {!data ? (
-        <p>
-          Record the same drill at another sensitivity with matching settings to start tracking
-          adaptation.
-        </p>
-      ) : (
-        <>
-          <h3>
-            {sens(data.before)} → {sens(session.sensitivity)} · {day(data.after[0])}
-          </h3>
-          <p>
-            {data.baseline === null
-              ? 'The previous setting needs two runs of 15 or more flicks with 40 in total to establish a baseline.'
-              : 'Baseline ' +
-                data.baseline +
-                ' across ' +
-                data.old.length +
-                ' earlier runs. ' +
-                (data.change === null
-                  ? 'Add a run with at least 15 flicks to compare.'
-                  : 'First full run ' +
-                    delta(data.change) +
-                    ' points. ' +
-                    (data.recovered
-                      ? (data.change < -3 ? 'Recovered' : 'Held baseline') +
-                        ' by run ' +
-                        data.recovered.run +
-                        ' (' +
-                        data.elapsed +
-                        ' full days since the switch).'
-                      : 'Waiting for two consecutive full runs within three points of baseline or higher.'))}
-          </p>
-          {!!data.scores.length && (
-            <div className="switchChart" aria-label="Runs since the last switch">
-              {data.scores.map(({ session: s, run, score }) => (
-                <button key={s.id} title={day(s) + ' · ' + s.name} onClick={() => choose(s)}>
-                  <b>{score}</b>
-                  <i style={{ height: score + 'px' }} />
-                  <span>#{run}</span>
-                  {data.baseline !== null && <em style={{ bottom: 24 + data.baseline + 'px' }} />}
-                </button>
-              ))}
-            </div>
-          )}
-          <p>
-            Balanced score through the selected recording. The baseline uses up to five previous full
-            runs. Each full run has 15+ flicks. Differences in opponents and warm-up can affect the
-            score.
-          </p>
-        </>
+      <h3>
+        {sens(data.before)} → {sens(session.sensitivity)} · {day(data.after[0])}
+      </h3>
+      <p>
+        {data.baseline === null
+          ? 'The previous setting needs two runs of 15 or more flicks with 40 in total to establish a baseline.'
+          : 'Baseline ' +
+            data.baseline +
+            ' across ' +
+            data.old.length +
+            ' earlier runs. ' +
+            (data.change === null
+              ? 'Add a run with at least 15 flicks to compare.'
+              : 'First full run ' +
+                delta(data.change) +
+                ' points. ' +
+                (data.recovered
+                  ? (data.change < -3 ? 'Recovered' : 'Held baseline') +
+                    ' by run ' +
+                    data.recovered.run +
+                    (data.elapsed === 0
+                      ? ' in under a day.'
+                      : ' after ' + data.elapsed + (data.elapsed === 1 ? ' day.' : ' days.'))
+                  : 'Waiting for two consecutive full runs within three points of baseline or higher.'))}
+      </p>
+      {!!data.scores.length && (
+        <div className="switchChart" aria-label="Runs since the last switch">
+          {data.scores.map(({ session: s, run, score }) => (
+            <button key={s.id} title={day(s) + ' · ' + s.name} onClick={() => choose(s)}>
+              <b>{score}</b>
+              <i style={{ height: score + 'px' }} />
+              <span>#{run}</span>
+              {data.baseline !== null && <em style={{ bottom: 24 + data.baseline + 'px' }} />}
+            </button>
+          ))}
+        </div>
       )}
+      <p>
+        Balanced score through the selected recording. The baseline uses up to five previous full runs.
+        Each full run has 15+ flicks. Differences in opponents and warm-up can affect the score.
+      </p>
     </section>
   )
 }
@@ -237,8 +229,9 @@ export function PlayerHistory({ history, choose, session }: Props & { choose: (s
     [clips, first, last],
   )
   if (!clips.length) return null
-  const metric = profile.metrics[selected],
-    prior = before.metrics[selected]
+  const active = profile.metrics[selected].value === null ? 0 : selected
+  const metric = profile.metrics[active],
+    prior = before.metrics[active]
   const comparable = metric.name !== 'Spray alignment' || profile.spraySource === before.spraySource
   return (
     <>
@@ -265,17 +258,19 @@ export function PlayerHistory({ history, choose, session }: Props & { choose: (s
         <div className="playerSplit">
           <div className="profilePlot">
             {profile.metrics.map((m, i) => {
+              if (m.value === null) return null
               const old = before.metrics[i].value
               return (
-                <button key={m.name} aria-pressed={i === selected} onClick={() => select(i)}>
+                <button key={m.name} aria-pressed={i === active} onClick={() => select(i)}>
                   <span>{m.name}</span>
                   <div>
-                    {m.value !== null && <i style={{ width: m.value + '%' }} />}
+                    <i style={{ width: m.value + '%' }} />
                     {old !== null &&
-                      (i !== profile.metrics.length - 1 ||
-                        profile.spraySource === before.spraySource) && <b style={{ left: old + '%' }} />}
+                      (m.name !== 'Spray alignment' || profile.spraySource === before.spraySource) && (
+                        <b style={{ left: old + '%' }} />
+                      )}
                   </div>
-                  <span>{m.value === null ? '—' : m.value}</span>
+                  <span>{m.value}</span>
                 </button>
               )
             })}
@@ -286,7 +281,7 @@ export function PlayerHistory({ history, choose, session }: Props & { choose: (s
                 {metric.name} · {metric.value ?? '—'}
               </h3>
               <p>
-                {metric.detail} {metric.count} measurements.
+                {metric.detail} {metric.count} {metric.count === 1 ? 'measurement' : 'measurements'}.
               </p>
               {comparable && prior.value !== null && metric.value !== null && (
                 <p>

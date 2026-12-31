@@ -1,6 +1,6 @@
 import { Modal } from './modal'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, FileVideo, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
+import { Check, LockKeyhole, Pause, Play, Upload, X } from 'lucide-react'
 import { DetectionAudit } from './audit'
 import { DetectorVersion } from './detectorVersion'
 import { applyFeedback } from './feedback'
@@ -222,9 +222,11 @@ export function Setup({
 
   function selectFiles(next: Iterable<File> | null | undefined) {
     const chosen = [...(next ?? [])]
-    if (!chosen.length) return
-    if (!editing && (file || chosen.length > 1)) setWarmups([])
-    if (!editing && (file || chosen.length > 1)) setDetails([])
+    if (!chosen.length || active || saving) return
+    if (!editing && (file || chosen.length > 1)) {
+      setWarmups([])
+      setDetails([])
+    }
     setFiles(editing ? chosen.slice(0, 1) : chosen)
     if (inline) jumpTo('session')
     setDuplicate(undefined)
@@ -308,7 +310,7 @@ export function Setup({
         ? `Possible ${s.color} heads appeared in ${outlineFrames} ${outlineFrames === 1 ? 'frame' : 'frames'}, but no movement passed the tracking checks.`
         : `No ${s.color} heads detected in the scanned frames.`
       const advice = analysis.skippedSeconds
-        ? 'Try turning off Skip downtime in Clip details.'
+        ? 'Turn off Skip downtime in Scan options and try again.'
         : !outlineFrames
           ? 'Check the enemy outline color' + (s.ignore?.length ? ' and ignored areas.' : '.')
           : s.quality === 'full'
@@ -343,6 +345,7 @@ export function Setup({
   }
 
   async function submit(form: HTMLFormElement) {
+    if (active || saving || problem || duplicate) return
     const values = new FormData(form)
     const s: Settings = {
       dpi: Number(values.get('dpi')),
@@ -352,7 +355,7 @@ export function Setup({
       polling: Number(values.get('polling')),
       color,
       mode: values.get('mode') as Settings['mode'],
-      quality: values.get('quality') as Settings['quality'],
+      quality,
       ...(areas.length > 0 && { ignore: areas }),
     }
     warn('')
@@ -473,7 +476,7 @@ export function Setup({
   const updateAim = (form: HTMLFormElement) => {
     const values = new FormData(form)
     const next = { dpi: Number(values.get('dpi')), sensitivity: Number(values.get('sensitivity')) }
-    if (next.dpi > 0 && next.sensitivity > 0) setAim(reach(next))
+    setAim(next.dpi > 0 && next.sensitivity > 0 ? reach(next) : '')
   }
   const saved = report?.filter((r) => r.session) ?? []
   const closeReport = () => {
@@ -509,43 +512,42 @@ export function Setup({
     <form
       hidden={!!report}
       onChange={(e) => {
-        setMiss(undefined)
-        updateAim(e.currentTarget)
-        setQuality(new FormData(e.currentTarget).get('quality') as Settings['quality'])
-        if (editing) warn('')
+        if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return
+        const { name } = e.target
+        if (name === 'dpi' || name === 'sensitivity') updateAim(e.currentTarget)
+        if (name === 'quality' || name === 'color' || name === 'skip') setMiss(undefined)
+        if (!duplicate) warn('')
       }}
       onSubmit={(e) => {
         e.preventDefault()
         void submit(e.currentTarget)
       }}
     >
-      <div hidden={busy} className={inline ? 'sessionSetup' : undefined}>
+      <div hidden={busy} inert={saving} className={inline ? 'sessionSetup' : undefined}>
         <div className="recordingSetup">
           {editing && <p className="editing">{editing.name} · Changes apply to this session only.</p>}
           {note && <p className="runNote">{note}</p>}
           {problem && <p role="alert">{problem}</p>}
           {importing && (!editing || rescan) && (
             <label
-              className="drop"
+              className={file ? 'drop selectedFile' : 'drop'}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault()
                 selectFiles(e.dataTransfer.files)
               }}
             >
-              {file ? <FileVideo /> : <Upload />}
+              {!file && <Upload />}
               <b>
                 {files.length > 1
                   ? `${files.length} recordings`
                   : (file?.name ??
                     (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
               </b>
-              {!editing && (
-                <small>
-                  {file
-                    ? 'Choose something else'
-                    : 'MP4, WebM, MOV or MKV · Select several to analyze them in a row'}
-                </small>
+              {file ? (
+                <small>Change</small>
+              ) : (
+                !editing && <small>MP4, WebM, MOV or MKV · Select one or more clips</small>
               )}
               <input
                 ref={picker}
@@ -594,6 +596,11 @@ export function Setup({
           )}
           {importing && file && !active && !problem && (!editing || rescan) && (
             <div className="previewAnchor" ref={previewAnchor} tabIndex={-1}>
+              {files.length > 1 && (
+                <p className="queueIntro">
+                  Previewing {file.name}. Settings and ignored areas apply to all {files.length} clips.
+                </p>
+              )}
               <Preview
                 level={quality}
                 gpu={gpu}
@@ -612,13 +619,10 @@ export function Setup({
               />
             </div>
           )}
-          {!importing && (
-            <p>Set defaults for future recordings. Existing sessions keep their original settings.</p>
-          )}
+          {!importing && <p>These defaults apply to future recordings.</p>}
           {inline && !file && (
             <p className="sessionTipText">
-              Use a full-screen recording from your perspective at 30 fps or higher. A short practice
-              range drill with stationary bots works well.
+              Use a full-screen clip from your perspective at 30 fps or higher.
             </p>
           )}
           {inline && children}
@@ -702,7 +706,11 @@ export function Setup({
             )}
             <label className={editing ? undefined : 'wide'}>
               Analysis quality
-              <select name="quality" defaultValue={initial.quality}>
+              <select
+                name="quality"
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as Settings['quality'])}
+              >
                 <option value="eco">Eco · Up to 20 fps, lower CPU use</option>
                 <option value="balanced">Balanced · Up to 30 fps</option>
                 <option value="full">Full · Every frame, higher CPU use</option>
@@ -716,11 +724,7 @@ export function Setup({
           {importing && (
             <details className="clipDetails">
               <summary>Clip details</summary>
-              <p>
-                {editing
-                  ? 'Update the labels for this recording.'
-                  : 'Leave map and agent blank to use the filename or a matching HUD from your history. Check labels in History after the scan.'}
-              </p>
+              {!editing && <p>Leave map and agent blank to estimate them from the filename or HUD.</p>}
               {Array.from({ length: Math.max(files.length, 1) }, (_, index) => (
                 <div key={index}>
                   {files.length > 1 && <b className="truncate">{files[index].name}</b>}
@@ -736,18 +740,20 @@ export function Setup({
                   />
                 </div>
               ))}
-              {(!editing || rescan) && (
-                <label className="skip">
-                  <input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />{' '}
-                  Skip downtime during analysis
-                </label>
-              )}
             </details>
           )}
           {importing && (!editing || rescan) && (
             <details className="scanOptions">
               <summary>Scan options</summary>
-              <DetectorVersion />
+              <label className="skip">
+                <input
+                  name="skip"
+                  type="checkbox"
+                  checked={skip}
+                  onChange={(e) => setSkip(e.target.checked)}
+                />
+                Skip downtime during analysis
+              </label>
               <label className="skip">
                 <input
                   type="checkbox"
@@ -760,10 +766,7 @@ export function Setup({
                 <input type="checkbox" checked={gpu} onChange={(e) => useGpu(e.target.checked)} />
                 Use WebGL for outline filtering
               </label>
-              <p>
-                Optional. On some devices, moving pixels to the GPU can slow the scan. CPU filtering
-                takes over if WebGL is unavailable.
-              </p>
+              <p>WebGL can be slower on some devices. The CPU takes over if unavailable.</p>
               <label className="skip">
                 <input
                   type="checkbox"
@@ -772,10 +775,8 @@ export function Setup({
                 />
                 Check for shapes I rejected in earlier clips
               </label>
-              <p>
-                Similar outlines go to review. See your labels in Library. Review-only clips stay
-                separate.
-              </p>
+              <p>Similar outlines go to review. Review-only clips stay separate.</p>
+              <DetectorVersion />
             </details>
           )}
           {areas.length > 0 && (!importing || !file) && (
@@ -789,7 +790,7 @@ export function Setup({
           {importing && (
             <label className="skip">
               <input type="checkbox" name="reviewOnly" defaultChecked={editing?.reviewOnly} /> Review
-              only · Keep this clip out of my optimizer
+              only · Keep {files.length > 1 ? 'these clips' : 'this clip'} out of my optimizer
             </label>
           )}
           {editing && (
@@ -805,14 +806,16 @@ export function Setup({
               </label>
               <p className="editing">
                 {rescan
-                  ? 'A successful scan replaces flicks and clears duel marks, exclusions and manual fixes. If you cancel or the scan fails, the saved results stay unchanged.'
-                  : 'Your flicks, exclusions and manual fixes stay saved. Changing the outline color, ignored areas or analysis quality requires another scan.'}
+                  ? 'A successful scan replaces flicks and clears duel marks, exclusions and manual fixes. Cancelling keeps your results.'
+                  : 'You only need to rescan if you change outline color, ignored areas or analysis quality.'}
               </p>
             </>
           )}
-          <p className="info">
-            <LockKeyhole size={16} /> Your recording stays on this device.
-          </p>
+          {importing && !editing && (
+            <p className="info">
+              <LockKeyhole size={16} /> Your recordings stay on this device.
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
           {miss && (
             <p role="alert">
@@ -869,18 +872,24 @@ export function Setup({
             {place.name}
           </p>
           <div className="cardtitle">
-            {stage === 'checking'
-              ? 'Checking recording…'
-              : stage === 'saving'
-                ? 'Saving…'
-                : paused
-                  ? 'Paused'
-                  : away
-                    ? 'Paused while away'
-                    : 'Scanning for flicks…'}
-            <b>{Math.floor(progress * 100)}%</b>
+            <span role="status">
+              {stage === 'checking'
+                ? 'Checking recording…'
+                : stage === 'saving'
+                  ? 'Saving…'
+                  : paused
+                    ? 'Paused'
+                    : away
+                      ? 'Paused while away'
+                      : 'Scanning for flicks…'}
+            </span>
+            {stage === 'scanning' && <b>{Math.floor(progress * 100)}%</b>}
           </div>
-          <progress max={1} value={progress} />
+          <progress
+            aria-label="Recording analysis"
+            max={1}
+            value={stage === 'scanning' ? progress : undefined}
+          />
           {stage === 'scanning' && !paused && !away && (
             <p>
               {remaining === undefined
@@ -901,13 +910,6 @@ export function Setup({
                 <span>{stats.analyzed.toLocaleString()} checked</span>
                 <span>{stats.outlineFrames.toLocaleString()} with possible heads</span>
               </div>
-              <div className="liveScanBar" aria-hidden="true">
-                <i style={{ width: (100 * stats.analyzed) / stats.decoded + '%' }} />
-                <i style={{ width: (100 * stats.outlineFrames) / stats.decoded + '%' }} />
-              </div>
-              <small>
-                Gray shows frames checked. Color marks frames with candidates before motion checks.
-              </small>
             </div>
           )}
           {stage === 'scanning' && resources && (
@@ -917,13 +919,17 @@ export function Setup({
               Estimated frame buffers {resources.frameMiB} MiB
             </p>
           )}
-          <p>
-            {pauseAway
-              ? 'Analysis pauses when this window loses focus. Return here to continue.'
-              : __WEB__
-                ? 'Keep this tab open. Eco pauses while the tab is hidden. Pause before you start another match.'
-                : 'Pause before you start another match. Eco pauses when you minimize the window.'}
-          </p>
+          {stage === 'scanning' && (
+            <p>
+              {pauseAway
+                ? 'Analysis pauses when you switch windows and resumes when you return.'
+                : quality === 'eco'
+                  ? __WEB__
+                    ? 'Keep this tab visible. Eco pauses in the background.'
+                    : 'Eco pauses when you minimize the window.'
+                  : 'Pause the scan before you start another match.'}
+            </p>
+          )}
           <div className="actions">
             <button
               type="button"

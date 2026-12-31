@@ -1,4 +1,6 @@
 .aimFingerprint {
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
@@ -23,6 +25,9 @@
   color: #d4d7da;
   border-bottom: 1px solid var(--line);
 }
+.skillList button {
+  text-align: left;
+}
 .skillList button span {
   width: 100%;
   background: var(--line);
@@ -43,8 +48,7 @@
 }
 .skillList b,
 .practiceExamples b,
-.practicePlan b,
-.practicePlan .cardtitle span {
+.practicePlan b {
   font:
     500 13px Plex,
     monospace;
@@ -62,13 +66,13 @@
     550 15px Public,
     sans-serif;
 }
-.skillDetail p + p,
-.practicePlan .cardtitle span {
+.skillDetail p + p {
   font-size: 13px;
   color: var(--sub);
 }
 .practiceExamples button {
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  text-align: left;
   padding-block: 10px;
 }
 .practiceExamples button:hover,
@@ -100,7 +104,7 @@
   margin: 3px 0 0;
 }
 .practicePlan label span {
-  max-width: 85ch;
+  max-width: 74ch;
 }
 .practicePlan strong {
   display: block;
@@ -143,16 +147,13 @@
   }
 }
 
-.historyCoach,
 .mapPatterns {
   border-top: 1px solid var(--line);
   padding-top: var(--gap);
 }
-.historyCoach section,
 .mapPatterns section {
   min-width: 0;
 }
-.historyCoach p,
 .mapPatterns p {
   margin-top: 12px;
 }
@@ -173,40 +174,10 @@
 .patternTable small {
   display: block;
 }
-.patternTable td:last-child,
-.historyCoach .prioritySkill {
+.patternTable td:last-child {
   color: var(--lime);
   font-weight: 600;
 }
-.historyCoach summary {
-  padding: 14px 0;
-  color: var(--hint);
-  font-weight: 540;
-}
-.historyCoach details {
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.historyCoach summary:hover {
-  color: var(--lime);
-}
-.trainingWeek {
-  list-style: decimal-leading-zero;
-  margin: 0;
-  padding-left: 32px;
-}
-.trainingWeek li {
-  color: var(--hint);
-  line-height: 1.5;
-  padding: 6px;
-}
-.trainingWeek li::marker {
-  font:
-    500 13px Plex,
-    monospace;
-  color: var(--lime);
-}
-.trainingWeek b,
 .patternTable strong {
   color: #eee;
   font-weight: 580;
@@ -294,6 +265,7 @@
 }
 .practiceRetest {
   max-width: 840px;
+  overflow-wrap: anywhere;
 }
 .practiceRetest p {
   margin: 12px 0;

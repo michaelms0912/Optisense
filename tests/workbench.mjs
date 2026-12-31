@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { serve } from './serve.mjs'
 import { session, flick } from './helpers.ts'
@@ -107,6 +106,7 @@ try {
   await page.locator('.trackAudit summary').click()
   await page.locator('.decisionLine').first().click()
   assert.equal(await label('Audit target').inputValue(), 'ability')
+  await click('Replays')
   await click('Library')
   await click('Compare before and after')
   await page.locator('.pairSummary').waitFor()
@@ -125,11 +125,12 @@ try {
   await heading('Aim consistency calendar')
   await heading('Map patterns')
   await widths()
-  const [file] = await Promise.all([page.waitForEvent('download'), click('Download anonymous report')])
-  const report = await readFile(await file.path(), 'utf8')
-  assert.ok(report.includes('<svg') && !/Lotus|\.mp4|2026/.test(report))
+  await heading('Monthly improvement')
+  await heading('Personal bests')
+  assert.equal(await page.locator('.monthly table').count(), 1)
+  assert.equal(await page.locator('.recordLine').count(), 3)
   await click('Practice')
-  await heading('Weekly training plan')
+  await heading('Skills in this clip')
   await widths()
   assert.deepEqual(errors, [])
   console.log(

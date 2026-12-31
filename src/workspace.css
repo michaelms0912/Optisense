@@ -55,6 +55,26 @@ main:not(.startPage) {
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  .replayPages {
+    display: flex;
+    gap: clamp(22px, 3vw, 46px);
+    border-bottom: 1px solid var(--line);
+    margin-block: calc(14px - var(--gap)) -8px;
+  }
+  .replayPages button {
+    padding: 13px 2px;
+    color: var(--sub);
+    border-bottom: 2px solid transparent;
+    font-size: 15px;
+    font-weight: 540;
+  }
+  .replayPages button:hover,
+  .replayPages button[aria-pressed='true'] {
+    color: white;
+  }
+  .replayPages button[aria-pressed='true'] {
+    border-color: var(--lime);
+  }
   .scanSummary {
     margin-top: calc(7px - var(--gap));
   }

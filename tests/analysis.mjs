@@ -24,6 +24,9 @@ try {
       date: Date.now() + i * 100,
       name: 'Warm-up practice ' + (i + 1) + '.mp4',
       duration: 200,
+      sourceWidth: 960,
+      sourceHeight: 540,
+      sourceFps: 30,
       warmupMinutes: i % 2 ? 10 : 4,
       events: Array.from({ length: 48 }, (_, j) =>
         flick(1 + j * 4, {
@@ -57,30 +60,22 @@ try {
   await page.locator('.distribution').waitFor()
   await page.locator('.stability').getByText('75/100').waitFor()
   await page
-    .locator('.aimProfile')
-    .getByText(/4 matching runs/)
+    .locator('.overviewToolbar')
+    .getByText('Game 1920 × 1080 · Recording 960 × 540 · 30 fps')
     .waitFor()
+  const details = page.locator('.sessionDetails summary')
+  assert.equal(await page.locator('.timelineSegments').isVisible(), false)
+  await details.click()
   assert.equal(await page.locator('.timelineSegments time').count(), 3)
-  await click('Customize dashboard')
-  const heat = page.getByRole('checkbox', { name: 'Flick heatmap' })
-  await heat.uncheck()
-  await click('Move Personal aim profile up')
-  await click('Done')
-  await page.reload()
-  await click('Dashboard')
-  await button('Customize dashboard').waitFor()
-  assert.equal(await page.locator('.heat').count(), 0)
-  await click('Customize dashboard')
-  const labels = await page.locator('.overviewToolbar li label').allTextContents()
-  assert.ok(labels.indexOf('Personal aim profile') < labels.indexOf('Coaching notes'))
-  await click('Reset layout')
-  await click('Done')
-  await page.locator('.heat').waitFor()
+  assert.ok(await page.locator('.timelineSegments').isVisible())
+  await details.click()
+  assert.ok(await page.locator('.heat').isVisible())
+  assert.ok(await page.locator('.metrics').isVisible())
   await click('Optimizer')
   await page.getByLabel('Training priority').selectOption('Accuracy')
   await page.locator('.stability').getByText('65/100').waitFor()
   await page
-    .locator('.warmupOptimizer')
+    .locator('[aria-label="Warm-up and fatigue"]')
     .getByText(/Retest · 6–10 min/)
     .waitFor()
   await click('Lock sensitivity')

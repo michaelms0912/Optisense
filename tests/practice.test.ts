@@ -64,3 +64,24 @@ test('practice renders the checklist and handles all excluded flicks without bro
   assert.match(view(session(1)), /0 of 2 done/)
   assert.match(view(session(2, { events: [flick(1, { ignored: true })] })), /No flicks included/)
 })
+
+test('practice hides empty scores and keeps one miss or a short drill from driving advice', () => {
+  const render = (count: number, misses: number) => {
+    const current = session(1, {
+      events: Array.from({ length: count }, (_, i) =>
+        flick(i + 1, { tracking: null, corrections: null, outcome: i < misses ? 'over' : 'accurate' }),
+      ),
+    })
+    return renderToStaticMarkup(
+      createElement(Practice, { session: current, history: [current], replay: () => {} }),
+    )
+  }
+  const short = render(4, 1)
+  assert.doesNotMatch(short, /Vertical flicks|Tracking|Micro-adjustments|Timing consistency/)
+  assert.match(short, /Comparisons need five included flicks/)
+  assert.doesNotMatch(short, /set this clip as your baseline/)
+  const sufficient = render(5, 1)
+  assert.match(sufficient, /set this clip as your baseline/)
+  assert.doesNotMatch(sufficient, /went past the head/)
+  assert.match(render(5, 2), /40% went past the head/)
+})

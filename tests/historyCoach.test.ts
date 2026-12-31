@@ -3,42 +3,28 @@ import test from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { aimPatterns, contrast, mapPatterns, missBias } from '../src/aimHistory'
-import { Practice, trainingHistory } from '../src/practice'
+import { Practice } from '../src/practice'
 import { Progress, progressRows } from '../src/progress'
-import { anonymousReport, calendarDays, calendarMonths, monthReport, monthStart } from '../src/reports'
+import { calendarDays, calendarMonths, monthReport, monthStart } from '../src/reports'
 import { flick, session } from './helpers'
 
-test('weekly training compares earlier runs on the same setting and gives each run one vote', () => {
+test('practice picks the current clip even when another run has more flicks', () => {
   const current = session(30, {
     events: Array.from({ length: 6 }, (_, i) => flick(i, { tracking: 80 })),
   })
   const history = [
     session(1, { events: Array.from({ length: 90 }, (_, i) => flick(i, { tracking: 20 })) }),
-    session(2, { demo: true }),
-    session(3, { reviewOnly: true }),
-    session(4, { dpi: 900 }),
-    session(5, { sensitivity: 0.31 }),
-    session(6, { recorded: current.date + 1 }),
-    session(7, { events: [flick(1, { ignored: true })] }),
     current,
   ]
-  const plan = trainingHistory(current, history)!
-  assert.equal(plan.clips.length, 2)
-  assert.equal(plan.focus.name, 'Tracking')
-  assert.equal(plan.focus.average, 50)
-  assert.equal(plan.focus.before, 20)
-  assert.equal(trainingHistory({ ...current, demo: true }, history), undefined)
-  assert.equal(trainingHistory({ ...current, reviewOnly: true }, history), undefined)
-  assert.equal(trainingHistory(session(1, { events: [] }), history), undefined)
   const html = renderToStaticMarkup(
     createElement(Practice, { session: current, history, replay: () => {} }),
   )
-  assert.match(html, /Biggest weakness · Tracking/)
-  assert.match(html, /This run scored 80% against 20% earlier/)
-  assert.equal(html.match(/<li>/g)?.length, 7)
+  assert.match(html, /Tracking · 80% over 6 flicks/)
+  assert.match(html, /Skills in this clip/)
+  assert.equal(html.match(/role="timer"/g)?.length, 1)
 })
 
-test('DNA includes vertical direction and distinguishes movement labels from estimates', () => {
+test('directional cues include vertical flicks and distinguish movement labels from estimates', () => {
   const events = Array.from({ length: 10 }, (_, i) =>
     i < 5
       ? flick(i, { direction: 'up', outcome: 'over', duel: { movement: 'Wide swing' } })
@@ -124,7 +110,7 @@ test('calendar groups by local recorded day and separates missing timing and war
   assert.match(html, /Warm-up 6.5\/10 · 0 min · Consistency 80%/)
 })
 
-test('monthly comparisons cross the year, skip gaps and export only aggregate numbers', () => {
+test('monthly comparisons cross the year and skip gaps', () => {
   const january = new Date(2026, 0, 1).getTime()
   const march = new Date(2026, 2, 1).getTime()
   const secret = session(1, {
@@ -146,9 +132,6 @@ test('monthly comparisons cross the year, skip gaps and export only aggregate nu
   const report = monthReport(months, january)!
   assert.equal(report.readings.find((r) => r.label === 'Accuracy')?.change, '-100 pt')
   assert.equal(monthReport(months, march)?.compared, false)
-  const svg = anonymousReport(report)
-  assert.match(svg, /^<svg/)
-  assert.match(svg, /-100 pt/)
-  assert.ok(!svg.includes(secret.id))
-  assert.doesNotMatch(svg, /script|example|Secret|mp4|Jett|0\.315|2026|NaN|Infinity/)
+  assert.equal(monthReport(months, january - 1), undefined)
+  assert.equal(monthReport(months, monthStart(january, -1))?.compared, false)
 })

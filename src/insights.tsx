@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowUpRight, ChevronDown } from 'lucide-react'
 import { Hint, Picker } from './charts'
 import { playedAt, reach, sens, shortDate } from './data'
-import { missPatterns, readinessGroups, readinessNote } from './insightLogic'
+import { missPatterns, readinessGroups, readinessNote, warmupPlan } from './insightLogic'
 import {
   compare,
   included,
@@ -325,10 +325,10 @@ export function Curve({
           {range && range[0] !== range[1] ? 'The vertical band marks the supported range. ' : ''}
           {key === 'flickMs' && 'Lower flick times mean faster movements.'}
         </p>
-        <div className="labEstimate">
-          <div className="labRecordingHeader">
-            <h3>Explore untested settings</h3>
-            {capable && (
+        {capable && (
+          <div className="labEstimate">
+            <div className="labRecordingHeader">
+              <h3>Explore untested settings</h3>
               <output aria-live="polite">
                 {sens(cursor)} · {metric}{' '}
                 {prediction ? (
@@ -349,84 +349,77 @@ export function Curve({
                   '· Insufficient evidence'
                 )}
               </output>
+            </div>
+            <input
+              type="range"
+              aria-label="Estimate sensitivity"
+              min={first.low.sensitivity}
+              max={last.high.sensitivity}
+              step="0.001"
+              value={cursor}
+              onChange={(e) => setProbe(e.currentTarget.valueAsNumber)}
+            />
+            <p>
+              {prediction &&
+                `Interpolated between ${sens(prediction.low)} and ${sens(prediction.high)}. `}
+              {prediction && 'The diamond marks the estimate. '} The gray band reflects variation across
+              runs and how closely the middle test fits the line between its neighbors. Estimates never
+              affect recommendations.
+            </p>
+          </div>
+        )}
+        {ordered.length > 1 && (
+          <div className="labMovement">
+            <h3>
+              Movement-adjusted comparison{' '}
+              <Hint text="Both settings receive the same mix of movement types or starting distances. Each group needs at least four flicks in each of two runs at both settings. Shared groups must cover 60% of the flicks in full runs at each setting." />
+            </h3>
+            {current && other && movement?.scores ? (
+              <>
+                <p>
+                  Matching the mix of {movement.basis}, {sens(current.sensitivity)} scored{' '}
+                  <strong>{movement.scores.first}</strong> and {sens(other.sensitivity)} scored{' '}
+                  <strong>{movement.scores.second}</strong>.
+                </p>
+                <details>
+                  <summary>
+                    Compare {movement.groups.length} {movement.groups.length === 1 ? 'group' : 'groups'}
+                  </summary>
+                  <div className="scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Group</th>
+                          <th>{sens(current.sensitivity)}</th>
+                          <th>{sens(other.sensitivity)}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {movement.groups.map((g) => (
+                          <tr key={g.label}>
+                            <td>{g.label}</td>
+                            <td>
+                              {Math.round(g.left)} · {g.n} flicks
+                            </td>
+                            <td>
+                              {Math.round(g.right)} · {g.m} flicks
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </>
+            ) : (
+              <p>
+                {movement
+                  ? `Too few matching ${movement.basis}. Repeat the same drill on both settings.`
+                  : 'Repeat two settings with comparable target distances or tag your movements in Duels to see whether the lead holds.'}
+              </p>
             )}
           </div>
-          {capable ? (
-            <>
-              <input
-                type="range"
-                aria-label="Estimate sensitivity"
-                min={first.low.sensitivity}
-                max={last.high.sensitivity}
-                step="0.001"
-                value={cursor}
-                onChange={(e) => setProbe(e.currentTarget.valueAsNumber)}
-              />
-              <p>
-                {prediction &&
-                  `Interpolated between ${sens(prediction.low)} and ${sens(prediction.high)}. `}
-                {prediction && 'The diamond marks the estimate. '} The gray band reflects variation
-                across runs and how closely the middle test fits the line between its neighbors.
-                Estimates never affect recommendations.
-              </p>
-            </>
-          ) : (
-            <p>
-              Estimates need three nearby repeated settings with comparable conditions and enough
-              measurements for this metric. Each step between settings can be at most 20%.
-            </p>
-          )}
-        </div>
-        <div className="labMovement">
-          <h3>
-            Movement-adjusted comparison{' '}
-            <Hint text="Both settings receive the same mix of movement types or starting distances. Each group needs at least four flicks in each of two runs at both settings. Shared groups must cover 60% of the flicks in full runs at each setting." />
-          </h3>
-          {current && other && movement?.scores ? (
-            <>
-              <p>
-                Matching the mix of {movement.basis}, {sens(current.sensitivity)} scored{' '}
-                <strong>{movement.scores.first}</strong> and {sens(other.sensitivity)} scored{' '}
-                <strong>{movement.scores.second}</strong>.
-              </p>
-              <details>
-                <summary>
-                  Compare {movement.groups.length} {movement.groups.length === 1 ? 'group' : 'groups'}
-                </summary>
-                <div className="scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Group</th>
-                        <th>{sens(current.sensitivity)}</th>
-                        <th>{sens(other.sensitivity)}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {movement.groups.map((g) => (
-                        <tr key={g.label}>
-                          <td>{g.label}</td>
-                          <td>
-                            {Math.round(g.left)} · {g.n} flicks
-                          </td>
-                          <td>
-                            {Math.round(g.right)} · {g.m} flicks
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </details>
-            </>
-          ) : (
-            <p>
-              {movement
-                ? `Too few matching ${movement.basis}. Repeat the same drill on both settings.`
-                : 'Repeat two settings with comparable target distances or tag your movements in Duels to see whether the lead holds.'}
-            </p>
-          )}
-        </div>
+        )}
       </section>
       <section className="card notes labResults">
         <h2>Test results</h2>
@@ -503,36 +496,49 @@ const contexts = [
 
 /** Keep the setting fixed when comparing how a player felt on different days. */
 export function Readiness({ session, history }: Props) {
-  const [context, pick] = useState(contexts[0].label as string)
-  const key = contexts.find((c) => c.label === context)!.key
+  const [context, pick] = useState<string>()
   const clips = useMemo(
     () => matched(session, history).filter((s) => s.sensitivity === session.sensitivity),
     [session, history],
   )
-  const bands = useMemo(() => readinessGroups(clips, key), [clips, key])
+  const available = useMemo(
+    () => contexts.filter(({ key }) => clips.some((s) => s.events.length >= 15 && s[key] !== undefined)),
+    [clips],
+  )
+  const field = available.find((c) => c.label === context) ?? available[0]
+  const key = field?.key
+  const plan = useMemo(() => (key === 'warmupMinutes' ? warmupPlan(clips) : undefined), [clips, key])
+  const bands = useMemo(
+    () => plan?.groups ?? (key ? readinessGroups(clips, key) : []),
+    [clips, key, plan],
+  )
   const patterns = useMemo(() => missPatterns(clips.flatMap((s) => s.events)), [clips])
   const stats = useMemo(() => summarize(included(session).events), [session])
-  if (session.reviewOnly) return null
-  const note = readinessNote(bands, key)
+  if (session.reviewOnly || session.demo) return null
+  const note = plan?.note ?? (key ? readinessNote(bands, key) : undefined)
   return (
     <>
-      <section className="readiness" aria-label="Warm-up and fatigue">
-        <div className="cardtitle">
-          <h2>Warm-up and fatigue</h2>
-          <Picker
-            label="Compare by"
-            options={contexts.map((c) => c.label)}
-            value={context}
-            change={pick}
-          />
-        </div>
-        <p className="insightCopy">
-          Average accuracy at {sens(session.sensitivity)} for matching runs of at least 15 flicks. Each
-          clip counts once.{' '}
-          {key === 'playedMinutes' && 'Time is measured at the start of the recording.'}
-        </p>
-        <div aria-live="polite">
-          {bands.length > 0 ? (
+      {field && (
+        <section className="readiness" aria-label="Warm-up and fatigue">
+          <div className="cardtitle">
+            <h2>Warm-up and fatigue</h2>
+            {available.length > 1 ? (
+              <Picker
+                label="Compare by"
+                options={available.map((c) => c.label)}
+                value={field.label}
+                change={pick}
+              />
+            ) : (
+              <span>{field.label}</span>
+            )}
+          </div>
+          <p className="insightCopy">
+            Average accuracy at {sens(session.sensitivity)} for matching runs of at least 15 flicks. Each
+            clip counts once.{' '}
+            {key === 'playedMinutes' && 'Time is measured at the start of the recording.'}
+          </p>
+          <div aria-live="polite">
             <div className="contextRows">
               {bands.map((g) => (
                 <div key={g.label}>
@@ -548,43 +554,34 @@ export function Readiness({ session, history }: Props) {
                 </div>
               ))}
             </div>
-          ) : null}
-          <p className="insightCopy">
-            {session.demo
-              ? 'The sample has no warm-up history. Record your own practice sessions to compare them.'
-              : !bands.length
-                ? 'Add this detail during import or edit it in History. Clips without a value stay out of this comparison.'
-                : (note ??
-                  'Repeat two different groups with at least two clips and 40 flicks per group before drawing conclusions.')}
-          </p>
-        </div>
-        {stats.fatigue && (
-          <p className="insightCopy">
-            <strong>Possible fatigue.</strong> Your score and control dropped in the final third of this
-            recording. Rest before testing another setting.
-          </p>
-        )}
-      </section>
-      <section className="readiness" aria-label="Miss patterns">
-        <h2>What else could explain misses?</h2>
-        {patterns.length === 0 ? (
-          <p className="insightCopy">
-            No clear pattern yet at {sens(session.sensitivity)}. Each check needs at least eight attempts
-            on both sides of the comparison with the relevant measurements.
-          </p>
-        ) : (
-          patterns.map((p) => (
+            {plan?.target && <strong className="warmupTarget">Retest · {plan.target.label}</strong>}
+            <p className="insightCopy">
+              {note ?? 'Compare two groups with at least two clips and 40 flicks each.'}
+            </p>
+          </div>
+          {stats.fatigue && (
+            <p className="insightCopy">
+              <strong>Possible fatigue.</strong> Your score and control dropped in the final third of
+              this recording. Rest before testing another setting.
+            </p>
+          )}
+        </section>
+      )}
+      {patterns.length > 0 && (
+        <section className="readiness" aria-label="Miss patterns">
+          <h2>What else could explain misses?</h2>
+          {patterns.map((p) => (
             <p key={p.name} className="insightCopy">
               <strong>{p.name}.</strong> Accuracy was {p.drop} points lower with {p.cue} ({p.exposed}{' '}
               flicks compared with {p.control} others).
             </p>
-          ))
-        )}
-        <p className="insightCopy">
-          These comparisons check initial crosshair height, movement control and response time. Video
-          alone cannot tell what caused a miss.
-        </p>
-      </section>
+          ))}
+          <p className="insightCopy">
+            These comparisons check initial crosshair height, movement control and response time. Video
+            alone cannot tell what caused a miss.
+          </p>
+        </section>
+      )}
     </>
   )
 }

@@ -24,13 +24,12 @@ export const themes = {
 }
 export type Theme = keyof typeof themes
 export const descriptions: Record<Theme, string> = {
-  best: 'Fastest accurate first stops. The ring measures aim at landing.',
-  over: 'Ranked by distance from the head at the first stop, relative to screen width.',
-  first:
-    'First shots with the crosshair outside the head ring, ranked by distance in head radii. A shot can still hit.',
+  best: 'Fastest flicks that stopped inside the ring.',
+  over: 'First stops farthest from the head, as a share of screen width.',
+  first: 'First shots ranked by distance outside the ring. A shot can still hit.',
   spray:
-    'Sustained drift or a possible overcorrection across at least four tracked shots. Recoil can move the impact away from the crosshair.',
-  pair: 'The closest pair in your library at different sensitivities. Both flicks have the same setup and direction, with a similar starting distance.',
+    'Drift or possible overcorrection across at least four tracked shots. Recoil can shift the impact.',
+  pair: 'Two sensitivities, matched by setup, direction and starting distance.',
 }
 
 export const flickCut = (session: Session, event: AimEvent, label = labels[event.outcome]): Cut => ({

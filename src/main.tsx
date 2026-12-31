@@ -45,17 +45,9 @@ const AccountDialog = hasAccounts
   ? lazy(() => import('./account').then((m) => ({ default: m.AccountDialog })))
   : () => null
 
-const pages = [
-  'Overview',
-  'Replays',
-  'Duels',
-  'Library',
-  'Practice',
-  'Progress',
-  'Optimizer',
-  'History',
-] as const
-type Page = (typeof pages)[number]
+const pages = ['Overview', 'Replays', 'Optimizer', 'Practice', 'Progress', 'History'] as const
+const replayPages = ['Replays', 'Duels', 'Library'] as const
+type Page = (typeof pages)[number] | (typeof replayPages)[number]
 type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'repeat' | 'edit' | 'delete' | 'account'
 
 function SessionPicker({
@@ -84,7 +76,10 @@ function SessionPicker({
       className="switch"
       ref={menu}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') menu.current!.open = false
+        if (e.key === 'Escape' && menu.current?.open) {
+          menu.current.open = false
+          menu.current.querySelector('summary')?.focus()
+        }
       }}
     >
       <summary className="btn">
@@ -96,8 +91,9 @@ function SessionPicker({
           <button
             key={s.id}
             onClick={() => {
-              choose(s)
               menu.current!.open = false
+              menu.current?.querySelector('summary')?.focus()
+              choose(s)
             }}
           >
             <span className="truncate">
@@ -198,10 +194,10 @@ function App() {
     select(clip.events.find(needsReview))
     navigate('Replays', 'review')
   }
-  function choose(next: Session) {
+  function choose(next: Session, destination: Page = 'Overview') {
     if (!next.demo) open(next.id)
     select(undefined)
-    navigate('Overview')
+    navigate(destination)
   }
   function attach(session: Session, file: File) {
     videos.current.set(session.id, file)
@@ -338,8 +334,8 @@ function App() {
     close,
   }
   const onLanding = home || welcome || !raw || !s || !advice
-  const showRecordingSize = s?.sourceWidth && (s.sourceWidth !== s.width || s.sourceHeight !== s.height)
   const content = useRef<HTMLElement>(null)
+  const reviewing = replayPages.some((view) => view === page)
   const view = onLanding ? 'home' : page + raw?.id
   usePageMotion(content, !ready || library.loading || (onLanding && scanning) ? '' : view)
   if (!ready || library.loading)
@@ -368,7 +364,11 @@ function App() {
         ) : (
           <nav aria-label="Dashboard">
             {pages.map((p) => (
-              <button key={p} aria-current={p === page ? 'page' : undefined} onClick={() => navigate(p)}>
+              <button
+                key={p}
+                aria-current={p === (reviewing ? 'Replays' : page) ? 'page' : undefined}
+                onClick={() => navigate(p)}
+              >
                 {p}
               </button>
             ))}
@@ -498,25 +498,15 @@ function App() {
                             s.encounters.length +
                             (s.encounters.length === 1 ? ' encounter' : ' encounters')}
                       </span>
-                      <i />
-                      {!s.reviewOnly && (
+                      {page === 'Overview' && !s.reviewOnly && (
                         <>
+                          <i />
                           <span>
                             {s.demo && 'Example settings · '}
                             {s.dpi} DPI
                           </span>
                           <i />
                           <span>{s.polling} Hz</span>
-                          <i />
-                        </>
-                      )}
-                      <span>
-                        {s.width} × {s.height}
-                      </span>
-                      {page === 'Overview' && !!s.sourceFps && !showRecordingSize && (
-                        <>
-                          <i />
-                          <span>{s.sourceFps} fps</span>
                         </>
                       )}
                     </>
@@ -525,13 +515,22 @@ function App() {
               </div>
               <div className="actions">
                 {page !== 'Library' && page !== 'History' && page !== 'Progress' && list.length > 1 && (
-                  <SessionPicker session={s} list={list} choose={choose} />
+                  <SessionPicker session={s} list={list} choose={(next) => choose(next, page)} />
                 )}
                 <button className="btn primary" onClick={() => show('import')}>
                   <Upload size={17} /> Analyze recording
                 </button>
               </div>
             </header>
+            {reviewing && (
+              <div className="replayPages" role="group" aria-label="Replay views">
+                {replayPages.map((view) => (
+                  <button key={view} aria-pressed={view === page} onClick={() => navigate(view)}>
+                    {view === 'Replays' ? 'Flicks' : view}
+                  </button>
+                ))}
+              </div>
+            )}
             {!raw.events.length &&
               (page === 'Overview' || page === 'Optimizer' || page === 'Replays') && (
                 <section className="notes card">
@@ -566,18 +565,11 @@ function App() {
                 </section>
               )}
             {page === 'Overview' &&
-              (showRecordingSize || !!s.skippedSeconds || raw.events.length > s.events.length) && (
+              (!!s.skippedSeconds || (s.events.length > 0 && raw.events.length > s.events.length)) && (
                 <div className="scanSummary">
-                  <span>
-                    {[
-                      showRecordingSize && 'Recording ' + s.sourceWidth + ' × ' + s.sourceHeight,
-                      showRecordingSize && s.sourceFps && s.sourceFps + ' fps',
-                      s.skippedSeconds &&
-                        (s.skippedSeconds < 1 ? '<1 s' : clock(s.skippedSeconds)) + ' skipped',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
+                  {!!s.skippedSeconds && (
+                    <span>{s.skippedSeconds < 1 ? '<1 s' : clock(s.skippedSeconds)} skipped</span>
+                  )}
                   {s.events.length > 0 && raw.events.length > s.events.length && (
                     <button
                       className="link"
@@ -640,6 +632,7 @@ function App() {
             )}
             {page === 'Optimizer' && !!s.events.length && (
               <Optimizer
+                key={s.id}
                 onOpen={choose}
                 uid={uid}
                 session={s}

@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cleanSession } from '../src/backup'
-import { readDashboard } from '../src/dashboardLayout'
 import { explainDuel } from '../src/duelReview'
 import { estimatedShots } from '../src/duelLogic'
 import { adaptation, fingerprint, fits, profileRuns, situationResults } from '../src/playerProfile'
@@ -51,8 +50,6 @@ test('explicit engagement wins, distance needs a real radius, and pressure survi
   const stored = cleanSession(session(1, { events: [e] }))
   assert.ok(stored)
   assert.equal(stored.events[0].duel?.pressure, 'High')
-  assert.equal(readDashboard('{"beginner":"false"}').beginner, undefined)
-  assert.ok(readDashboard('{"beginner":true}').beginner)
 })
 
 test('adaptation stops at the selected session and needs a repeat before reporting recovery', () => {
@@ -94,6 +91,15 @@ test('profile keeps marked control separate from estimates and does not score un
   assert.equal(score('Clean stops'), null)
   assert.equal(score('Spray alignment'), 50)
   assert.equal(profile.spraySource, 'marked')
+})
+test('a partial manual shot review cannot silently turn back into an estimated spray', () => {
+  const target = flick(1, {
+    trace: Array.from({ length: 7 }, (_, i) => ({ x: 0.5, y: 0.5, radius: 0.01, time: 1 + i / 20 })),
+  })
+  const clip = session(1, { events: [target], shotCues: shots.map((shot) => shot.time) })
+  assert.equal(fingerprint([clip]).spraySource, 'estimated')
+  target.duel = { shots: shots.slice(0, 1) }
+  assert.equal(fingerprint([clip]).spraySource, undefined)
 })
 function review(e: AimEvent, times: number[] = []) {
   const estimates = estimatedShots([e], times)

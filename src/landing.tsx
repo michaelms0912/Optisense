@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { cm360, colors, edpi, labels, sens, shortDate, playedAt } from './data'
-import type { Outcome, Settings, Session } from './types'
-import drill from './drill-events.json'
+import { cm360, edpi, sens, shortDate, playedAt } from './data'
+import type { Settings, Session } from './types'
 import { Footage } from './footage'
-import { MatchReview } from './matchReview'
 import { AccentChoices, MousePhoto } from './appearance'
-import { FlickTarget } from './charts'
 import mark from '../desktop/mark.svg'
 
-const { events } = drill
 const reduceMotion = '(prefers-reduced-motion: reduce)'
 
 export function jumpTo(id: string) {
@@ -22,7 +18,6 @@ export function jumpTo(id: string) {
 const sections = [
   ['home', 'Overview'],
   ['why', 'Why Optisense', 'Why'],
-  ['breakdown', 'Flick breakdown', 'Breakdown'],
   ['session', 'New session', 'Session'],
 ]
 
@@ -150,218 +145,19 @@ function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }
   )
 }
 
-const descriptions = {
-  over: 'Your crosshair passed the head before it stopped. Look for the same pattern in both directions before lowering sensitivity.',
-  under:
-    'Your crosshair stopped short of the head. Check for a second small movement to finish the flick.',
-  accurate:
-    'Your crosshair stopped inside the estimated head area. You can still miss if you shoot before the flick ends.',
-}
-const outcomes: Outcome[] = ['over', 'under', 'accurate']
-
-function PlaySymbol({ paused }: { paused: boolean }) {
+function PlaySymbol() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      {paused ? (
-        <path d="M6 3.7a.8.8 0 0 1 1.2-.7l10 6.3a.8.8 0 0 1 0 1.4L7.2 17A.8.8 0 0 1 6 16.3Z" />
-      ) : (
-        <path d="M5 4h3.8v12H5zM12 4h3.8v12H12z" />
-      )}
+      <path d="M6 3.7a.8.8 0 0 1 1.2-.7l10 6.3a.8.8 0 0 1 0 1.4L7.2 17A.8.8 0 0 1 6 16.3Z" />
     </svg>
   )
 }
 
-// The example uses samples from the same worker as the dashboard. Hold the
-// head still and invert its motion to draw the crosshair in the head's frame.
-function AimPath({ event }: { event: (typeof events)[number] }) {
-  const panel = useRef<HTMLDivElement>(null)
-  const autoPlay = useRef(true)
-  const [playing, play] = useState(false)
-  const [ms, seek] = useState(event.flickMs)
-  const [start, from] = useState(0)
-  const color = colors[event.outcome as Outcome]
-  const scale = Math.min(3168, 333 / Math.max(...event.trace.map((p) => Math.abs(0.5 - p.x))))
-  const points = event.trace.map((p) => ({
-    x: (0.5 - p.x) * scale,
-    y: ((0.5 - p.y) * scale * 9) / 16,
-    t: Math.max(0, Math.min(event.flickMs, Math.round((p.time - event.time) * 1000) + event.flickMs)),
-  }))
-  const visible = points.filter((p) => p.t <= ms)
-  const a = visible.at(-1) ?? points[0]
-  const b = points[visible.length] ?? a
-  const f = a.t === b.t ? 0 : (ms - a.t) / (b.t - a.t)
-  const x = a.x + (b.x - a.x) * f,
-    y = a.y + (b.y - a.y) * f
-  useEffect(() => {
-    const motion = matchMedia(reduceMotion)
-    if (!window.IntersectionObserver) return
-    autoPlay.current = !motion.matches
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.intersectionRatio >= 0.48 && autoPlay.current && !motion.matches) {
-          autoPlay.current = false
-          seek(0)
-          play(true)
-        }
-        if (!entry.isIntersecting) play(false)
-      },
-      { threshold: [0, 0.48] },
-    )
-    observer.observe(panel.current!)
-    const stop = () => {
-      autoPlay.current = false
-      play(false)
-      seek(event.flickMs)
-    }
-    motion.addEventListener('change', stop)
-    return () => {
-      observer.disconnect()
-      motion.removeEventListener('change', stop)
-    }
-  }, [event])
-  useEffect(() => {
-    if (!playing) return
-    let frame: number
-    const zero = performance.now()
-    function tick(now: number) {
-      const time = Math.min(event.flickMs, start + Math.max(0, now - zero) / 5)
-      seek(time)
-      if (time >= event.flickMs) play(false)
-      else frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [playing, event, start])
-  const distance = Math.round(Math.hypot(event.x * 960, event.y * 540))
-  return (
-    <div className="pathDemo" ref={panel}>
-      <svg
-        className="aimCanvas"
-        viewBox="-360 -167 720 334"
-        role="img"
-        aria-label={`Flick to the ${event.direction}. Crosshair landed ${distance} pixels from the center of the head.`}
-      >
-        <FlickTarget />
-        <circle
-          r={event.trace.at(-1)!.radius * scale}
-          fill="none"
-          stroke="white"
-          strokeOpacity=".95"
-          strokeDasharray="3 4"
-        />
-        <g stroke={color} fill="none" strokeWidth="2.4">
-          <polyline points={[...visible, { x, y }].map((p) => p.x + ',' + p.y).join(' ')} />
-          {visible.slice(0, -1).map((p, i) => (
-            <circle key={i} cx={p.x} cy={p.y} r="4" fill="#0d0d0e" />
-          ))}
-          <g transform={`translate(${x} ${y})`}>
-            <circle r="12" fill="#050506" fillOpacity=".8" />
-            <path d="M-19 0h12 M19 0h-12 M0 -19v12 M0 19v-12" />
-            <circle r="1.2" fill={color} />
-          </g>
-        </g>
-      </svg>
-      <div className="sampleTrack">
-        <button
-          aria-label={playing ? 'Pause flick animation' : 'Play flick animation'}
-          onClick={() => {
-            autoPlay.current = false
-            if (!playing) from(ms >= event.flickMs ? 0 : ms)
-            play(!playing)
-          }}
-        >
-          <PlaySymbol paused={!playing} />
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={event.flickMs}
-          step="1"
-          value={Math.round(ms)}
-          aria-label="Sample flick time"
-          aria-valuetext={Math.round(ms) + ' milliseconds'}
-          onChange={(e) => {
-            autoPlay.current = false
-            play(false)
-            seek(Number(e.target.value))
-          }}
-        />
-        <span>{Math.round(ms)} ms</span>
-      </div>
-    </div>
-  )
-}
-
-function Breakdown() {
-  const [index, setIndex] = useState(0)
-  const event = events[index]
-  const outcome = event.outcome as Outcome
-  const distance = Math.round(Math.hypot(event.x * 960, event.y * 540))
-  function move(step: number) {
-    setIndex((i) => (i + step + events.length) % events.length)
-  }
-  return (
-    <section className="breakdown" id="breakdown" tabIndex={-1} aria-labelledby="breakTitle">
-      <div className="siteWidth">
-        <div className="exampleBar">
-          <h2 id="breakTitle">Flick breakdown</h2>
-          <div className="examples" role="group" aria-label="Example outcome">
-            {outcomes.map((type) => (
-              <button
-                key={type}
-                aria-pressed={type === outcome}
-                onClick={() => setIndex(events.findIndex((row) => row.outcome === type))}
-              >
-                <i style={{ background: colors[type] }} />
-                {labels[type]}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="illustration">
-          <AimPath key={index} event={event} />
-          <div className="explain">
-            <div aria-live="polite">
-              <h3>{labels[outcome]}</h3>
-              <p>{descriptions[outcome]}</p>
-              <dl>
-                <div>
-                  <dt>Flick time</dt>
-                  <dd>
-                    {event.flickMs} <span>ms</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>From center</dt>
-                  <dd>
-                    {distance} <span>px</span>
-                  </dd>
-                </div>
-              </dl>
-            </div>
-            <div className="browse">
-              <button aria-label="Previous sample flick" onClick={() => move(-1)}>
-                <Chevron back />
-              </button>
-              <span>
-                Flick {index + 1} of {events.length}
-              </span>
-              <button aria-label="Next sample flick" onClick={() => move(1)}>
-                <Chevron />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function Chevron({ back = false }: { back?: boolean }) {
+function Chevron() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
       <path
-        d={back ? 'M11.5 3.5 6 9l5.5 5.5' : 'M6.5 3.5 12 9l-5.5 5.5'}
+        d="M6.5 3.5 12 9l-5.5 5.5"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.7"
@@ -503,7 +299,7 @@ export function Landing({
                     Analyze recording
                   </button>
                   <button className="tryRecording" onClick={sample} aria-label="Try a sample recording">
-                    <PlaySymbol paused />
+                    <PlaySymbol />
                     Try a sample
                   </button>
                 </div>
@@ -512,7 +308,7 @@ export function Landing({
                     className="quickExample"
                     onClick={() => {
                       example.current?.()
-                      jumpTo('example')
+                      jumpTo('why')
                     }}
                   >
                     Inspect a real flick <span aria-hidden>↓</span>
@@ -549,9 +345,7 @@ export function Landing({
               </button>
             </div>
           </section>
-          <MatchReview showFlick={() => jumpTo('breakdown')} />
           <Footage sample={sample} example={example} />
-          <Breakdown />
         </>
       )}
       <section

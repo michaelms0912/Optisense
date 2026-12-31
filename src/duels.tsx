@@ -36,8 +36,7 @@ import './duels.css'
 
 const filters = ['All', 'Whiffs', 'Fast kills', 'Drift spikes'] as const
 type Filter = (typeof filters)[number]
-const help: Record<Filter, string> = {
-  All: 'Select a time to review the target.',
+const help: Record<Exclude<Filter, 'All'>, string> = {
   Whiffs: 'Pause on a missed duel and mark it as a whiff.',
   'Fast kills': 'Mark a first bullet and a kill within ' + FAST_KILL_MS + ' ms of each other.',
   'Drift spikes': 'The ring moved over 1.5 head radii farther from center after landing.',
@@ -114,7 +113,7 @@ function Queue({
           </button>
         ))}
       </div>
-      <p>{help[filter]}</p>
+      {filter !== 'All' && <p>{help[filter]}</p>}
       <div ref={list} className="duelList">
         {!rows.length && <p>No {filter.toLowerCase()} in this clip.</p>}
         {rows.slice(current * size, (current + 1) * size).map((row) => {
@@ -266,7 +265,7 @@ function Notes({
       </p>
       {cues.length > 0 && (
         <div className="duelCues">
-          <p>Possible shots from the ammo counter. Check each frame before marking it.</p>
+          <p>Ammo changes · check each frame before marking a shot.</p>
           {cues.map((cue) => (
             <button key={cue} onClick={() => jump(row, cue)}>
               {preciseClock(cue)}
@@ -300,8 +299,8 @@ function Notes({
         {!ready
           ? 'Pause on a frame to mark it.'
           : !hasHead
-            ? 'Click the current target’s head to score placement. Otherwise only the time is saved.'
-            : 'Mark each shot on the frame it fires. Click the new target’s head for a transfer.'}
+            ? 'Click the head to measure placement, or mark just the time.'
+            : 'Mark the firing frame. For a transfer, click the new target’s head.'}
       </p>
       <details className="duelReaction">
         <summary>
@@ -312,10 +311,7 @@ function Notes({
               ? event.reactionMs + ' ms estimated'
               : 'Mark manually'}
         </summary>
-        <p>
-          Mark the first frame with a visible enemy, then the start of your aim movement. Your timing
-          takes precedence in the reaction table.
-        </p>
+        <p>Mark when the enemy appears, then when your aim starts moving. This replaces the estimate.</p>
         <div className="duelMarks">
           <button
             className="btn"
@@ -460,14 +456,14 @@ function Breakdowns({
         </table>
         {automatic && (
           <p>
-            Estimated from ammo drops up to 250 ms apart. Two or three shots count as a burst, four or
-            more as a spray. Mark transfers by hand.
+            Ammo drops up to 250 ms apart count as a burst (2–3 shots) or spray (4+). Mark transfers by
+            hand.
           </p>
         )}
         {missing > 0 && <p>{missing} without a head marker excluded.</p>}
         <p>
-          Height is the median offset in head radii (r). Positive means high. Compare later shots with
-          your first bullet to check recoil control. Movement also shifts the ring.
+          Height shows median offset in head radii (r). Positive means high. Both recoil and movement can
+          shift later shots.
         </p>
       </section>
       <section>
@@ -496,8 +492,7 @@ function Breakdowns({
           </tbody>
         </table>
         <p>
-          Tag a swing when you clear an angle or a hold when you wait for a peek. Only visible reaction
-          starts count. The slowest 10% fall above p90.
+          Use Swing for clearing an angle and Hold for waiting on a peek. The slowest 10% fall above p90.
         </p>
       </section>
     </div>
@@ -578,11 +573,12 @@ function HeightMap({
               : 'No recorded starts in this clip.'}
           </p>
         )}
-        <p>
-          Rows show crosshair height in head radii at flick start or first sight of the target ({count}{' '}
-          samples). Columns show the target’s position. Wide starts at 20% of screen width from center.
-          Select a count to cycle through its frames.
-        </p>
+        {count > 0 && (
+          <p>
+            {count} starts by aim height (head radii) and target angle. Wide begins 20% of screen width
+            from center. Select a count to cycle through its frames.
+          </p>
+        )}
       </div>
       <div className="duelBlind">
         <h2>Blind spots</h2>
@@ -687,14 +683,13 @@ export function Duels({
     <section className="duels" aria-label="Duel review">
       {session.demo ? (
         <p className="duelExplain">
-          Press play or select a time in the clip index. Use 3× zoom to check the head markers. This
-          sample stays out of your history.
+          Play the sample or select a time. Use 3× zoom to check the rings. Samples stay out of history.
         </p>
       ) : (
         !!session.encounters?.length && (
           <p className="duelExplain">
-            Encounters show targets near the crosshair without a confirmed flick. They stay out of your
-            sensitivity results.
+            Encounters are targets near the crosshair without a confirmed flick. They have no effect on
+            sensitivity.
           </p>
         )
       )}
@@ -751,16 +746,10 @@ export function Duels({
           · {row.index + 1}
         </h2>
         <p>
-          {row.event.duel?.end
-            ? 'Result marked by you.'
-            : 'Mark a whiff or kill above to record the result.'}{' '}
-          Crosshair position alone cannot confirm a hit or explain a death.
+          {row.event.duel?.end ? 'You marked this result.' : 'Mark the result above.'} Crosshair position
+          alone cannot confirm a hit.
         </p>
-        {!findings.length && (
-          <p>
-            No clear error in the available frames. Mark the first bullet and check the ring placement.
-          </p>
-        )}
+        {!findings.length && <p>No clear error here. Check the first bullet and ring placement.</p>}
         {findings.map((f, i) => (
           <div className="finding" key={i}>
             <div>

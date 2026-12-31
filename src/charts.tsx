@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, CircleHelp } from 'lucide-react'
-import { clock, colors, labels } from './data'
+import { clock, colors, labels, preciseClock } from './data'
 import { flickStart } from './fixes'
 import { estimateHead } from './trace'
 import type { AimEvent, Session } from './types'
@@ -108,6 +108,7 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
   // A sync can replace this recording with a shorter set of included flicks.
   const index = cursor < events.length ? cursor : 0
   const landing = events[index]
+  const filterable = session.events.length > 1 || !!selected || direction !== 'All directions'
   const trace = landing && landingPath(landing, scale, aspect)
   function move(step: number) {
     setCursor((index + step + events.length) % events.length)
@@ -119,31 +120,41 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
           Flick heatmap{' '}
           <Hint text="Each dot marks where your crosshair landed relative to the estimated head center. The line shows the selected flick when consecutive frames are available. Select a dot to open its replay." />
         </h2>
-        <Picker
-          label="Flick direction"
-          value={direction}
-          options={['All directions', 'Left flicks', 'Right flicks', 'Upward flicks', 'Downward flicks']}
-          change={(v) => {
-            setCursor(0)
-            setDir(v)
-          }}
-        />
-        <div className="legend">
-          {(Object.keys(colors) as AimEvent['outcome'][]).map((o) => (
-            <button
-              key={o}
-              aria-pressed={selected === o}
-              className={selected && selected !== o ? 'dim' : ''}
-              onClick={() => {
-                setSelected(selected === o ? undefined : o)
+        {filterable && (
+          <>
+            <Picker
+              label="Flick direction"
+              value={direction}
+              options={[
+                'All directions',
+                'Left flicks',
+                'Right flicks',
+                'Upward flicks',
+                'Downward flicks',
+              ]}
+              change={(v) => {
                 setCursor(0)
+                setDir(v)
               }}
-            >
-              <i style={{ background: colors[o] }} />
-              {labels[o]}
-            </button>
-          ))}
-        </div>
+            />
+            <div className="legend">
+              {(Object.keys(colors) as AimEvent['outcome'][]).map((o) => (
+                <button
+                  key={o}
+                  aria-pressed={selected === o}
+                  className={selected && selected !== o ? 'dim' : ''}
+                  onClick={() => {
+                    setSelected(selected === o ? undefined : o)
+                    setCursor(0)
+                  }}
+                >
+                  <i style={{ background: colors[o] }} />
+                  {labels[o]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
       <div className="plot">
         <svg
@@ -186,17 +197,19 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
       <div className="flickBrowser">
         {landing ? (
           <>
-            <div className="flickPager">
-              <button aria-label="Previous flick" disabled={events.length < 2} onClick={() => move(-1)}>
-                ←
-              </button>
-              <span>
-                {index + 1} / {events.length}
-              </span>
-              <button aria-label="Next flick" disabled={events.length < 2} onClick={() => move(1)}>
-                →
-              </button>
-            </div>
+            {events.length > 1 && (
+              <div className="flickPager">
+                <button aria-label="Previous flick" onClick={() => move(-1)}>
+                  ←
+                </button>
+                <span>
+                  {index + 1} / {events.length}
+                </span>
+                <button aria-label="Next flick" onClick={() => move(1)}>
+                  →
+                </button>
+              </div>
+            )}
             <div className="flickInfo" aria-live="polite" aria-atomic="true">
               <b style={{ color: colors[landing.outcome] }}>{labels[landing.outcome]}</b>
               <span>{landing.flickMs} ms</span>
@@ -206,7 +219,7 @@ export function Heatmap({ session, replay }: { session: Session; replay: (e: Aim
               </span>
             </div>
             <button className="link" onClick={() => replay(landing)}>
-              Replay <time>{clock(landing.time)}</time>
+              Replay <time>{preciseClock(landing.time)}</time>
             </button>
           </>
         ) : (

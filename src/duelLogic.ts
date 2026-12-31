@@ -21,15 +21,17 @@ function percentile(values: number[], fraction: number) {
   return values[lower] + (rank - lower) * (values[Math.ceil(rank)] - values[lower])
 }
 
+export function reactionTime(event: ReviewTarget) {
+  const { appeared, responded } = event.duel ?? {}
+  if (appeared !== undefined && responded !== undefined && responded >= appeared)
+    return Math.round((responded - appeared) * 1000)
+  return 'reactionMs' in event ? event.reactionMs : null
+}
+
 export function reactions(events: ReviewTarget[], engagement?: Duel['engagement']) {
   const values = events
     .filter((e) => !e.ignored && (!engagement || e.duel?.engagement === engagement))
-    .map((e) => {
-      const { appeared, responded } = e.duel ?? {}
-      if (appeared !== undefined && responded !== undefined && responded >= appeared)
-        return Math.round((responded - appeared) * 1000)
-      return 'reactionMs' in e ? e.reactionMs : null
-    })
+    .map(reactionTime)
     .filter((n): n is number => n !== null && Number.isFinite(n) && n >= 0)
     .sort((a, b) => a - b)
   return { count: values.length, median: percentile(values, 0.5), p90: percentile(values, 0.9) }
@@ -58,16 +60,25 @@ const errorRadius = (head: HeadSample, aspect: number) =>
 
 // Once a transfer is marked, the original track can no longer supply a
 // head on subsequent frames. Hand-placed rings can still be used.
-function originalTargetUntil(event: ReviewTarget) {
+export function originalTargetUntil(event: ReviewTarget) {
   const transfer = event.duel?.shots?.find((s) => s.kind === 'Transfer')
   return Math.min((transfer?.time ?? Infinity) - 0.001, (event.duel?.end?.time ?? Infinity) + 0.001)
 }
 
 /** Only score shots with a head on that frame. A timestamp alone can still establish TTK. */
 export function shotHead(event: ReviewTarget, time: number) {
-  if (time > originalTargetUntil(event)) return
+  const until = originalTargetUntil(event)
+  if (time > until) return
   const head = estimateHead(event, time)
-  if (!head || head.radius <= 0 || (event.added && head.interpolated)) return
+  if (!head || head.time > until || head.radius <= 0 || (event.added && head.interpolated)) return
+  // An earlier shot can fall between the original target and the next one.
+  // Both ends of the interpolation must be from this target.
+  if (
+    head.interpolated &&
+    Number.isFinite(until) &&
+    !event.trace?.some((p) => p.time > time && p.time <= until)
+  )
+    return
   return head
 }
 
@@ -109,7 +120,7 @@ export function estimatedShots(events: ReviewTarget[], cues: number[]) {
   return estimates
 }
 
-export function shotStats(events: ReviewTarget[], aspect: number) {
+export function shotStats(events: (ReviewTarget & { target?: ReviewTarget })[], aspect: number) {
   const groups = shotTypes.map((kind) => ({
     kind,
     marked: 0,
@@ -122,7 +133,8 @@ export function shotStats(events: ReviewTarget[], aspect: number) {
     for (const shot of event.duel?.shots ?? []) {
       const group = groups[shotTypes.indexOf(shot.kind)]
       group.marked++
-      const head = markedHead(event, shot)
+      // Estimated rows carry provisional shot times but the original duel owns the track boundaries.
+      const head = markedHead(event.target ?? event, shot)
       if (!head || head.radius <= 0) continue
       group.measured++
       if (errorRadius(head, aspect) <= 1 + 1e-9) group.aligned++
@@ -143,13 +155,15 @@ export function shotStats(events: ReviewTarget[], aspect: number) {
 // observation to back up the peak, and never bridge a break in tracking.
 export function driftSpike(event: ReviewTarget, aspect: number) {
   if (event.ignored || event.added) return
+  // Both the peak and its confirming frame have to belong to this target.
+  const until = Math.min(event.time + 0.35 + 1e-9, originalTargetUntil(event))
   let last: HeadSample | undefined
   let best: { time: number; rise: number } | undefined
   let low = Infinity
   let previous = 0
   for (const sample of event.trace ?? []) {
     if (sample.time < event.time - 0.001) continue
-    if (sample.time > event.time + 0.35 + 1e-9 || sample.radius <= 0) break
+    if (sample.time > until || sample.radius <= 0) break
     if (!last && Math.abs(sample.time - event.time) > 0.001) break
     if (
       last &&

@@ -1,16 +1,9 @@
 import { ScoreButton, SessionBrief } from './sessionSummary'
 import { Situations } from './player'
 import { Curve, Readiness } from './insights'
-import { Fragment, useState } from 'react'
-import {
-  AimProfile,
-  FatigueTimeline,
-  WarmupOptimizer,
-  OptimizerSettings,
-  LockNotice,
-  useAnalysis,
-} from './analysis'
-import { LayoutEditor, visibleWidgets, type Lock } from './dashboardLayout'
+import { useState } from 'react'
+import { FatigueTimeline, OptimizerSettings, LockNotice, useAnalysis } from './analysis'
+import { type Lock } from './dashboardLayout'
 import { ArrowRight, Check, Download, FileSpreadsheet, Play, Upload } from 'lucide-react'
 import { Heatmap, Hint, Performance } from './charts'
 import { colors, reach, sens } from './data'
@@ -45,6 +38,7 @@ export function Advice({
       </section>
     )
   const r = advice
+  const changing = r.sensitivity !== session.sensitivity || (lock && lock.dpi !== session.dpi)
 
   return (
     <section className="card advice">
@@ -52,14 +46,26 @@ export function Advice({
         Sensitivity {priority && priority !== 'Balanced' && <small className="badge">{priority}</small>}
       </h2>
       <div className="comparison">
+        {changing && (
+          <>
+            <div>
+              <span>Current</span>
+              <strong>{sens(session.sensitivity)}</strong>
+              <small>{reach(session)}</small>
+            </div>
+            <ArrowRight className="muted" size={24} />
+          </>
+        )}
         <div>
-          <span>Current</span>
-          <strong>{sens(session.sensitivity)}</strong>
-          <small>{reach(session)}</small>
-        </div>
-        <ArrowRight className="muted" size={24} />
-        <div>
-          <span>{lock ? 'Locked' : r.adjustment ? 'Try next' : 'Keep current'}</span>
+          <span>
+            {session.demo
+              ? 'Example setting'
+              : lock
+                ? 'Locked'
+                : r.adjustment
+                  ? 'Try next'
+                  : 'Keep current'}
+          </span>
           <strong className="lime">{sens(r.sensitivity)}</strong>
           <small>{reach(lock ?? { ...session, sensitivity: r.sensitivity })}</small>
         </div>
@@ -70,8 +76,12 @@ export function Advice({
           </b>
         )}
       </div>
-      <p>{r.reason}</p>
-      {!lock && (
+      <p>
+        {session.demo
+          ? 'This clip shows how the head marker works. Record your own flicks to get a sensitivity recommendation.'
+          : r.reason}
+      </p>
+      {!lock && !session.demo && (
         <div className="confidence">
           <div>
             Confidence{' '}
@@ -175,7 +185,7 @@ export function Overview({
   duels: (spray?: boolean) => void
   replay: (e: AimEvent) => void
 }) {
-  const { dashboard, priority, lock, current, suggestion } = useAnalysis({
+  const { priority, lock, current, suggestion } = useAnalysis({
     session,
     history,
     advice,
@@ -187,8 +197,42 @@ export function Overview({
     key,
     count: session.events.filter((e) => e.outcome === key).length,
   }))
-  const cards = {
-    readings: (
+  return (
+    <>
+      <SessionBrief
+        options={{
+          session,
+          history,
+          recommendation: suggestion,
+          locked: !!lock,
+          pending,
+          trial,
+          fatigue: m.fatigue,
+        }}
+        act={(action) =>
+          ({
+            review,
+            repeat,
+            run: nextRun,
+            practice,
+            duels,
+            optimizer: open,
+            landing: () => replay(session.events[0]),
+          })[action]()
+        }
+      />
+      <div className="overviewToolbar">
+        <ScoreButton session={session} history={history} score={m.score} open={choose} />
+        <span>
+          Game {session.width} × {session.height}
+          {session.sourceWidth &&
+          session.sourceHeight &&
+          (session.sourceWidth !== session.width || session.sourceHeight !== session.height)
+            ? ' · Recording ' + session.sourceWidth + ' × ' + session.sourceHeight
+            : ''}
+          {session.sourceFps ? ' · ' + session.sourceFps + ' fps' : ''}
+        </span>
+      </div>
       <section className="distribution sessionReadings" aria-label="Flick results">
         <div className="kpis">
           {groups.map(({ key, count }) => (
@@ -219,147 +263,96 @@ export function Overview({
           )}
         </div>
       </section>
-    ),
-    heatmap: <Heatmap session={session} replay={replay} />,
-    advice: (
-      <Advice
-        session={session}
-        advice={suggestion}
-        open={open}
-        current={current}
-        priority={priority}
-        lock={lock}
-      />
-    ),
-    trend: <Performance session={session} />,
-    metrics: (
-      <section className="card metrics">
-        <h2>
-          Aim breakdown{' '}
-          <Hint text="Estimated from the motion of outlined targets relative to the screen center. See Guide for definitions." />
-        </h2>
-        {(
-          [
+
+      <div className="pair overviewRow">
+        <Heatmap session={session} replay={replay} />
+        <Advice
+          session={session}
+          advice={suggestion}
+          open={open}
+          current={current}
+          priority={priority}
+          lock={lock}
+        />
+      </div>
+      <div className="pair overviewRow">
+        <section className="card metrics">
+          <h2>
+            Aim breakdown{' '}
+            <Hint text="Estimated from the motion of outlined targets relative to the screen center. See Guide for definitions." />
+          </h2>
+          {(
             [
-              'Reaction · median / p90',
-              reaction.median === null || reaction.p90 === null
-                ? '—'
-                : Math.round(reaction.median) + ' / ' + Math.round(reaction.p90) + ' ms',
-            ],
-            ['Flick time', m.flickMs + ' ms'],
-            ['Tracking accuracy', m.measured ? m.tracking + '%' : '—'],
-            ['Shakiness', m.measured ? m.jitter + '/100' : '—'],
-            ['Micro-adjustments', m.measured ? m.corrections + ' / flick' : '—'],
-            ['Head height error', m.placement + '%'],
-            [
-              'Left / right accuracy',
-              [m.left, m.right].map((x) => (x === null ? '—' : x + '%')).join(' / '),
-            ],
-          ] as const
-        ).map(([title, value], i) => (
-          <details key={title} className="metricDetail">
-            <summary className="metric">
-              {title}
-              <b>{value}</b>
-            </summary>
-            <p>
-              {
-                [
-                  'Half of measured responses were at or below the median. Nine in ten were at or below p90. Check the first visible frame in Duels.',
-                  'Average time from the start of the flick to its first stop. Compare similar distances before working on speed.',
-                  'Share of tracked samples inside the head ring just after landing, averaged across measured flicks. Target movement also matters.',
-                  'Short, uneven changes in the tracked path after the stop. Lower values indicate less jitter.',
-                  'Average number of small corrections after a landing. Look for a second reversal in the replay.',
-                  'Average vertical gap at the start of a flick as a percentage of screen height. Compare similar elevations.',
-                  'The share of accurate first stops for each horizontal direction. Retest with equal counts on each side.',
-                ][i]
-              }
-            </p>
-          </details>
-        ))}
-        <div className="actions">
-          <button className="link" onClick={() => duels()}>
-            Review duels <ArrowRight size={15} />
+              [
+                'Reaction · median / p90',
+                reaction.median === null || reaction.p90 === null
+                  ? '—'
+                  : Math.round(reaction.median) + ' / ' + Math.round(reaction.p90) + ' ms',
+              ],
+              ['Flick time', m.flickMs + ' ms'],
+              ['Tracking accuracy', m.measured ? m.tracking + '%' : '—'],
+              ['Shakiness', m.measured ? m.jitter + '/100' : '—'],
+              ['Micro-adjustments', m.measured ? m.corrections + ' / flick' : '—'],
+              ['Head height error', m.placement + '%'],
+              [
+                'Left / right accuracy',
+                [m.left, m.right].map((x) => (x === null ? '—' : x + '%')).join(' / '),
+              ],
+            ] as const
+          ).map(([title, value], i) => (
+            <details key={title} className="metricDetail">
+              <summary className="metric">
+                {title}
+                <b>{value}</b>
+              </summary>
+              <p>
+                {
+                  [
+                    'Half of measured responses were at or below the median. Nine in ten were at or below p90. Check the first visible frame in Duels.',
+                    'Average time from the start of the flick to its first stop. Compare similar distances before working on speed.',
+                    'Share of tracked samples inside the head ring just after landing, averaged across measured flicks. Target movement also matters.',
+                    'Short, uneven changes in the tracked path after the stop. Lower values indicate less jitter.',
+                    'Average number of small corrections after a landing. Look for a second reversal in the replay.',
+                    'Average vertical gap at the start of a flick as a percentage of screen height. Compare similar elevations.',
+                    'The share of accurate first stops for each horizontal direction. Retest with equal counts on each side.',
+                  ][i]
+                }
+              </p>
+            </details>
+          ))}
+          <div className="actions">
+            <button className="link" onClick={() => duels()}>
+              Review duels <ArrowRight size={15} />
+            </button>
+            <button className="link" onClick={() => duels(true)}>
+              Spray control <ArrowRight size={15} />
+            </button>
+          </div>
+        </section>
+
+        <section className="card notes">
+          <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
+          {suggestion.coaching.map((tip) => (
+            <p key={tip}>{tip}</p>
+          ))}
+          <button
+            className="link"
+            onClick={() =>
+              replay(session.events.find((e) => e.outcome !== 'accurate') ?? session.events[0])
+            }
+          >
+            <Play size={15} /> Review flicks
           </button>
-          <button className="link" onClick={() => duels(true)}>
-            Spray control <ArrowRight size={15} />
-          </button>
+        </section>
+      </div>
+      <details className="sessionDetails">
+        <summary>Session trend, distance and fatigue</summary>
+        <div className="pair overviewRow">
+          <Performance session={session} />
+          <Distances session={session} />
         </div>
-      </section>
-    ),
-    distances: <Distances session={session} />,
-    coaching: (
-      <section className="card notes">
-        <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
-        {advice.coaching.map((tip) => (
-          <p key={tip}>{tip}</p>
-        ))}
-        <button
-          className="link"
-          onClick={() =>
-            replay(session.events.find((e) => e.outcome !== 'accurate') ?? session.events[0])
-          }
-        >
-          <Play size={15} /> Review flicks
-        </button>
-      </section>
-    ),
-    profile: <AimProfile session={session} history={history} />,
-    fatigue: <FatigueTimeline session={session} replay={replay} />,
-    warmup: <WarmupOptimizer session={session} history={history} />,
-  }
-  const { prefs } = dashboard
-  const keys = prefs.beginner
-    ? (['readings', 'advice', 'coaching', 'heatmap'] as const)
-    : visibleWidgets(prefs, session.reviewOnly).filter((key) => !prefs.hidden.includes(key))
-  const rows = []
-  // Keep the readings full width wherever the player puts them.
-  for (let i = 0; i < keys.length; i++) {
-    const first = keys[i]
-    if (first === 'readings') {
-      rows.push(<Fragment key={first}>{cards.readings}</Fragment>)
-      continue
-    }
-    const second = keys[i + 1] === 'readings' ? undefined : keys[i + 1]
-    rows.push(
-      <div className="pair overviewRow" key={first}>
-        {cards[first]}
-        {second && cards[second]}
-      </div>,
-    )
-    if (second) i++
-  }
-  return (
-    <>
-      <SessionBrief
-        options={{
-          session,
-          history,
-          recommendation: suggestion,
-          locked: !!lock,
-          pending,
-          trial,
-          fatigue: m.fatigue,
-        }}
-        act={(action) =>
-          ({
-            review,
-            repeat,
-            run: nextRun,
-            practice,
-            duels,
-            optimizer: open,
-            landing: () => replay(session.events[0]),
-          })[action]()
-        }
-      />
-      <LayoutEditor
-        dashboard={dashboard}
-        score={<ScoreButton session={session} history={history} score={m.score} open={choose} />}
-        reviewOnly={session.reviewOnly}
-      />
-      {!keys.includes('readings') && <section className="sessionReadings" hidden />}
-      {rows}
+        <FatigueTimeline session={session} replay={replay} />
+      </details>
     </>
   )
 }
@@ -571,18 +564,7 @@ export function Optimizer({
         range={range}
       />
       <Situations session={session} history={history} priority={priority} locked={!!lock} />
-      <div className="halves analysisRow">
-        <AimProfile session={session} history={history} />
-        <FatigueTimeline session={session} />
-      </div>
-      <WarmupOptimizer session={session} history={history} />
       <Readiness session={session} history={history} />
-      <section className="card notes">
-        <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
-        {advice.coaching.map((t) => (
-          <p key={t}>{t}</p>
-        ))}
-      </section>
     </>
   )
 }

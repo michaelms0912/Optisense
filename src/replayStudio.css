@@ -302,3 +302,31 @@ main:not(.startPage) .studioPlayer .simulationButton[aria-pressed='true'] {
     display: none;
   }
 }
+
+.replays .replayStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+  margin-top: 0;
+  padding-block: 14px;
+  border-block: 1px solid var(--line);
+  color: var(--hint);
+  font-size: 12px;
+}
+.replayStats dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #eceef3;
+}
+.replays .flicklist time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.replays .flicklist button {
+  gap: 8px;
+}
+.replays .notes[inert] {
+  opacity: 0.5;
+}

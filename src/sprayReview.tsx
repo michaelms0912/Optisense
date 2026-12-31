@@ -163,13 +163,12 @@ export function SprayReview({
       <section className="sprayReview" ref={ref} tabIndex={-1} aria-label="Spray control">
         <h2>Spray control</h2>
         <p>
-          No spray matched a target in this clip. Optisense looks for four or more ammo drops up to 250
-          ms apart on the standard 16:9 HUD.
+          No spray matched a target. Detection needs at least four ammo drops 40–250 ms apart on the
+          standard 16:9 HUD.
         </p>
         <p>
-          To check a sequence yourself, pause on the first shot and choose <b>Mark first bullet</b>.
-          Choose <b>Spray</b> for the next shots and use <b>Add shot</b>. Click the head before marking
-          any frame where the ring is missing.
+          Pause on the first shot and choose <b>Mark first bullet</b>. Select <b>Spray</b> and use{' '}
+          <b>Add shot</b> for each follow-up. Click the head where the ring is missing.
         </p>
       </section>
     )
@@ -199,6 +198,7 @@ export function SprayReview({
             onChange={(e) => {
               choose(e.target.value as keyof Sets)
               select(undefined)
+              previewShot(undefined)
             }}
           >
             <option value="estimates">Ammo estimates</option>
@@ -213,6 +213,7 @@ export function SprayReview({
             value={index}
             onChange={(e) => {
               const next = runs[Number(e.target.value)]
+              previewShot(undefined)
               select({ start: next.shots[0].time, target: next.event.time })
             }}
           >
@@ -286,8 +287,8 @@ export function SprayReview({
           : 'Choose the recording above to see the frames.'}
       </p>
       <p>
-        The dots show crosshair position relative to the head. One r is the ring radius. Gaps break the
-        line. Movement and recoil can both shift the aim. The recording can’t confirm bullet impacts.
+        Dots show aim relative to the head (r = ring radius). Gaps mean lost tracking. Movement and
+        recoil can both shift aim. Bullet impacts remain unconfirmed.
       </p>
     </section>
   )

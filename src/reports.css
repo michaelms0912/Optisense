@@ -2,6 +2,14 @@
   padding-top: 26px;
   border-top: 1px solid var(--line);
 }
+.personalBests > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 0 var(--gap);
+}
+.personalBests .recordLine {
+  min-width: 0;
+}
 .reports section {
   min-width: 0;
 }
@@ -12,7 +20,6 @@
   font-size: 13px;
   margin: 15px 0;
 }
-.reports section > select,
 .monthly .cardtitle > select {
   margin-top: 18px;
   padding: 8px;

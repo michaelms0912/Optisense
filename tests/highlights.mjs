@@ -21,6 +21,7 @@ try {
   const speed = panel.getByRole('combobox', { name: 'Reel speed', exact: true })
   const download = button('Download highlight reel')
   async function library() {
+    await button('Replays').click()
     await button('Library').click()
     await panel.locator('summary').click()
     await theme.waitFor()

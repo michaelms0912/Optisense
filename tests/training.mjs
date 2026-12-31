@@ -66,10 +66,8 @@ try {
     10,
   )
   await click('Clear comparison')
-  await other
-    .locator('.practiceRetest')
-    .getByText(/Starting a fresh timer/)
-    .waitFor()
+  await other.locator('.practiceRetest').waitFor({ state: 'detached' })
+  await other.getByText(/Reset the timer and start again/).waitFor()
   await other.close()
   await click('5 min')
   await click('Start timer')
@@ -96,7 +94,7 @@ try {
   await page.getByRole('combobox', { name: 'Target turn' }).selectOption('90')
   assert.match(await rows.first().innerText(), /Fits/)
   await page.getByRole('combobox', { name: 'Aiming style' }).selectOption('Wrist')
-  await label('Mouse weight (g, optional)').fill('58')
+  await label('Pad depth (cm)').fill('38')
   await label('Usable pad width (cm)').fill('46')
   assert.equal(await button('Save measurements').isDisabled(), true)
   assert.equal(await rows.count(), 0)
@@ -106,13 +104,19 @@ try {
   await click('Close')
   await page.reload()
   await click('Tools')
-  assert.equal(await label('Mouse weight (g, optional)').inputValue(), '58')
+  assert.equal(await label('Pad depth (cm)').inputValue(), '38')
+  assert.equal(await label('Usable pad width (cm)').inputValue(), '42')
+  assert.equal(await page.getByRole('combobox', { name: 'Aiming style' }).inputValue(), 'Wrist')
   await click('Reset measurements')
   assert.equal(await page.getByRole('combobox', { name: 'Target turn' }).inputValue(), '180')
   await click('Close')
   await click('Dashboard')
   await click('History')
   await restore([
+    session(6, {
+      date: start - 140000,
+      events: [flick(1)],
+    }),
     session(4, {
       date: await page.evaluate(() => Date.now()),
       events: Array.from({ length: 10 }, (_, i) => flick(i + 1, { tracking: 85 })),
@@ -123,6 +127,15 @@ try {
   await results.waitFor()
   assert.match(await results.innerText(), /\+25 pp/)
   await checkLayout('main')
+  // The session picker keeps the player in Practice. A one-flick warm-up
+  // can use the timer without overwriting the completed comparison.
+  const baseline = await page.evaluate(() => localStorage.getItem('optisense.retest'))
+  await page.locator('.switch summary').click()
+  await page.locator('.switch button').filter({ hasText: '6.mp4' }).click()
+  await page.getByText(/Comparisons need five included flicks/).waitFor()
+  await click('Start timer')
+  assert.equal(await page.evaluate(() => localStorage.getItem('optisense.retest')), baseline)
+  assert.match(await results.innerText(), /\+25 pp/)
   await click('Clear comparison')
   assert.equal(await results.count(), 0)
   assert.deepEqual(errors, [])

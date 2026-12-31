@@ -10,6 +10,7 @@ import {
   shotStats,
   ttk,
 } from '../src/duelLogic'
+import { replayBookmarks, replayFrame } from '../src/replayStudio'
 import { pack, unpack } from '../src/pack'
 import type { Duel, HeadSample, Shot } from '../src/types'
 import { flick, session } from './helpers'
@@ -37,6 +38,32 @@ test('reaction percentiles use valid timings and manual overrides only in their 
   assert.deepEqual(reactions(rows, 'Swing'), { count: 2, median: 150, p90: 270 })
   assert.deepEqual(reactions(rows, 'Hold'), { count: 1, median: 100, p90: 100 })
   assert.deepEqual(reactions([]), { count: 0, median: null, p90: null })
+})
+
+test('quickest replay uses the same manual reaction times as Duels', () => {
+  const fast = flick(2, { reactionMs: 70, duel: { appeared: 1.5, responded: 1.8 } })
+  const marked = flick(3, { reactionMs: null, duel: { appeared: 2.8, responded: 2.92 } })
+  const clips = replayBookmarks({ events: [fast, marked], width: 1920, height: 1080 })
+  assert.equal(clips.find((item) => item.label === 'Quickest response')?.event, marked)
+})
+
+test('replay and shot measurements never interpolate through the end of a target track', () => {
+  const trace = [head(1), head(1.03), head(1.06, 0.65)]
+  for (const boundary of [
+    { end: { time: 1.05, kind: 'Kill' } },
+    { shots: [first, { time: 1.05, kind: 'Transfer' }] },
+  ] satisfies Duel[]) {
+    const event = flick(1, { trace, duel: boundary })
+    assert.equal(replayFrame(event, 1.02).head?.interpolated, true)
+    assert.equal(replayFrame(event, 1.04).head, undefined)
+    assert.equal(replayFrame(event, 1.06).head, undefined)
+    assert.deepEqual(replayFrame(event, 1.06).path, [])
+    assert.equal(estimatedShots([event], [1.04]).length, 0)
+    const [first, burst] = shotStats(estimatedShots([event], [1, 1.04]), 2)
+    assert.equal(first.measured, 1)
+    assert.equal(burst.marked, 1)
+    assert.equal(burst.measured, 0)
+  }
 })
 
 test('burst and transfer statistics use the head on that frame and exclude missing observations', () => {
@@ -78,6 +105,18 @@ test('drift needs sustained outward motion on a continuous trace after landing',
     driftSpike(flick(1, { trace: [head(1), head(1.12, 0.53), head(1.15, 0.53)] }), 2),
     undefined,
   )
+})
+
+test('a kill, whiff or transfer stops drift analysis before any confirming frame on a new target', () => {
+  const trace = [head(1), head(1.03, 0.53), head(1.06, 0.52), head(1.09, 0.56)]
+  for (const kind of ['Kill', 'Whiff'] as const) {
+    const stop = (time: number) => driftSpike(flick(1, { trace, duel: { end: { time, kind } } }), 2)
+    assert.equal(stop(1.03), undefined)
+    assert.equal(stop(1.06)?.time, 1.03)
+  }
+  const shots: Shot[] = [first, { time: 1.06, kind: 'Transfer' }]
+  assert.equal(driftSpike(flick(1, { trace, duel: { shots } }), 2), undefined)
+  assert.equal(driftSpike(flick(1, { trace }), 2)?.time, 1.09)
 })
 
 test('map signs and reach-matched blind spots survive terrain filters without counting holds as flicks', () => {

@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
 } from 'react'
 import {
   ArrowLeft,
@@ -17,11 +18,11 @@ import {
   Pause,
   Play,
   Plus,
-  Upload,
   StepBack,
   StepForward,
 } from 'lucide-react'
-import { clock, colors, fingerprint, labels, preciseClock, recordingTypes } from './data'
+import { colors, labels, preciseClock } from './data'
+import { Reconnect } from './reconnect'
 import type { AimEvent, HeadSample, Outcome, Session } from './types'
 import { CustomCrosshair } from './tools'
 import { labelDetection } from './feedback'
@@ -31,7 +32,14 @@ import { stepTime } from './trace'
 import { detectionEvidence } from './evidence'
 import { DetectionAudit } from './audit'
 import { FlickTimeline } from './flickTimeline'
-import { mistakeReel, replayBookmarks, replayFrame, replayWindow, type Bookmark } from './replayStudio'
+import {
+  mistakeReel,
+  presentedTime,
+  replayBookmarks,
+  replayFrame,
+  replayWindow,
+  type Bookmark,
+} from './replayStudio'
 import { simulateFlick, simulationLimits } from './replaySimulation'
 import { SimulationControl, SimulationPaths } from './simulationControl'
 import { ReplayDownload } from './replayDownload'
@@ -110,7 +118,11 @@ function Player({
   move,
   add,
   leave,
+  error,
+  unavailable,
+  children,
 }: {
+  children: ReactNode
   file: File
   event: AimEvent
   session: Session
@@ -127,6 +139,8 @@ function Player({
   move: (head: { x: number; y: number }, aspect: number) => void
   add: (event: AimEvent) => void
   leave: () => void
+  error: boolean
+  unavailable: () => void
 }) {
   const adding = mode === 'add'
   const playerPanel = useRef<HTMLDivElement>(null)
@@ -136,7 +150,7 @@ function Player({
   const [compare, setCompare] = useState(false)
   const [candidate, change] = useState(() => simulationLimits(session.sensitivity).example)
   const [immersive, setImmersive] = useState(false)
-  const browsing = mode === 'watch' && !reviewing
+  const browsing = !error && mode === 'watch' && !reviewing
   const cinema = immersive && browsing
   const comparing = compare && browsing
   const simulation = useMemo(
@@ -194,7 +208,6 @@ function Player({
   const [zoom, magnify] = useState(false)
   const [rate, setRate] = useState('0.5×')
   const [time, seek] = useState(event.time)
-  const [error, fail] = useState(false)
   // Session times start at zero. The recording's presentation timestamps may not.
   const timeOrigin = session.timeOrigin ?? 0
   const pendingSeek = useRef<{ target: number; deadline: number; timer?: number } | null>(null)
@@ -259,6 +272,7 @@ function Player({
       seek(player.currentTime - timeOrigin)
     }
     pendingSeek.current = null
+    if (player.paused) display(presentedTime(player, timeOrigin))
     setSeeking(false)
   }
   useEffect(() => {
@@ -283,7 +297,7 @@ function Player({
   // Frame callbacks also run on paused seeks. Keep the animation-frame
   // fallback dormant while paused on older browsers.
   const nativeFrames = typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function'
-  const followFrames = ready && (nativeFrames || playing)
+  const followFrames = !error && ready && (nativeFrames || playing)
   useEffect(() => {
     if (!followFrames) return
     const player = video.current!
@@ -293,8 +307,9 @@ function Player({
     function frame(mediaTime: number) {
       cancel = nextFrame(player, frame)
       const relativeTime = mediaTime - timeOrigin
+      if (player.seeking) return
       display(relativeTime)
-      if (player.paused || player.seeking) return
+      if (player.paused) return
       if (relativeTime >= end) return finishPlayback()
       seek(relativeTime)
     }
@@ -302,13 +317,13 @@ function Player({
     return () => cancel()
   }, [followFrames, end, t, timeOrigin, adding, reel, bookmarks])
   useEffect(() => {
-    if (!ready) return
+    if (!ready || error) return
     if (mode === 'add') video.current!.pause()
     else if (reel >= 0) {
       scrub(start)
       resume()
     } else scrub(t)
-  }, [ready, t, mode, reel, selection])
+  }, [ready, error, t, mode, reel, selection])
   function play() {
     const player = video.current!
     if (!player.paused) {
@@ -320,11 +335,11 @@ function Player({
   }
   function resume() {
     video.current!.play().catch((e) => {
-      if (e.name !== 'AbortError') fail(true)
+      if (e.name !== 'AbortError') unavailable()
     })
   }
   const shown = seeking || !nativeFrames ? time : (frameTime ?? time)
-  const frameReady = ready && !seeking && (!nativeFrames || frameTime !== undefined)
+  const frameReady = !error && ready && !seeking && (!nativeFrames || frameTime !== undefined)
   const step = (direction: 1 | -1) => {
     if (!adding) {
       const target = stepTime(event, shown, direction)
@@ -350,21 +365,25 @@ function Player({
   const canTrace = !event.added && (event.trace?.length ?? 0) > 1
   const tracePoints = path.map((p) => p.x * 100 + ',' + p.y * 100).join(' ')
   const fullLabel = full ? 'Exit fullscreen' : 'Enter fullscreen'
-  useShortcuts({
-    ' ': () => ready && play(),
-    ArrowLeft: () => go(previous),
-    ArrowRight: () => go(next),
-    l: () => go(t),
-    z: () => magnify(!zoom),
-    m: () => toggle(!overlay),
-    ...(mode === 'watch' && {
-      f: fullscreen,
-      t: () => showTrail(!trail),
-    }),
-    ...(browsing && { c: () => setImmersive(!immersive) }),
-    ...(cinema && !full && { Escape: () => setImmersive(false) }),
-    ...(mode !== 'watch' && { Escape: leave }),
-  })
+  useShortcuts(
+    error
+      ? {}
+      : {
+          ' ': () => ready && play(),
+          ArrowLeft: () => go(previous),
+          ArrowRight: () => go(next),
+          l: () => go(t),
+          z: () => magnify(!zoom),
+          m: () => toggle(!overlay),
+          ...(mode === 'watch' && {
+            f: fullscreen,
+            t: () => showTrail(!trail),
+          }),
+          ...(browsing && { c: () => setImmersive(!immersive) }),
+          ...(cinema && !full && { Escape: () => setImmersive(false) }),
+          ...(mode !== 'watch' && { Escape: leave }),
+        },
+  )
 
   function placeRing(e: PointerEvent) {
     const box = scene.current!.getBoundingClientRect()
@@ -474,7 +493,7 @@ function Player({
                 onPause={() => setPlaying(false)}
                 onEnded={() => video.current?.ended && finishPlayback()}
                 onSeeked={finishSeek}
-                onError={() => fail(true)}
+                onError={unavailable}
               />
               {mode !== 'watch' && ready && (
                 <span
@@ -515,10 +534,13 @@ function Player({
                   style={spot(head)}
                 />
               )}
-              {overlay && ready && <CustomCrosshair />}
+              {overlay && ready && !error && <CustomCrosshair />}
             </div>
-            {overlay && ready && event.confidence && mode === 'watch' && (
-              <small className={'certainty ' + event.confidence}>
+            {overlay && ready && !error && event.confidence && mode === 'watch' && (
+              <small
+                className={'certainty ' + event.confidence}
+                title="Detection confidence uses track continuity and head size. It does not predict hits."
+              >
                 {evidence == null
                   ? event.confidence + ' confidence'
                   : evidence + '% estimated confidence'}
@@ -537,7 +559,7 @@ function Player({
             </small>
             <small className="stamp">
               {adding
-                ? clock(shown) + '.' + String(Math.floor((shown % 1) * 100)).padStart(2, '0')
+                ? preciseClock(shown)
                 : offset === 0
                   ? 'Landing'
                   : (offset > 0 ? '+' : '') + offset + ' ms'}
@@ -611,10 +633,10 @@ function Player({
                   {awayFromLanding
                     ? 'Jump to Landing to correct the head position on that frame.'
                     : mode === 'move'
-                      ? 'Click the center of the head, or drag the ring onto it. The flick is scored again when you save.'
+                      ? 'Click the head or drag the ring to its center. Save to rescore this flick.'
                       : !first
-                        ? 'Step 1 of 2: find the frame where your aim starts moving. Click the head, then set the start.'
-                        : `Step 2 of 2: started at ${clock(first.time)}. Move to the frame where your aim stops, click the head again, then add the flick.`}
+                        ? 'Step 1 of 2 · Pause when your aim starts moving. Click the head and set the start.'
+                        : `Step 2 of 2 · Started at ${preciseClock(first.time)}. Pause at the first stop, click the head and add the flick.`}
                 </p>
                 {adding && (
                   <label>
@@ -691,7 +713,7 @@ function Player({
                   Cinematic view
                 </button>
               )}
-              {mode === 'watch' && !reviewing && bookmarks.length > 0 && (
+              {mode === 'watch' && !reviewing && bookmarks.length > 1 && (
                 <button
                   className="smallBtn reelControl"
                   disabled={!ready}
@@ -735,13 +757,14 @@ function Player({
         )}
         {screenError && <p role="alert">{screenError}</p>}
       </div>
+      {children}
       {!error && !reviewing && mode === 'watch' && (
         <>
           <p className="replayHelp">
             {event.added
-              ? 'You marked this flick by hand, so only its start and landing have a ring.'
+              ? 'Manual flicks show a ring at the start and landing only.'
               : event.trace?.length
-                ? 'Check the green ring against the head. Dashes mark frames between detections. The trail shows aim relative to the moving target. Pixel changes compare the current frame to the last detection.'
+                ? 'A dashed ring sits between detections. The trail follows your aim relative to the head. Δx and Δy show movement since the last detection.'
                 : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
           </p>
           {ready && (
@@ -810,8 +833,9 @@ export function Replays({
   const target = progress?.pending.find((e) => e.time === selection.time) ?? progress?.pending[0]
   const event = target ?? session.events.find((e) => e.time === selection.time) ?? session.events[0]
   const evidence = detectionEvidence(event)
-  const [error, setError] = useState('')
   const [mode, setMode] = useState<Mode>('watch')
+  const [unavailable, markUnavailable] = useState(false)
+  const playback = !!file && !unavailable
   const list = useRef<HTMLDivElement>(null)
   const replace = (next: AimEvent) => {
     setReel(-1)
@@ -871,11 +895,126 @@ export function Replays({
   }, [event, queue])
   const position = filtered.indexOf(event)
   const arrows = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
-  useShortcuts({
-    n: () => select(filtered[position + 1]),
-    p: () => select(filtered[position - 1]),
-    ...(mode !== 'add' && { x: queue ? () => review('restore') : exclude }),
-  })
+  // Global navigation and exclusion must never discard an unfinished ring edit.
+  useShortcuts(
+    mode === 'watch'
+      ? {
+          n: () => select(filtered[position + 1]),
+          p: () => select(filtered[position - 1]),
+          x: queue ? () => review('restore') : exclude,
+        }
+      : {},
+  )
+  const reviewControls = !queue && mode === 'watch' && (
+    <>
+      <div className="review">
+        <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
+        <div className="actions">
+          {playback && !event.added && (
+            <button
+              className="smallBtn"
+              onClick={() => {
+                setReel(-1)
+                setMode('move')
+              }}
+            >
+              Move ring
+            </button>
+          )}
+          {event.added && session.events.length > 1 && (
+            <button
+              className="smallBtn"
+              onClick={() => {
+                setFilter('All flicks')
+                setReel(-1)
+                revise({ ...session, events: session.events.filter((e) => e !== event) })
+              }}
+            >
+              Remove flick
+            </button>
+          )}
+          <button className="smallBtn" onClick={exclude}>
+            {event.ignored ? 'Restore flick' : 'Exclude flick'}
+          </button>
+        </div>
+      </div>
+      {!event.added && (
+        <div className="detectionReview">
+          <label>
+            Detected target
+            <select
+              aria-label="Detection feedback"
+              value={event.feedback ?? ''}
+              onChange={(e) =>
+                replace(labelDetection(event, (e.target.value || undefined) as AimEvent['feedback']))
+              }
+            >
+              <option value="">Unreviewed</option>
+              <option value="enemy">Enemy</option>
+              <option value="ability">Ability</option>
+              <option value="corpse">Fallen agent</option>
+              <option value="teammate">Teammate</option>
+              <option value="map">Map object</option>
+            </select>
+          </label>
+          <small>
+            {!playback && evidence !== null && `${evidence}% estimated confidence. `}
+            {!event.feedback &&
+              event.ignored &&
+              (event.reviewReason === 'similar'
+                ? 'Similar to a rejected outline. Confirm an enemy to include it. '
+                : event.confidence === 'low' &&
+                  'Low confidence. Confirm an enemy to include this flick. ')}
+            {event.signature && !session.demo && !session.reviewOnly
+              ? 'Only enemies count. Labels help flag similar shapes in later scans.'
+              : 'Only enemies count toward your results.'}
+          </small>
+        </div>
+      )}
+      <div className="metric">
+        Outcome
+        {event.detected ? (
+          <button className="smallBtn" onClick={() => replace(resetFlick(event))}>
+            Undo manual fix
+          </button>
+        ) : (
+          event.added && <small>Added by hand</small>
+        )}
+        <Picker
+          label="Flick outcome"
+          options={Object.values(labels)}
+          value={labels[event.outcome]}
+          change={(label) =>
+            replace(
+              setOutcome(
+                event,
+                (Object.keys(labels) as Outcome[]).find((key) => labels[key] === label)!,
+              ),
+            )
+          }
+        />
+      </div>
+      <dl className="replayStats">
+        <div>
+          <dt>Flick time</dt>
+          <dd>{event.flickMs} ms</dd>
+        </div>
+        <div>
+          <dt>Corrections</dt>
+          <dd>{event.corrections ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>
+            Landing offset · {session.width} × {session.height}
+          </dt>
+          <dd>
+            {Math.round(event.x * session.width)} px horizontal · {Math.round(event.y * session.height)}{' '}
+            px vertical
+          </dd>
+        </div>
+      </dl>
+    </>
+  )
   const player = (
     <div className="pair replays">
       <section className="card notes">
@@ -915,6 +1054,12 @@ export function Replays({
             count={filtered.length}
             jump={(index) => select(filtered[index])}
             leave={() => setMode('watch')}
+            error={unavailable}
+            unavailable={() => {
+              setReel(-1)
+              setMode('watch')
+              markUnavailable(true)
+            }}
             move={(head, aspect) => {
               replace(moveLanding(event, head, aspect))
               setMode('watch')
@@ -924,184 +1069,55 @@ export function Replays({
               setFilter('All flicks')
               select(next)
             }}
-          />
+          >
+            {reviewControls}
+          </Player>
         ) : (
           <>
-            <p>Reselect {session.name} for playback. Optisense only saved the analysis.</p>
-            <label className="btn">
-              <Upload size={16} /> Choose recording
-              <input
-                type="file"
-                className="hidden"
-                accept={recordingTypes}
-                onChange={async (e) => {
-                  const video = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!video) return
-                  setError('')
-                  try {
-                    if ((await fingerprint(video)) === session.id) {
-                      attach(video)
-                    } else setError('That file does not match this session.')
-                  } catch {
-                    setError('Unable to read this file.')
-                  }
-                }}
-              />
-            </label>
-            {error && <p role="alert">{error}</p>}
+            <p>Choose {session.name} for playback. You can still edit the saved analysis.</p>
+            <Reconnect session={session} attach={attach} />
+            {reviewControls}
           </>
         )}
-        {!queue && mode !== 'add' && (
-          <>
-            <div className="review">
-              <span>{event.ignored ? 'Excluded from results' : 'Included in results'}</span>
-              <div className="actions">
-                {file && mode === 'watch' && !event.added && (
-                  <button
-                    className="smallBtn"
-                    onClick={() => {
-                      setReel(-1)
-                      setMode('move')
-                    }}
-                  >
-                    Move ring
-                  </button>
-                )}
-                {event.added && session.events.length > 1 && (
-                  <button
-                    className="smallBtn"
-                    onClick={() => {
-                      setFilter('All flicks')
-                      setReel(-1)
-                      revise({ ...session, events: session.events.filter((e) => e !== event) })
-                    }}
-                  >
-                    Remove flick
-                  </button>
-                )}
-                <button className="smallBtn" onClick={exclude}>
-                  {event.ignored ? 'Restore flick' : 'Exclude flick'}
-                </button>
-              </div>
-            </div>
-            {!event.added && mode === 'watch' && (
-              <div className="detectionReview">
-                <label>
-                  Detected target
-                  <select
-                    aria-label="Detection feedback"
-                    value={event.feedback ?? ''}
-                    onChange={(e) =>
-                      replace(
-                        labelDetection(event, (e.target.value || undefined) as AimEvent['feedback']),
-                      )
-                    }
-                  >
-                    <option value="">Unreviewed</option>
-                    <option value="enemy">Enemy</option>
-                    <option value="ability">Ability</option>
-                    <option value="corpse">Fallen agent</option>
-                    <option value="teammate">Teammate</option>
-                    <option value="map">Map object</option>
-                  </select>
-                </label>
-                <small>
-                  {!event.feedback &&
-                    event.ignored &&
-                    (event.reviewReason === 'similar'
-                      ? 'Similar to an outline you rejected. Confirm the enemy to include this flick. '
-                      : event.confidence === 'low' &&
-                        'Low confidence. Confirm an enemy to include this flick. ')}
-                  {event.signature && !session.demo && !session.reviewOnly
-                    ? 'Other targets are excluded. Your labels help flag similar shapes in future scans.'
-                    : 'Only enemies count toward your results.'}
-                </small>
-              </div>
-            )}
-            {evidence !== null && (
-              <div className="metric">
-                <span>
-                  Estimated detection confidence
-                  <br />
-                  <small>
-                    Based on track continuity and head size. This score does not measure hit probability.
-                  </small>
-                </span>
-                <b>{evidence}%</b>
-              </div>
-            )}
-            <div className="metric">
-              Outcome
-              {event.detected ? (
-                <button className="smallBtn" onClick={() => replace(resetFlick(event))}>
-                  Undo manual fix
-                </button>
-              ) : (
-                event.added && <small>Added by hand</small>
-              )}
-              <Picker
-                label="Flick outcome"
-                options={Object.values(labels)}
-                value={labels[event.outcome]}
-                change={(label) =>
-                  replace(
-                    setOutcome(
-                      event,
-                      (Object.keys(labels) as Outcome[]).find((key) => labels[key] === label)!,
-                    ),
-                  )
-                }
-              />
-            </div>
-            <div className="metric">
-              Flick time<b>{event.flickMs} ms</b>
-            </div>
-            <div className="metric">
-              Landing offset at {session.width} × {session.height}
-              <b>
-                {Math.round(event.x * session.width)} px horizontal,{' '}
-                {Math.round(event.y * session.height)} px vertical
-              </b>
-            </div>
-            <div className="metric">
-              Corrections<b>{event.corrections ?? '—'}</b>
-            </div>
-          </>
+        {mode === 'watch' && (
+          <details className="keys">
+            <summary>Keyboard shortcuts</summary>
+            <dl>
+              {[
+                ['N P', queue ? 'Next or previous flagged flick' : 'Next or previous flick'],
+                ['X', queue ? 'Restore without a label' : 'Exclude or restore the flick'],
+                ...(playback
+                  ? [
+                      ['Space', 'Play or pause'],
+                      ['← →', 'Previous or next detected frame'],
+                      ['L', 'Jump to landing'],
+                      ['M', 'Show or hide markers'],
+                      ['Z', '3× zoom'],
+                      ['F', 'Toggle fullscreen'],
+                      ...(!queue ? [['C', 'Toggle cinematic view']] : []),
+                      ['T', 'Show or hide the aim trail'],
+                    ]
+                  : []),
+              ].map(([keys, action]) => (
+                <div key={keys}>
+                  <dt>
+                    {keys.split(' ').map((key) => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
+                  </dt>
+                  <dd>{action}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         )}
-        <details className="keys">
-          <summary>Keyboard shortcuts</summary>
-          <dl>
-            {[
-              ['Space', 'Play or pause'],
-              ['← →', 'Previous or next detected frame'],
-              ['L', 'Jump to landing'],
-              ['N P', queue ? 'Next or previous flagged flick' : 'Next or previous flick'],
-              ['X', queue ? 'Restore without a label' : 'Exclude or restore the flick'],
-              ['M', 'Show or hide markers'],
-              ['Z', '3× zoom'],
-              ['F', 'Toggle fullscreen'],
-              ...(!queue ? [['C', 'Toggle cinematic view']] : []),
-              ['T', 'Show or hide the aim trail'],
-            ].map(([keys, action]) => (
-              <div key={keys}>
-                <dt>
-                  {keys.split(' ').map((key) => (
-                    <kbd key={key}>{key}</kbd>
-                  ))}
-                </dt>
-                <dd>{action}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
       </section>
       {queue && progress ? (
         <ReviewPanel
           event={event}
           progress={progress}
           last={queue.last}
-          attached={!!file}
+          attached={playback}
           personal={!session.demo && !session.reviewOnly && !!event.signature}
           decide={review}
           undo={undo}
@@ -1109,7 +1125,7 @@ export function Replays({
           close={closeReview}
         />
       ) : (
-        <section className="card notes">
+        <section className="card notes" inert={mode !== 'watch'}>
           {mode === 'watch' && (
             <FlickTimeline
               session={session}
@@ -1120,7 +1136,7 @@ export function Replays({
               }}
             />
           )}
-          {mode === 'watch' && bookmarks.length > 0 && (
+          {mode === 'watch' && bookmarks.length > 0 && session.events.length > 1 && (
             <div className="autoBookmarks">
               <h2>{showMistakes ? 'Recurring mistakes' : 'Auto bookmarks'}</h2>
               {mistakes.length > 0 && (
@@ -1139,10 +1155,7 @@ export function Replays({
                 </label>
               )}
               {showMistakes && (
-                <p>
-                  Up to six examples of the most frequent directional miss or repeated correction. Play
-                  or download the reel from the player.
-                </p>
+                <p>Up to six examples of your most common directional miss or repeated correction.</p>
               )}
               {bookmarks.map(({ label, event: item }) => (
                 <button
@@ -1162,22 +1175,24 @@ export function Replays({
           )}
           <div className="cardtitle">
             <h2>Flicks</h2>
-            <Picker
-              label="Outcome"
-              options={[
-                'All flicks',
-                ...Object.values(labels).filter((label) =>
-                  session.events.some((e) => labels[e.outcome] === label),
-                ),
-              ]}
-              value={filter}
-              change={(v) => {
-                select(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v))
-                setFilter(v)
-              }}
-            />
+            {session.events.length > 1 && (
+              <Picker
+                label="Outcome"
+                options={[
+                  'All flicks',
+                  ...Object.values(labels).filter((label) =>
+                    session.events.some((e) => labels[e.outcome] === label),
+                  ),
+                ]}
+                value={filter}
+                change={(v) => {
+                  select(session.events.find((e) => v === 'All flicks' || labels[e.outcome] === v))
+                  setFilter(v)
+                }}
+              />
+            )}
           </div>
-          {file && mode !== 'add' && (
+          {playback && mode === 'watch' && (
             <button
               className="smallBtn addFlick"
               onClick={() => {
@@ -1200,7 +1215,7 @@ export function Replays({
                   {(e.added || e.detected || e.confidence === 'low') && (
                     <small>{e.added ? 'Added' : e.detected ? 'Fixed' : 'Low'}</small>
                   )}
-                  {clock(e.time)}
+                  <time>{preciseClock(e.time)}</time>
                   <Play size={13} />
                 </button>
               )

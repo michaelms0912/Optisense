@@ -86,20 +86,8 @@
   [data-entered='true'] {
     animation: appear 0.4s ease-out;
   }
-  :is(
-    .illustration,
-    .trend,
-    .metrics,
-    .distances,
-    .heat,
-    .advice,
-    .distribution,
-    .recordLine
-  )[data-entered='true'] {
-    animation: arrive 0.58s var(--settle);
-  }
-  [data-entered='false']:not(:focus-within) {
-    opacity: 0;
+  :is(.trend, .metrics, .distances, .heat, .advice, .distribution, .recordLine)[data-entered='true'] {
+    animation: arrive 0.44s var(--settle);
   }
   [data-entered='true']:focus-within {
     animation-duration: 0s;
@@ -175,8 +163,8 @@
 }
 @keyframes arrive {
   from {
-    opacity: 0;
-    translate: 0 20px;
+    opacity: 0.68;
+    translate: 0 10px;
   }
 }
 @keyframes arriveTab {

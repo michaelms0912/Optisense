@@ -137,7 +137,11 @@ export function fingerprint(clips: Session[]) {
   const spray = { marked: { aligned: 0, total: 0 }, estimated: { aligned: 0, total: 0 } }
   for (const s of personal) {
     const targets = [...s.events, ...(s.encounters ?? [])].sort((a, b) => a.time - b.time)
-    const sets = spraySets(targets, estimatedShots(targets, s.shotCues ?? []))
+    // Assign the ammo drops before discarding estimates for manually reviewed targets.
+    const estimates = estimatedShots(targets, s.shotCues ?? []).filter(
+      ({ target }) => !target.duel?.shots?.length,
+    )
+    const sets = spraySets(targets, estimates)
     for (const [runs, result] of [
       [sets.marks, spray.marked],
       [sets.estimates, spray.estimated],

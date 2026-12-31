@@ -101,8 +101,8 @@ export function SimulationControl({
         {trails
           ? 'Paths run from flick start to landing. '
           : 'Turn on markers and the aim trail to see both paths. '}
-        This estimate scales the turn inferred from the head track at 103° field of view. It assumes the
-        same hand motion and a stationary target. Strafing or zoom can skew it. Scores stay unchanged.
+        Assumes the same hand motion, a fixed target and 103° field of view. Strafing or zoom can skew
+        the estimate. Scores stay unchanged.
         {session.demo && ' The sample uses illustrative settings.'}
       </small>
     </section>

@@ -1,31 +1,3 @@
-// Horizontal degrees per mouse count at sensitivity 1, with default yaw,
-// raw input, no acceleration, and no scoped/ADS multipliers.
-export const yaw = {
-  Valorant: 0.07,
-  'Counter-Strike 2': 0.022,
-  'Apex Legends': 0.022,
-  'Overwatch 2': 0.0066,
-  'Team Fortress 2': 0.022,
-  'Quake Live': 0.022,
-} as const
-export type Game = keyof typeof yaw
-
-export function convertSensitivity(
-  game: Game,
-  sensitivity: number,
-  dpi: number,
-  target: Game,
-  targetDpi: number,
-) {
-  const validDpi = (n: number) => Number.isInteger(n) && n >= 1 && n <= 100000
-  if (!validDpi(dpi) || !validDpi(targetDpi) || !(sensitivity > 0 && sensitivity <= 1000)) return
-  const rotation = yaw[game] * dpi * sensitivity
-  const value = rotation / (yaw[target] * targetDpi)
-  const cm = (360 * 2.54) / rotation
-  if (!Number.isFinite(cm) || !Number.isFinite(value) || value <= 0) return
-  return { value, cm }
-}
-
 // Assume the mouse starts in the middle, with the whole shell on the pad.
 // Each side needs room for the same motion plus half the shell width.
 export function padFit(cm360: number, pad: number, mouse: number, reach: number, degrees: number) {

@@ -49,6 +49,7 @@ export function PlayerReport({
   const sample = video?.sample
   const event = session.events[index] ?? session.events[0]
   const withFrame = options.frame && open
+  const hasContent = Object.values(options).some(Boolean)
   const frame =
     decoded && decoded.file === file && decoded.time === event?.time ? decoded.frame : undefined
   const stats = useMemo(() => {
@@ -68,7 +69,10 @@ export function PlayerReport({
     const job = sample(file, event.time + 0.000001)
     job.result.then(
       (result) => {
-        if (active) read({ frame: result.frames[0], file, time: event.time })
+        if (!active) return
+        const image = result.frames[0]
+        if (!image) return fail('No frame at this time. Choose a different flick or turn the frame off.')
+        read({ frame: image, file, time: event.time })
       },
       () => {
         if (active) fail('Could not decode this frame. Try a different flick or turn the frame off.')
@@ -244,7 +248,7 @@ export function PlayerReport({
 
   function save() {
     const out = canvas.current
-    if (!out || !ready) return
+    if (!out || !ready || !hasContent || (withFrame && !frame)) return
     out.toBlob((blob) => {
       if (!blob) return warn('Could not save the image. Try again without a frame.')
       const a = document.createElement('a')
@@ -340,7 +344,12 @@ export function PlayerReport({
                 </p>
               </>
             )}
-            <button className="btn primary" onClick={save} disabled={!ready || (withFrame && !frame)}>
+            {!hasContent && <p role="status">Select at least one item to include in the report.</p>}
+            <button
+              className="btn primary"
+              onClick={save}
+              disabled={!hasContent || !ready || (withFrame && !frame)}
+            >
               Download PNG
             </button>
             {problem && <p role="alert">{problem}</p>}

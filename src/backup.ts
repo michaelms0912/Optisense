@@ -1,6 +1,6 @@
 import { cm360, defaults, edpi } from './data'
 import { flickDistance } from './fixes'
-import { MAX_SHOTS, shotError } from './duelLogic'
+import { MAX_SHOTS, shotError, reactionTime } from './duelLogic'
 import {
   engagements,
   movements,
@@ -356,7 +356,7 @@ export function makeCsv(sessions: Session[]) {
     ['offset_x_percent', (_, e) => round(e.x * 100, 3)],
     ['offset_y_percent', (_, e) => round(e.y * 100, 3)],
     ['flick_ms', (_, e) => e.flickMs],
-    ['reaction_ms', (_, e) => e.reactionMs],
+    ['reaction_ms', (_, e) => reactionTime(e)],
     ['smoothness', (_, e) => e.smoothness],
     ['tracking', (_, e) => e.tracking],
     ['corrections', (_, e) => e.corrections],

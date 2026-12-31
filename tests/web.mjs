@@ -12,7 +12,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'optisense-web-'))
 const clip = join(scratch, 'range.mp4')
 const mirrored = join(scratch, 'mirrored.mp4')
 const bad = join(scratch, 'bad.mp4')
-const site = await serve('dist-web')
+const site = await serve(process.env.OPTISENSE_WEB_DIR || 'dist-web')
 let browser, page
 try {
   execFileSync('python3', ['tests/fixture.py', clip])
@@ -57,49 +57,14 @@ try {
   await click('Scroll to Why Optisense')
   await page.locator('.siteNav [aria-current="location"]').filter({ hasText: 'Why Optisense' }).waitFor()
   const story = page.locator('#why')
-  assert.equal(await button('Swing').getAttribute('aria-pressed'), 'true')
-  await click('Hold')
-  assert.equal(await button('Hold').getAttribute('aria-pressed'), 'true')
-  await story.getByText(/reaction|react/).waitFor()
-  await click('Swing')
-  await story.getByText(/stop strafing/).waitFor()
-  await story.getByText('Drill · 36 flicks').waitFor()
-  assert.deepEqual(await story.locator('.missCounts span').allTextContents(), ['13 long', '3 short'])
-  assert.deepEqual(await story.locator('dd').allTextContents(), ['0.320', '0.296'])
-  await click('Watch a practice flick')
-  await page.locator('.illustration[data-entered="true"]').waitFor()
-  await page
-    .locator('.siteNav [aria-current="location"]')
-    .filter({ hasText: 'Flick breakdown' })
-    .waitFor()
+  await story.getByRole('button', { name: 'Start comparison' }).waitFor()
+  assert.equal(await story.locator('video').count(), 0)
+  assert.equal(await story.locator('.cueList button:enabled').count(), 0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await click('Why Optisense')
   assert.equal(await page.evaluate(() => document.activeElement.id), 'why')
-  assert.equal(
-    await story.locator('.sidestep').evaluate((el) => getComputedStyle(el).animationName),
-    'none',
-  )
-  await click('Flick breakdown')
-  await click('Underflick')
-  await text('Flick 6 of 36')
-  const scrubber = page.getByRole('slider', { name: 'Sample flick time' })
-  assert.equal(await scrubber.inputValue(), await scrubber.getAttribute('max'))
-  assert.equal(
-    await page.locator('.illustration').evaluate((el) => getComputedStyle(el).animationName),
-    'none',
-  )
-  await scrubber.press('Home')
-  assert.equal(await scrubber.inputValue(), '0')
-  await click('Play flick animation')
-  await page.waitForFunction(() => document.querySelector('.sampleTrack input').valueAsNumber > 0)
-  await button('Play flick animation').waitFor()
-  assert.equal(await scrubber.inputValue(), await scrubber.getAttribute('max'))
+  assert.equal(await story.locator('video').count(), 0)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await click('Next sample flick')
-  assert.equal(await button('Accurate').getAttribute('aria-pressed'), 'true')
-  await click('Overflick')
-  await click('Previous sample flick')
-  await text('Flick 36 of 36')
   await click('Guide')
   await page.getByRole('tab', { name: 'Replay controls' }).click()
   await text('Check a landing in slow motion')
@@ -108,14 +73,14 @@ try {
     await page.setViewportSize({ width, height: 844 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
     assert.ok(
-      await story.locator('figure').evaluateAll((figures) =>
-        figures.every((figure) => {
-          const visual = figure.firstElementChild.getBoundingClientRect()
-          const caption = figure.lastElementChild.getBoundingClientRect()
-          return visual.right <= caption.left || visual.bottom <= caption.top
-        }),
-      ),
-      'Illustrations must leave space for their captions at ' + width,
+      await story.evaluate((section) => {
+        const visual = section.querySelector('figure').getBoundingClientRect()
+        const caption = section.querySelector('.footageIntro').getBoundingClientRect()
+        return (
+          caption.right <= visual.left || caption.bottom <= visual.top || visual.bottom <= caption.top
+        )
+      }),
+      'The sample must leave space for the explanation at ' + width,
     )
     if (width === 390) {
       await screenshot('mobile-home')
@@ -126,7 +91,7 @@ try {
     }
   }
   await page.setViewportSize({ width: 1440, height: 940 })
-  step('homepage, practice drill and guide')
+  step('homepage, click-to-start match comparison and guide')
   await checkMatchSample(page, screenshot)
   step('match sample, indexed head markers and history isolation')
 
@@ -229,6 +194,15 @@ try {
   await click('Next flick')
   assert.equal(await page.locator('.flickPager span').innerText(), '1 / 6')
   assert.equal(await path.getAttribute('d'), firstPath)
+  const direction = page.getByLabel('Flick direction', { exact: true })
+  await direction.selectOption('Upward flicks')
+  await page.getByText('No matching flicks').waitFor()
+  await click('Clear filters')
+  await page.locator('.heat .legend').getByRole('button', { name: 'Accurate', exact: true }).click()
+  assert.equal(await page.locator('.heat .point').count(), 2)
+  await page.locator('.heat .legend').getByRole('button', { name: 'Accurate', exact: true }).click()
+  assert.equal(await page.locator('.heat .point').count(), 6)
+  await page.locator('.sessionDetails summary').click()
   // Jumping to the bottom can skip an entire row on longer dashboards.
   for (const section of ['trend', 'distances']) {
     await page.locator('.' + section).scrollIntoViewIfNeeded()
@@ -282,9 +256,15 @@ try {
 
   // Replays: shortcuts
   await button('range.mp4').click()
+  await page.locator('.sessionDetails summary').click()
   await text('Accuracy by distance')
   await screenshot('overview-new')
+  const navigation = page.getByRole('navigation', { name: 'Dashboard' })
+  assert.equal(await navigation.getByRole('button').count(), 6)
+  assert.equal(await button('Duels').count(), 0)
   await click('Replays')
+  await page.getByRole('group', { name: 'Replay views' }).waitFor()
+  assert.equal(await button('Flicks').getAttribute('aria-pressed'), 'true')
   // Reloading to check warm-up persistence dropped the in-memory recording.
   await files.setInputFiles(clip)
   await page.locator('.marker').waitFor()

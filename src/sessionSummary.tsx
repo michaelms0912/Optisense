@@ -75,7 +75,7 @@ function Details({
       ' ms. The speed score falls from 100 at 100 ms to zero at 450 ms.',
     consistency:
       count < 2
-        ? 'A single flick has no variation. This full mark is provisional until more flicks are recorded.'
+        ? 'Timing consistency needs at least two flicks. The other factors share this weight.'
         : 'Flick times varied by ' +
           Math.round(data.deviation) +
           ' ms (standard deviation). The score falls as variation grows relative to average flick time.',
@@ -135,7 +135,11 @@ function Details({
                 {label}
                 <span>
                   {value === null ? (
-                    'No path'
+                    key === 'consistency' ? (
+                      'Needs two flicks'
+                    ) : (
+                      'No path'
+                    )
                   ) : (
                     <>
                       <b>{Number(earned.toFixed(1))}</b> / {Number(available.toFixed(2))}

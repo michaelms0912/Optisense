@@ -1,5 +1,4 @@
 import { preciseClock } from './data'
-import { shotHead } from './duelLogic'
 import { flickCut, type Cut } from './highlights'
 import { replayFrame } from './replayStudio'
 import type { AimEvent, Session } from './types'
@@ -53,7 +52,7 @@ function annotate(
     (s) =>
       s.head && s.time >= time - 0.000001 && s.time < time + Math.max(duration, 0.000002) - 0.000001,
   )?.head
-  const head = mark ? { ...mark, interpolated: false } : shots ? shotHead(event, time) : frame.head
+  const head = mark ? { ...mark, interpolated: false } : frame.head
   const path = head && !mark ? frame.path : []
   ctx.save()
   ctx.lineJoin = ctx.lineCap = 'round'

@@ -4,7 +4,14 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cm360 } from '../src/data'
 import { Practice, retestRows } from '../src/practice'
-import { deskDefaults, deskError, measuredFit, readDesk, turnThreshold } from '../src/comfort'
+import {
+  deskDefaults,
+  deskError,
+  measuredFit,
+  measuredSettings,
+  readDesk,
+  turnThreshold,
+} from '../src/comfort'
 import {
   advancePlan,
   durations,
@@ -112,12 +119,13 @@ test('retest matches the first later recording at the same sensitivity and keeps
   assert.equal(rows[1].after.count, 4)
 })
 
-test('the physical threshold rounds upward and the desk compares measured runs without inventing a weight multiplier', () => {
-  const profile = { ...deskDefaults, weight: '64', style: 'Arm' }
+test('desk preferences keep old dimensions and the physical threshold rounds upward', () => {
+  const profile = { ...deskDefaults, style: 'Arm' }
+  assert.deepEqual(readDesk(JSON.stringify({ ...profile, weight: '64' })), profile)
   assert.deepEqual(readDesk(JSON.stringify(profile)), profile)
   for (const problem of [
     { usable: '50' },
-    { weight: '-12' },
+    { depth: '-12' },
     { style: '__proto__' },
     { turn: '90x' },
     { reach: '0' },
@@ -140,8 +148,11 @@ test('the physical threshold rounds upward and the desk compares measured runs w
     session(5, { demo: true }),
     session(6, { dpi: 1600 }),
   ]
-  const rows = measuredFit(baseline, history, profile)
-  assert.deepEqual(rows, measuredFit(baseline, history, deskDefaults))
+  const settings = measuredSettings(baseline, history)
+  const rows = measuredFit(settings, profile)
+  assert.deepEqual(measuredFit(settings, { ...profile, usable: '0' }), [])
+  assert.ok(measuredFit(settings, { ...profile, turn: '90' }).every((r) => r.fits))
+  assert.deepEqual(rows, measuredFit(settings, deskDefaults))
   assert.deepEqual(
     rows.map((r) => [r.sensitivity, r.count, r.qualified, r.fits]),
     [
@@ -149,6 +160,6 @@ test('the physical threshold rounds upward and the desk compares measured runs w
       [0.48, 24, false, true],
     ],
   )
-  assert.deepEqual(measuredFit(session(1, { demo: true }), history, profile), [])
-  assert.deepEqual(measuredFit(session(1, { reviewOnly: true }), history, profile), [])
+  assert.deepEqual(measuredSettings(session(1, { demo: true }), history), [])
+  assert.deepEqual(measuredSettings(session(1, { reviewOnly: true }), history), [])
 })

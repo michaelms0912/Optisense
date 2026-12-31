@@ -36,6 +36,14 @@ export async function checkPausedReplay(page) {
   // Keep the slider at the user's requested time. Snapping its value to the
   // previous video frame would prevent small keyboard increments.
   assert.equal(await slider.inputValue(), '0.382')
+  // Small moves within the same paused frame must not lose the marker.
+  for (const value of ['0.379', '0.38', '0.382']) {
+    await slider.fill(value)
+    await page.waitForFunction(() => !document.querySelector('video').seeking)
+    await marker.waitFor()
+    assert.equal(await slider.inputValue(), value)
+    assert.ok(!(await marker.evaluate((el) => el.classList.contains('estimated'))))
+  }
   await button('Previous detected frame').click()
   await marker.waitFor()
   assert.ok(Math.abs(Number(await slider.inputValue()) - 0.35) < 0.001)
@@ -46,6 +54,11 @@ export async function checkPausedReplay(page) {
 
   // A manual landing correction must refer to the landing frame.
   await button('Move ring').click()
+  const beforeEdit = await slider.inputValue()
+  await page.keyboard.press('x')
+  await page.keyboard.press('n')
+  assert.equal(await slider.inputValue(), beforeEdit)
+  assert.equal(await button('Exclude flick').count(), 0)
   await button('Previous detected frame').click()
   await page.getByText(/Jump to Landing to correct/).waitFor()
   assert.ok(await button('Save position').isDisabled())

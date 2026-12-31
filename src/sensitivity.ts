@@ -24,7 +24,7 @@ export function scoreBreakdown(events: Events, priority: Priority = 'Balanced') 
   const times = events.map((e) => e.flickMs)
   const average = mean(times)
   const deviation = Math.sqrt(mean(times.map((t) => (t - average) ** 2)))
-  const consistency = clamp(100 - (100 * deviation) / Math.max(1, average))
+  const consistency = times.length > 1 ? clamp(100 - (100 * deviation) / Math.max(1, average)) : null
   const speed = clamp((450 - average) / 3.5)
   const control = events.flatMap((e) =>
     e.smoothness === null || e.jitter === null ? [] : [(e.smoothness + 100 - e.jitter) / 2],
@@ -32,9 +32,9 @@ export function scoreBreakdown(events: Events, priority: Priority = 'Balanced') 
   const accuracy = rate(events, 'accurate')
   const [aim, path, pace, timing] = priorities[priority]
   // Keep the unrounded formula shared by the score and its explanation.
-  // Without a measured path, share the control weight among the other parts.
-  const denominator = control.length ? 100 : 100 - path
-  const base = aim * accuracy + pace * speed + timing * consistency
+  // Share unmeasured weights among the remaining factors. A single flick has no timing spread.
+  const denominator = 100 - (control.length ? 0 : path) - (consistency === null ? timing : 0)
+  const base = aim * accuracy + pace * speed + timing * (consistency ?? 0)
   const movement = mean(control)
   return {
     score: events.length ? (base + path * movement) / denominator : 0,

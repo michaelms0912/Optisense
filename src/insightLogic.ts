@@ -1,3 +1,4 @@
+import { reactionTime } from './duelLogic'
 import type { AimEvent, Session } from './types'
 
 type Context = 'warmup' | 'warmupMinutes' | 'playedMinutes'
@@ -144,7 +145,10 @@ const risks: { name: string; cue: string; flag: (e: AimEvent) => boolean | undef
   {
     name: 'Reaction time',
     cue: 'an estimated response of 300 ms or longer',
-    flag: (e) => (e.reactionMs === null ? undefined : e.reactionMs >= 300),
+    flag: (e) => {
+      const ms = reactionTime(e)
+      return ms === null ? undefined : ms >= 300
+    },
   },
 ]
 

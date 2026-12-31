@@ -178,13 +178,17 @@ export function Footage({ sample, example }: { sample: () => void; example?: Ref
   )
   const moment = selection && moments[selection.index]
   return (
-    <section id="example" tabIndex={-1} className="footage" aria-labelledby="clipTitle">
+    <section id="why" tabIndex={-1} className="footage" aria-labelledby="clipTitle">
       <div className="footageLayout siteWidth">
         <div className="footageIntro">
-          <h2 id="clipTitle">Check the ring.</h2>
+          <h2 id="clipTitle">Where did you stop?</h2>
           <p>
-            Drag the divider to compare the original recording with the head estimate. If the ring
-            misses, you can move it in Replays.
+            A drill tells you how well you hit a practice target. Your match shows where your crosshair
+            landed as you came around a corner or stopped a strafe.
+          </p>
+          <p>
+            Compare the original frame with the estimated head position. If the ring is off, you can move
+            it in Replays or exclude the flick.
           </p>
           <div className="cueList" role="group" aria-label="Sample moments">
             {moments.map((m, i) => (

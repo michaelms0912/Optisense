@@ -4,7 +4,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Curve, Readiness } from '../src/insights'
 import { conditionsDiffer, missPatterns, readinessGroups, readinessNote } from '../src/insightLogic'
-import { compare, recommend } from '../src/optimizer'
+import { compare, recommend, summarize } from '../src/optimizer'
+import { makeCsv } from '../src/backup'
 import { flick, session } from './helpers'
 import type { AimEvent, Session } from '../src/types'
 
@@ -31,6 +32,20 @@ test('an intermediate test stays between two opposing settings and respects the 
   assert.equal(recommend(high, [{ ...low, reviewOnly: true }]).sensitivity, 0.296)
 })
 
+test('a manual reaction correction reaches recommendations, summary and CSV without changing the detection', () => {
+  const events = run(20, 20, { reactionMs: 390 })
+  assert.equal(missPatterns(events)[0].name, 'Reaction time')
+  for (const event of events)
+    if (event.outcome !== 'accurate') event.duel = { appeared: event.time - 0.2, responded: event.time }
+  assert.deepEqual(missPatterns(events), [])
+  assert.equal(summarize(events).reactionMs, 200)
+  const csv = makeCsv([session(1, { events })])
+    .trimEnd()
+    .split('\r\n')
+  const column = csv[0].split(',').indexOf('reaction_ms')
+  assert.equal(csv.at(-1)!.split(',')[column], '200')
+  assert.equal(events.at(-1)!.reactionMs, 390)
+})
 test('an imbalance linked to placement, movement or response warrants another drill', () => {
   for (const [name, symptom] of [
     ['Crosshair placement', { placement: 5 }],
@@ -131,6 +146,10 @@ test('curve renders one point per tested setting and readiness uses one setup', 
   const chart = renderToStaticMarkup(createElement(Curve, props))
   assert.equal((chart.match(/aria-pressed=/g) ?? []).length, 2)
   assert.ok(!chart.includes('NaN'))
+  assert.doesNotMatch(chart, /Explore untested settings/)
+  const single = { session: session(100), history: [] }
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Curve, single)), /Movement-adjusted comparison/)
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Readiness, single)), /Warm-up and fatigue/)
   assert.ok(chart.includes('0.290 sensitivity'))
   const readiness = renderToStaticMarkup(createElement(Readiness, props))
   assert.equal((readiness.match(/\/10<\/span>/g) ?? []).length, 1)

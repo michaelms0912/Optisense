@@ -70,9 +70,9 @@ const topics = [
           <b>History → Edit</b>.
         </p>
         <p>
-          <b>Skip downtime</b> skips flat or frozen frames, likely replay screens and stretches where the
-          usual HUD disappears. It keeps the original video and timestamps intact. Turn it off for
-          unusual layouts or missing footage.
+          In <b>Scan options</b>, <b>Skip downtime</b> leaves out flat or frozen frames, likely replay
+          screens and stretches where the usual HUD disappears. It keeps the original video and
+          timestamps intact. Turn it off for unusual layouts or missing footage.
         </p>
         <h4>Choose an analysis quality</h4>
         <dl>
@@ -146,7 +146,7 @@ const topics = [
         </p>
         <h4>Simulate sensitivity</h4>
         <p>
-          In Replays, select a measured flick with a continuous head track. Choose{' '}
+          In <b>Replays → Flicks</b>, select a measured flick with a continuous head track. Choose{' '}
           <b>Simulate sensitivity</b> and move the slider. White shows the recorded path. The dashed line
           shows a different sensitivity at the same DPI. Compare the distance to head center at the first
           stop. This assumes a stationary target, identical hand motion and a 103° field of view.
@@ -155,10 +155,10 @@ const topics = [
         </p>
         <h4>Build a highlight reel</h4>
         <p>
-          In Library, choose <b>Build a highlight reel</b>. Select your best flicks, large overflicks,
-          first shots outside the ring, spray issues or a before and after comparison. Choose a speed,
-          check the selected clips and attach any missing recordings. The silent WebM includes the
-          visible game screen. Check for names and chat before sharing.
+          In <b>Replays → Library</b>, choose <b>Build a highlight reel</b>. Select your best flicks,
+          large overflicks, first shots outside the ring, spray issues or a before and after comparison.
+          Choose a speed, check the selected clips and attach any missing recordings. The silent WebM
+          includes the visible game screen. Check for names and chat before sharing.
         </p>
         <h4>Check the detector</h4>
         <p>
@@ -233,11 +233,11 @@ const topics = [
         </p>
         <h4>Spray control and overcorrection</h4>
         <p>
-          Open <b>Spray control</b> in Overview or Duels. Choose a spray by its start time. Each dot
-          shows where the crosshair was relative to the head at a shot. The dashed ring has a radius of
-          one r. Select a shot number to check that frame. Use <b>Next shot</b> or <b>Previous shot</b>{' '}
-          by the video to step through the spray. Choose <b>My marks</b> to review a sequence you marked
-          yourself.
+          Open <b>Spray control</b> in Overview or <b>Replays → Duels</b>. Choose a spray by its start
+          time. Each dot shows where the crosshair was relative to the head at a shot. The dashed ring
+          has a radius of one r. Select a shot number to check that frame. Use <b>Next shot</b> or{' '}
+          <b>Previous shot</b> by the video to step through the spray. Choose <b>My marks</b> to review a
+          sequence you marked yourself.
         </p>
         <p>
           A spray needs at least four shots on one target, 40 to 250 ms apart. A possible overcorrection
@@ -289,8 +289,8 @@ const topics = [
         <h4>Session score</h4>
         <p>
           Open <b>See breakdown</b> in Overview. Accuracy contributes up to 50 points, control 20, speed
-          15 and timing consistency 15. Without measured paths, the other factors share the control
-          points. A single flick has no timing variation, so a short clip can be misleading.
+          15 and timing consistency 15 when all four are measured. Control needs a recorded path. Timing
+          consistency needs at least two flicks. Measured factors share the remaining points.
         </p>
         <p>
           The comparison uses the last earlier recording with the same mode, sensitivity, DPI,
@@ -338,14 +338,17 @@ const topics = [
           flagged flicks. Filters only affect this list. The backup and CSV export still include every
           session.
         </p>
-        <h4>Customize the overview</h4>
+        <h4>Read the overview</h4>
         <p>
-          <b>Beginner</b> shows a shorter summary. Choose <b>Advanced</b> for the full layout and expand
-          a row in Aim breakdown to see how it works. In Tools, choose a custom dashboard accent to
-          recolor the mouse and charts. Choose <b>Customize dashboard</b> to move or hide sections. Your
-          personal aim profile compares skills across matching runs. The warm-up optimizer groups runs by
-          minutes spent warming up. The fatigue timeline compares early and late flicks. A drop can also
-          mean the targets got harder.
+          Expand a row in <b>Aim breakdown</b> for the definition. Open{' '}
+          <b>Session trend, distance and fatigue</b>
+          to compare the first and last parts of the clip. A drop can also mean the targets got harder.
+          Use <b>Tools</b> to change the accent on the mouse and charts.
+        </p>
+        <p>
+          Under <b>Optimizer → Warm-up and fatigue</b>, compare recordings with the same setup. Choose{' '}
+          <b>Warm-up duration</b> to see which length to retest. Only categories you recorded in clips
+          with at least 15 included flicks appear here.
         </p>
         <h4>Aim fingerprint</h4>
         <p>
@@ -388,14 +391,14 @@ const topics = [
     body: (
       <>
         <p>
-          Open <b>Library</b> to search by recording, map, agent, sensitivity or review label. Select two
-          flicks to compare their first stops in slow motion. <b>Compare before and after</b> finds
-          similar flicks at different sensitivities. Reattach the recordings after restarting.
+          Open <b>Replays → Library</b> to search by recording, map, agent, sensitivity or review label.
+          Select two flicks to compare their first stops in slow motion. <b>Compare before and after</b>{' '}
+          finds similar flicks at different sensitivities. Reattach the recordings after restarting.
         </p>
         <p>
           <b>Practice</b> ranks drills from your included flicks. Select a skill to see the measurements
-          and open examples in Replays. Check Aim DNA for directional patterns and the weekly plan for
-          drills to try. Drill checkmarks stay in this tab.
+          and open examples in Replays. Use the direction of repeated misses to pick a drill for your
+          next warm-up.
         </p>
         <h4>Timed warm-up</h4>
         <p>
@@ -405,14 +408,13 @@ const topics = [
           sensitivity and setup the same.
         </p>
         <p>
-          Select a day on the <b>Progress</b> calendar to open that day’s clips. The weekly report
-          includes recording names. The monthly image shares only aggregate results.
+          Once you have two recordings, select a day on the <b>Progress</b> calendar to open that day’s
+          clips. Use <b>Create report</b> for a shareable image. Check the preview before sharing.
         </p>
         <p>
           Open <b>Tools → Detector benchmark</b> to run the detector on the labeled match and a scripted
-          drill. Both run locally and stay out of History. Tools also has a sensitivity converter,
-          mousepad check and appearance settings.{' '}
-          {__WEB__ && 'Check offline availability there before disconnecting.'}
+          drill. Both run locally and stay out of History. Tools also has a mousepad check and appearance
+          settings. {__WEB__ && 'Check offline availability there before disconnecting.'}
         </p>
       </>
     ),
@@ -475,7 +477,7 @@ const topics = [
         <h4>Mousepad fit</h4>
         <p>
           In Tools, enter the usable width and your comfortable one-way reach. Compare the travel needed
-          for a turn with your measured scores. Mouse weight and aiming style help you judge comfort.
+          for a turn with your measured scores. Check how far you can swipe without lifting the mouse.
           Only sensitivity and DPI determine the calculated distance.
         </p>
         <h4>Reading your settings</h4>

@@ -109,9 +109,6 @@
 .replayLibrary [role='alert'] {
   color: #ff9f8f;
 }
-.reconnect label:focus-within {
-  outline: 2px solid var(--lime);
-}
 @media (max-width: 820px) {
   .replayDuo {
     gap: 14px;

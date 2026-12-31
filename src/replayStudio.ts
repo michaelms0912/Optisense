@@ -1,6 +1,19 @@
 import { labels } from './data'
-import { estimateHead } from './trace'
+import { reactionTime, shotHead } from './duelLogic'
 import type { AimEvent, ReviewTarget, Session } from './types'
+
+// A paused seek within the same frame may not produce another callback.
+// Inspect the presented timestamp without copying pixels or snapping the slider.
+export function presentedTime(video: HTMLVideoElement, origin: number) {
+  try {
+    const frame = new VideoFrame(video)
+    const time = frame.timestamp / 1e6
+    frame.close()
+    return time - origin
+  } catch {
+    return video.currentTime - origin
+  }
+}
 
 /** Use the same clip bounds for the player, highlight reel and exported clips. */
 export function replayWindow(event: AimEvent, duration: number) {
@@ -17,8 +30,7 @@ export function replayWindow(event: AimEvent, duration: number) {
  * This includes target movement. No input-device data is available.
  */
 export function replayFrame(event: ReviewTarget, time: number) {
-  const sample = estimateHead(event, time)
-  const head = event.added && sample?.interpolated ? undefined : sample
+  const head = shotHead(event, time)
   const path: { x: number; y: number }[] = []
   if (!head || event.added || !event.trace) return { head, path }
   let last = head.time
@@ -70,7 +82,10 @@ export function replayBookmarks({
   best('Largest overflick', (e) => (e.outcome === 'over' ? error(e) : undefined))
   best('Largest underflick', (e) => (e.outcome === 'under' ? error(e) : undefined))
   best('Most corrections', (e) => e.corrections || undefined)
-  best('Quickest response', (e) => (e.reactionMs == null ? undefined : -e.reactionMs))
+  best('Quickest response', (event) => {
+    const ms = reactionTime(event)
+    return ms == null ? undefined : -ms
+  })
   best('Smoothest flick', (e) => e.smoothness ?? undefined)
   return picks.sort((a, b) => a.event.time - b.event.time)
 }
