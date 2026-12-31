@@ -178,6 +178,7 @@ test('mixed trial results do not warrant switching to the group with highest mea
   const advice = recommend(baseline, history)
   assert.equal(advice.adjustment, 0)
   assert.equal(advice.range, null)
+  assert.equal(advice.retest, true)
 })
 
 test('a repeat matching the baseline cannot count as a win because of score rounding', () => {
@@ -258,4 +259,22 @@ test('discarded detections stay out of trial counts and coaching', () => {
   assert.equal(recommend(clip, []).adjustment, 0)
   assert.equal(compare(clip, [])[0].count, 20)
   assert.equal(compare(clip, [])[0].accurate, 100)
+})
+
+test('a reverse bias at a nearby setting must also hold when rested', () => {
+  const here = trial('here', flicks(0, 100))
+  const there = trial('there', flicks(0, 0, 100), { sensitivity: 0.3 })
+  assert.equal(recommend(here, [there]).sensitivity, 0.31)
+  assert.equal(recommend(here, [{ ...there, sensitivity: 0.1, warmup: 1 }]).sensitivity, 0.296)
+  const fatigued = trial(
+    'tired',
+    flicks(18, 0, 36).map((e) => (e.time >= 144 ? { ...e, jitter: 75 } : e)),
+    { sensitivity: 0.3 },
+  )
+  for (const other of [fatigued, { ...there, warmup: 1 }]) {
+    const recommendation = recommend(here, [other])
+    assert.equal(recommendation.adjustment, 0)
+    assert.equal(recommendation.retest, true)
+    assert.ok(recommendation.confidence <= 35)
+  }
 })

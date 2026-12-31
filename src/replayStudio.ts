@@ -1,3 +1,4 @@
+import { continuousSegment } from './trace'
 import { labels } from './data'
 import { reactionTime, shotHead } from './duelLogic'
 import type { AimEvent, ReviewTarget, Session } from './types'
@@ -33,14 +34,12 @@ export function replayFrame(event: ReviewTarget, time: number) {
   const head = shotHead(event, time)
   const path: { x: number; y: number }[] = []
   if (!head || event.added || !event.trace) return { head, path }
-  let last = head.time
   for (let i = event.trace.length - 1; i >= 0; i--) {
     const p = event.trace[i]
     if (p.time >= head.time - 0.001) continue
     // Stop at the same discontinuities the head interpolator rejects.
-    if (last - p.time > 0.075000001 || head.time - p.time > 0.3) break
+    if (head.time - p.time > 0.3 || !continuousSegment(event.trace, i + 1)) break
     path.push({ x: 0.5 + head.x - p.x, y: 0.5 + head.y - p.y })
-    last = p.time
   }
   if (path.length) path.reverse().push({ x: 0.5, y: 0.5 })
   const previous = path.at(-2)

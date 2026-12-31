@@ -1,3 +1,4 @@
+import './replayMarker.css'
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, StepBack, StepForward } from 'lucide-react'
 import { Picker } from './charts'
@@ -83,6 +84,7 @@ function Player({
     }
     return () => {
       window.clearTimeout(pending.current?.retry)
+      pending.current = undefined
       if (id !== undefined) player.cancelVideoFrameCallback(id)
       document.removeEventListener('visibilitychange', stop)
       player.pause()
@@ -116,7 +118,7 @@ function Player({
     wait(false)
   }
 
-  function scrub(time: number) {
+  function scrub(time: number, nudge = 0) {
     const player = video.current!
     player.pause()
     window.clearTimeout(pending.current?.retry)
@@ -124,7 +126,7 @@ function Player({
     setTarget(clamp(time))
     // Display rounds timestamps to milliseconds. Seek half a millisecond
     // inside so re-entering a rounded-down timestamp selects the same frame.
-    const t = origin + clamp(time + 0.0005)
+    const t = origin + clamp(time + nudge + 0.0005)
     if (!player.seeking && Math.abs(t - player.currentTime) < 0.000002) {
       pending.current = undefined
       return settled()
@@ -145,6 +147,9 @@ function Player({
 
   const ready = loaded && !error && !seeking && !playing && frame !== undefined
   const time = seeking ? target : (frame ?? target)
+  // During rapid stepping, advance from the requested frame until it is
+  // presented. Never add the seek nudge to subsequent frame timestamps.
+  const canStep = loaded && !playing && (ready || seeking)
   const pausedAt = ready ? time : undefined
   useEffect(() => {
     if (pausedAt !== undefined) onTime(pausedAt)
@@ -156,7 +161,7 @@ function Player({
   }, [followTrack, frame, seeking])
 
   const manual = ready && mark && Math.abs(mark.time - time) < 0.001 ? mark : undefined
-  const estimate = !seeking && frame !== undefined ? shotHead(event, frame) : undefined
+  const estimate = !error && !seeking && frame !== undefined ? shotHead(event, frame) : undefined
   const head = manual ?? estimate
   const here = {
     time,
@@ -248,13 +253,15 @@ function Player({
               ? 'Loading…'
               : seeking || frame === undefined
                 ? 'Seeking…'
-                : manual
-                  ? 'Manual ring'
-                  : !head
-                    ? 'No head tracked'
-                    : estimate?.interpolated
-                      ? 'Between samples'
-                      : 'Head estimate'}
+                : !markers
+                  ? 'Markers off'
+                  : manual
+                    ? 'Manual ring'
+                    : !head
+                      ? 'No head tracked'
+                      : estimate?.interpolated
+                        ? 'Between samples'
+                        : 'Head estimate'}
         </small>
         <small className="stamp">{preciseClock(time)}</small>
       </div>
@@ -287,8 +294,8 @@ function Player({
               className="icon"
               title="Previous frame"
               aria-label="Previous frame"
-              disabled={!ready || time < 0.001}
-              onClick={() => scrub(time - step * 0.75)}
+              disabled={!canStep || time < 0.001}
+              onClick={() => scrub(time - step, step * 0.25)}
             >
               <StepBack size={17} />
             </button>
@@ -296,8 +303,8 @@ function Player({
               className="icon"
               title="Next frame"
               aria-label="Next frame"
-              disabled={!ready || end}
-              onClick={() => scrub(time + step * 1.25)}
+              disabled={!canStep || end}
+              onClick={() => scrub(time + step, step * 0.25)}
             >
               <StepForward size={17} />
             </button>

@@ -1,10 +1,10 @@
 import { reactionTime } from './duelLogic'
-import { playedAt } from './data'
+import { playedAt, sens } from './data'
 import { conditionsDiffer, missPatterns, readinessGroups } from './insightLogic'
 import {
   dailyResults,
   mean,
-  movementComparison,
+  movementChecks,
   performanceScore,
   rate,
   recentCaution,
@@ -56,6 +56,7 @@ export interface Recommendation {
   range: [number, number] | null // supported band from repeated tests
   reason: string
   needsDirections?: boolean
+  retest?: boolean
   coaching: string[]
 }
 
@@ -275,6 +276,9 @@ function coach(current: Session, summary: Summary, previous: Events) {
       `${left < right ? 'Left' : 'Right'} accuracy trails by ${Math.abs(left - right)} points. Alternate both directions from the same starting spot.`,
     )
   }
+  if (summary.count < 8) {
+    return ['Check the first stop in replay. A few flicks can’t establish a recurring mistake.']
+  }
   if (summary.placement >= 4)
     tips.push('Start closer to head height. Use a fixed landmark as you clear each angle.')
   if (summary.jitter >= 30 || summary.corrections >= 1.5)
@@ -336,6 +340,29 @@ function disagrees(trials: Session[], bias: number) {
   return trials.some((t) => t.events.length >= 15 && excess(t.events) * Math.sign(bias) <= 0)
 }
 
+function readyRun(clip: Session) {
+  if (clip.warmup !== undefined && clip.warmup <= 3) return false
+  if (clip.events.length < 36) return true
+  const [first, , last] = thirds(clip.events)
+  return fatigueSignal(first, last) !== true
+}
+
+// Apply the same warm-up and fatigue checks to both ends of an
+// interpolated step. A reversal seen only in a cold run is inconclusive.
+function restedBias(runs: Session[], bias: number) {
+  const rested = runs.filter(readyRun)
+  if (rested.length === runs.length) return { runs, bias }
+  const events = rested.flatMap((clip) => clip.events)
+  const trend = excess(events)
+  if (
+    events.length >= MIN_EVIDENCE &&
+    trend * bias > 0 &&
+    clearBias(events, trend) &&
+    bilateral(events, trend)
+  )
+    return { runs: rested, bias: trend }
+}
+
 function checkReadiness(current: Session, trials: Session[]) {
   if (current.warmup !== undefined && current.warmup <= 3)
     return 'You rated this a cold start. Repeat the drill after warming up before changing sensitivity.'
@@ -362,6 +389,7 @@ export function recommend(
   current: Session,
   history: Session[],
   priority: Priority = 'Balanced',
+  comparisons?: Comparison[],
 ): Recommendation {
   current = included(current)
   if (current.reviewOnly)
@@ -396,6 +424,11 @@ export function recommend(
     coaching,
   })
 
+  const retest = (reason: string, cap = 35): Recommendation => ({
+    ...result(reason, current.sensitivity, Math.min(cap, evidence)),
+    retest: true,
+  })
+
   if (!summary.count)
     return result(
       'No flicks detected. Check the outline color and try a clearer recording.',
@@ -409,38 +442,42 @@ export function recommend(
       Math.min(35, evidence),
     )
   const caution = checkReadiness(current, trials) ?? recentCaution(current, all, priority)
-  if (caution) return result(caution, current.sensitivity, Math.min(35, evidence))
+  if (caution) return retest(caution)
   if (n < MIN_EVIDENCE)
-    return result(`Keep this setting until you have at least ${MIN_EVIDENCE} comparable flicks.`)
+    return result(
+      `It takes at least ${MIN_EVIDENCE} flicks with the same setup to see if you tend to stop short or go past the target.`,
+    )
 
-  const qualified = compare(current, history, priority).filter((row) => row.qualified)
+  const qualified = (comparisons ?? compare(current, history, priority)).filter((row) => row.qualified)
   const baseline = qualified.find((row) => row.sensitivity === current.sensitivity)
   if (baseline && qualified.length >= 2) {
     // When two disjoint bands tie, prefer the one containing the current setting.
     const best = baseline.score === qualified[0]!.score ? baseline : qualified[0]!
     const winners = all.filter((s) => s.sensitivity === best.sensitivity && s.events.length >= 15)
     const mismatch = conditionsDiffer(trials, winners)
-    if (mismatch) return result(mismatch, current.sensitivity, Math.min(40, evidence))
+    if (mismatch) return retest(mismatch, 40)
     const support = Math.min(evidence, confidence(winners))
     const keep = best.score - baseline.score <= 3
-    const movement = best === baseline ? undefined : movementComparison(trials, winners, priority)
-    if (!keep && movement && (!movement.scores || movement.scores.second - movement.scores.first <= 3))
-      return result(
-        movement.scores
-          ? `There is no clear lead after matching ${movement.basis} (${movement.scores.first} here vs ${movement.scores.second}). Repeat both on the same drill.`
-          : `These tests covered different ${movement.basis}. Repeat both settings with the same movements before switching.`,
-        current.sensitivity,
-        Math.min(40, evidence),
+    const checks = best === baseline ? [] : movementChecks(trials, winners, priority)
+    const mismatchInPlay = checks.find(
+      (check) => !check.scores || check.scores.second - check.scores.first <= 3,
+    )
+    if (!keep && mismatchInPlay)
+      return retest(
+        mismatchInPlay.scores
+          ? `After matching ${mismatchInPlay.basis}, you scored ${mismatchInPlay.scores.first} here and ${mismatchInPlay.scores.second} at ${sens(best.sensitivity)}. There’s no clear advantage.`
+          : `These tests covered different ${mismatchInPlay.basis}. Repeat both settings with the same movements before switching.`,
+        40,
       )
+    const movement = checks[0]
     const dailyLead = (row: Comparison) =>
       best.daily.score === null || row.daily.score === null
         ? undefined
         : best.daily.score - row.daily.score
     if (!keep && (dailyLead(baseline) ?? Infinity) <= 3)
-      return result(
+      return retest(
         'The leader loses its advantage when each day counts once. Test both settings on another day before switching.',
-        current.sensitivity,
-        Math.min(40, evidence),
+        40,
       )
     // Compare scores at the same precision as the baseline. Mixed trials
     // cannot establish a supported range, even when the mean looks better.
@@ -448,11 +485,26 @@ export function recommend(
       !keep &&
       winners.some((s) => Math.round(performanceScore(s.events, priority)) <= baseline.score)
     ) {
-      return result(
-        'The leading setting had mixed results. Repeat both settings before switching.',
-        current.sensitivity,
-        Math.min(evidence, 45),
-      )
+      return retest('The leading setting had mixed results. Repeat both settings before switching.', 45)
+    }
+    if (!keep) {
+      // Undo stability's 100 - 2σ scale. A lead smaller than the ordinary
+      // run-to-run spread on either side is a poor reason to switch.
+      const variation = (100 - Math.min(baseline.stability!, best.stability!)) / 2
+      if (best.score - baseline.score <= variation)
+        return retest(
+          `You gained ${best.score - baseline.score} points at ${sens(best.sensitivity)}, but your scores vary at least that much between runs.`,
+        )
+      const rested = (runs: Session[]) => runs.filter((s) => s.events.length >= 15 && readyRun(s))
+      const a = rested(trials),
+        b = rested(winners)
+      if (a.length < baseline.fullRuns || b.length < best.fullRuns) {
+        const average = (runs: Session[]) => mean(runs.map((s) => performanceScore(s.events, priority)))
+        if (Math.min(a.length, b.length) < 2 || average(b) - average(a) <= 3)
+          return retest(
+            'Cold starts or a drop in control late in a run could explain the higher score. Compare both settings again after warming up.',
+          )
+      }
     }
     // Never span a tested setting known to be substantially worse.
     const ordered = qualified.sort((a, b) => a.sensitivity - b.sensitivity)
@@ -462,16 +514,19 @@ export function recommend(
       if (best.score - row.score > 3 || Math.abs(dailyLead(row) ?? 0) > 3) return false
       const runs = all.filter((s) => s.sensitivity === row.sensitivity)
       if (conditionsDiffer(trials, runs) || conditionsDiffer(winners, runs)) return false
-      const check = row === baseline ? movement : movementComparison(runs, winners, priority)
-      return !check || (!!check.scores && Math.abs(check.scores.second - check.scores.first) <= 3)
+      const comparisons = row === baseline ? checks : movementChecks(runs, winners, priority)
+      return comparisons.every(
+        (check) => check.scores && Math.abs(check.scores.second - check.scores.first) <= 3,
+      )
     }
     while (low > 0 && inBand(ordered[low - 1]!)) low--
     while (high + 1 < ordered.length && inBand(ordered[high + 1]!)) high++
     range = [ordered[low]!.sensitivity, ordered[high]!.sensitivity]
     if (keep && (current.sensitivity < range[0] || current.sensitivity > range[1])) {
       range = null
-      return result(
+      return retest(
         'These scores are close, but the tests do not support a continuous range. Repeat both settings under similar conditions.',
+        40,
       )
     }
     if (keep)
@@ -481,7 +536,7 @@ export function recommend(
         support,
       )
     return result(
-      `This setting scored ${best.score - baseline.score} points higher across repeated tests.` +
+      `You scored ${best.score - baseline.score} points higher at ${sens(best.sensitivity)} across repeated tests.` +
         (movement?.scores
           ? ` It still led by ${movement.scores.second - movement.scores.first} after matching ${movement.basis}.`
           : ''),
@@ -493,12 +548,27 @@ export function recommend(
   // A directional imbalance is useful only when it exceeds sampling noise, appears
   // on both sides, and is consistent across repeats. Score each landing as +1, 0, or -1.
   const bias = excess(events)
+  if (
+    ['left', 'right'].some(
+      (side) => events.filter((event) => event.direction === side).length < MIN_SIDE,
+    )
+  )
+    return {
+      ...result(
+        `To compare directions, record at least ${MIN_SIDE} flicks to each side.`,
+        current.sensitivity,
+        Math.min(40, evidence),
+      ),
+      needsDirections: true,
+    }
   if (!clearBias(events, bias))
-    return result('Overshoots and undershoots are too close to justify a change.')
+    return result(
+      'Your stops don’t show a consistent pattern of going past the target or stopping short.',
+    )
   if (!bilateral(events, bias)) {
     return {
       ...result(
-        'The bias is unclear across directions. Test equal numbers of left and right flicks.',
+        'Your left and right flicks don’t yet show the same pattern of misses.',
         current.sensitivity,
         Math.min(40, evidence),
       ),
@@ -506,12 +576,13 @@ export function recommend(
     }
   }
   if (disagrees(trials, bias)) {
-    return result(
-      'Your trials disagree. Repeat the same drill before changing sensitivity.',
-      current.sensitivity,
-      Math.min(40, evidence),
-    )
+    return retest('Your runs disagree about whether you stop short or go past the target.', 40)
   }
+  const supported = restedBias(trials, bias)
+  if (!supported)
+    return retest(
+      'The pattern depends on cold starts or runs where your control dropped. Try the same drill when rested.',
+    )
   const pattern = missPatterns(events).find(
     (p) =>
       p.drop >= 20 &&
@@ -520,15 +591,14 @@ export function recommend(
       p.remainingBias * Math.sign(bias) < 5,
   )
   if (pattern)
-    return result(
+    return retest(
       `${pattern.name} may explain the misses. Accuracy fell ${pattern.drop} points with ${pattern.cue}. Check the same drill again before changing sensitivity.`,
-      current.sensitivity,
-      Math.min(35, evidence),
+      35,
     )
 
   // Work in thousandths to enforce the 7.5% limit even at low sensitivities.
   const units = Math.round(current.sensitivity * 1000)
-  let step = Math.min(Math.floor(units * 0.075), Math.round((units * Math.abs(bias)) / 300))
+  const step = Math.min(Math.floor(units * 0.075), Math.round((units * Math.abs(supported.bias)) / 300))
   // A player may already have tried a nearby setting that reversed their
   // directional error. Test between those settings instead of crossing it.
   const nearest = all
@@ -549,16 +619,26 @@ export function recommend(
       !disagrees(other, reverse)
     ) {
       const gap = Math.abs(units - Math.round(nearest.sensitivity * 1000))
-      const estimate = Math.min(gap - 1, Math.round(gap * Math.abs(bias / (bias - reverse))))
+      const opposite = restedBias(other, reverse)
+      const estimate = Math.min(
+        gap - 1,
+        Math.round(gap * Math.abs(supported.bias / (supported.bias - (opposite?.bias ?? reverse)))),
+      )
       if (estimate <= step) {
+        if (!opposite)
+          return retest(
+            `Cold starts or a drop in control may explain why your misses reversed at ${sens(nearest.sensitivity)}. Repeat both settings when rested.`,
+          )
         const mismatch = conditionsDiffer(trials, other)
-        if (mismatch) return result(mismatch, current.sensitivity, Math.min(40, evidence))
+        if (mismatch) return retest(mismatch, 40)
         if (estimate < 1)
-          return result('The bias reverses between adjacent settings. Repeat both before changing.')
+          return retest(
+            'Your misses reverse direction at the next available setting. Repeat both before changing.',
+          )
         return result(
           `Your misses reverse direction at ${nearest.sensitivity.toFixed(3)}. Try this intermediate value on the same drill.`,
           (units - Math.sign(bias) * estimate) / 1000,
-          Math.min(evidence, confidence(other)),
+          Math.min(confidence(supported.runs), confidence(opposite.runs)),
         )
       }
     }
@@ -566,8 +646,22 @@ export function recommend(
   const target = Math.max(1, Math.min(10000, units - Math.sign(bias) * step)) / 1000
   if (target === current.sensitivity)
     return result('Keep this setting. A small adjustment would exceed the available range or precision.')
+  // Do not send the player back to a setting that already scored worse.
+  // This check matters before both sides have enough runs for a ranked test.
+  const tried = all.filter((clip) => clip.sensitivity === target && clip.events.length >= 15)
+  const full = trials.filter((clip) => clip.events.length >= 15)
+  if (tried.length && full.length) {
+    const here = mean(full.map((clip) => performanceScore(clip.events, priority)))
+    if (tried.every((clip) => performanceScore(clip.events, priority) < here - 3))
+      return retest(
+        `You already tried ${sens(target)} and scored lower each time. Repeat your current setting before testing another change.`,
+      )
+  }
+  const over = events.filter((e) => e.outcome === 'over').length
+  const under = events.filter((e) => e.outcome === 'under').length
   return result(
-    `${bias > 0 ? 'Overshoots' : 'Undershoots'} lead by ${Math.round(Math.abs(bias))} points across ${n} flicks. Test a small ${bias > 0 ? 'decrease' : 'increase'} on the same drill.`,
+    `You went past the target on ${over} flick${over === 1 ? '' : 's'} and stopped short on ${under}. Try a slightly ${bias > 0 ? 'lower' : 'higher'} setting.`,
     target,
+    confidence(supported.runs),
   )
 }

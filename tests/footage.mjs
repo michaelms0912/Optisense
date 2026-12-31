@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { serve } from './serve.mjs'
 
@@ -89,7 +90,23 @@ try {
   await page.setViewportSize({ width: 1280, height: 860 })
   // Exercise the production worker, including fallback on devices with no WebGL.
   const supported = await page.evaluate(() => !!new OffscreenCanvas(20, 360).getContext('webgl2'))
-  await label('Recording').setInputFiles('tests/drill.mp4')
+  // A first-time user can drop a file while reading the comparison. The
+  // preview must open once, with the exact same file as the picker flow.
+  const transfer = await page.evaluateHandle(
+    (encoded) => {
+      const input = new DataTransfer()
+      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
+      input.items.add(new File([bytes], 'drill.mp4', { type: 'video/mp4' }))
+      return input
+    },
+    (await readFile('tests/drill.mp4')).toString('base64'),
+  )
+  await footage.dispatchEvent('dragover', { dataTransfer: transfer })
+  await page.locator('.dropFeedback').waitFor()
+  await footage.dispatchEvent('drop', { dataTransfer: transfer })
+  await page.locator('.dropFeedback').waitFor({ state: 'hidden' })
+  await page.getByText(/Found red outlines/).waitFor()
+  await transfer.dispose()
   await page.locator('[name=quality]').selectOption('balanced')
   await page.getByText('Scan options', { exact: true }).click()
   await button('Check for updates').click()
@@ -114,9 +131,25 @@ try {
   })
   await page.locator('.point').first().waitFor({ timeout: 120000 })
   assert.equal(await page.locator('.point').count(), 36)
+  const advice = page.getByLabel('Sensitivity advice', { exact: true })
+  await advice.getByText('Sensitivity to test', { exact: true }).waitFor()
+  assert.equal(await advice.locator('.comparison strong').textContent(), '0.296')
+  assert.match(await advice.locator('.reason').innerText(), /13 flicks and stopped short on 3/)
+  assert.match(await advice.locator('.confidence').innerText(), /30\/100/)
+  assert.ok(await advice.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
+  for (const width of [320, 390, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 860 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.ok(
+      await button('Plan a comparison').evaluate(
+        (el) => el.getBoundingClientRect().bottom <= innerHeight,
+      ),
+    )
+  }
+  await button('Plan a comparison').click()
+  assert.equal(await page.locator('[name=second]').inputValue(), '0.296')
   await button('Analyze recording').click()
   await label('Recording').setInputFiles('tests/drill.mp4')
-  await button('Start analysis').click()
   await button('Open saved results').click()
   await page.locator('.point').first().waitFor()
   await button('Replays').click()

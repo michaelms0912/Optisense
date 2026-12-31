@@ -109,8 +109,8 @@ export async function checkHistory(page, clip, wrongClip) {
   // A duplicate upload offers the existing session with its own saved settings.
   await click('Analyze recording')
   await input.setInputFiles(clip)
-  await click('Start analysis')
   await page.getByText(/recording is in History/).waitFor()
+  assert.equal(await dialog.getByRole('button', { name: 'Start analysis' }).count(), 0)
   await click('Edit session')
   assert.equal(await field('dpi').inputValue(), '1200')
   assert.equal(await field('sensitivity').inputValue(), '0.273')

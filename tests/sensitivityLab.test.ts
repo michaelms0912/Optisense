@@ -115,3 +115,57 @@ test('the adaptive range stops at a setting with different tagged movements', ()
   assert.deepEqual(recommend(clips[0], clips).range, [0.3, 0.32])
   assert.deepEqual(intervals(clips), [])
 })
+
+test('a shared movement tag cannot hide different flick distances', () => {
+  const clips = [run(1, 0.3, 4), run(2, 0.3, 4), run(3, 0.32, 16), run(4, 0.32, 16)]
+  for (const clip of clips)
+    for (const event of clip.events) {
+      event.duel = { movement: 'Wide swing' }
+      event.trace![0].x = event.outcome === 'accurate' ? 0.54 : 0.82
+    }
+  const advice = recommend(clips[0], clips)
+  assert.equal(advice.adjustment, 0)
+  assert.match(advice.reason, /target distances/)
+  assert.equal(advice.retest, true)
+})
+
+test('a warm run is not steered by a cold start or a loss of control in an earlier recording', () => {
+  const now = run(2, 0.32, 18)
+  const cold = { ...run(1, 0.32, 0), warmup: 2 }
+  const fatigued = session(3, {
+    events: Array.from({ length: 60 }, (_, i) =>
+      flick(i * 3, {
+        direction: i % 2 ? 'left' : 'right',
+        outcome: i < 20 ? 'accurate' : 'over',
+        jitter: i < 20 ? 5 : 65,
+      }),
+    ),
+  })
+  for (const other of [cold, fatigued]) {
+    const result = recommend(now, [other])
+    assert.equal(result.adjustment, 0)
+    assert.equal(result.retest, true)
+    assert.ok(result.confidence <= 35)
+  }
+  assert.ok(recommend(now, [{ ...cold, warmup: 8 }]).adjustment < 0)
+})
+
+test('a higher average within the spread of the current runs calls for a repeat', () => {
+  const clips = [run(1, 0.32, 4), run(2, 0.32, 16), run(3, 0.3, 13), run(4, 0.3, 13)]
+  const result = recommend(clips[0], clips)
+  assert.equal(result.adjustment, 0)
+  assert.equal(result.range, null)
+  assert.match(result.reason, /vary/)
+})
+
+test('avoid repeating a lower-scoring test, even before the comparison qualifies', () => {
+  const now = session(5, { events: [...run(2, 0.32, 12).events, ...run(3, 0.32, 12).events] })
+  const weak = run(1, 0.296, 1)
+  assert.equal(recommend(now, []).sensitivity, 0.296)
+  const advice = recommend(now, [weak])
+  assert.equal(advice.adjustment, 0)
+  assert.equal(advice.retest, true)
+  assert.match(advice.reason, /already tried 0.296/)
+  assert.equal(recommend(now, [{ ...weak, reviewOnly: true }]).sensitivity, 0.296)
+  assert.equal(recommend(now, [{ ...weak, events: weak.events.slice(0, 10) }]).sensitivity, 0.296)
+})

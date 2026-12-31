@@ -139,3 +139,12 @@ test('a verified transfer ends the initial spray and later shots need their own 
   const killed = flick(1, { trace, duel: { end: { time: 1.2, kind: 'Kill' } } })
   assert.equal(automatic(killed, cues).length, 0)
 })
+
+test('a missing outline between measured shots breaks a spray diagnosis', () => {
+  const broken = trace.map((p, i) => (i === 3 ? { ...p, outlineVisible: false } : p))
+  const [run] = automatic(flick(1, { trace: broken }), cues)
+  const result = readSpray(run, 2)
+  assert.equal(result.measured, 5)
+  assert.equal(result.best.length, 3)
+  assert.equal(result.finding.title, 'Too little tracking')
+})

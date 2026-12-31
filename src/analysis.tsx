@@ -3,24 +3,12 @@ import { LockKeyhole, LockKeyholeOpen, Play } from 'lucide-react'
 import { clock, sens } from './data'
 import { Hint, Picker } from './charts'
 import { type Lock, useDashboard } from './dashboardLayout'
-import {
-  compare,
-  fatigueTimeline,
-  priorities,
-  recommend,
-  type Priority,
-  type Recommendation,
-} from './optimizer'
+import { compare, fatigueTimeline, priorities, recommend, type Priority } from './optimizer'
 import type { AimEvent, Session } from './types'
 
 type Props = { session: Session; history: Session[] }
 
-export function useAnalysis({
-  session,
-  history,
-  advice,
-  uid,
-}: Props & { advice: Recommendation; uid?: string }) {
+export function useAnalysis({ session, history, uid }: Props & { uid?: string }) {
   const dashboard = useDashboard(uid)
   const personal = !session.demo && !session.reviewOnly
   const priority = personal ? dashboard.prefs.priority : 'Balanced'
@@ -28,6 +16,7 @@ export function useAnalysis({
   const rows = useMemo(() => compare(session, history, priority), [session, history, priority])
   const current = rows.find((row) => row.sensitivity === session.sensitivity)
   const suggestion = useMemo(() => {
+    const advice = recommend(session, history, priority, rows)
     if (lock)
       return {
         ...advice,
@@ -37,8 +26,8 @@ export function useAnalysis({
         reason:
           'Sensitivity recommendations and guided tests are paused on this device. Your recordings and coaching still update.',
       }
-    return priority === 'Balanced' ? advice : recommend(session, history, priority)
-  }, [session, history, priority, lock, advice])
+    return advice
+  }, [session, history, priority, lock, rows])
   return { dashboard, priority, lock, rows, current, suggestion }
 }
 

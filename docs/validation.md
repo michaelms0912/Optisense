@@ -51,6 +51,12 @@ The [yellow stress check](../tools/detector/yellow.mjs) uses the same ten labele
 
 These are tuning checks. Repeated versions of one image provide no independent evidence about accuracy in new matches. The earlier yellow-only motion sweep over the 120 ability demos produced zero scored flicks across 26,459 sampled frames. A zero count cannot establish that every ability was rejected on every frame.
 
+### Intermittent detections
+
+[Clutter tests](../tests/visionClutter.test.ts) cover stacked hollow signs, teammate badges that blink on alternating frames, and a distant yellow outline connected to a strip of flooring. When a teammate marker interrupts a track, the detector ends that track instead of bridging it. These fixtures check specific cases. Similar map textures, other players and decoys can still cause errors.
+
+During a brief gap in a track, the analyzer checks each intervening scan for outline pixels near the last head and torso. After reacquisition it checks the head displacement and body appearance. The replay uses the result to decide whether to interpolate over the gap. The checks never create a new flick. In the included sample, the second and fifth shots of the longer spray fall in gaps during muzzle flashes. They keep dashed rings. The final three shots remain unmeasured. The [replay test](../tests/sample.mjs) checks the transition from a solid ring to a dashed one to a frame with no ring.
+
 ### Match recording and flick timing
 
 Open **Tools → Detector benchmark** to run both recordings locally. The benchmark uses the included labels and starts with no personal corrections. It saves nothing to History. The JSON download includes the detector identifier. After a web build, `npm run test:benchmark` checks this flow in Chromium, including cancellation and a restart.

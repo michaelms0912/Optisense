@@ -37,9 +37,11 @@ test('next step counts only comparable, included flicks and avoids duplicate his
 })
 
 test('a total near the minimum can still need a full set of left or right attempts', () => {
-  for (const length of [29, 40]) {
+  for (const length of [29, 40, 100]) {
     const current = session(1, {
-      events: Array.from({ length }, (_, i) => flick(i + 1, { outcome: 'under' })),
+      events: Array.from({ length }, (_, i) =>
+        flick(i + 1, { outcome: length === 100 ? 'accurate' : 'under' }),
+      ),
     })
     const opts: BriefOptions = {
       session: current,
@@ -70,6 +72,10 @@ test('next step respects active guided runs and holds for fatigue and locks', ()
   const next = nextStep(opts)
   assert.equal(next.action, 'run')
   assert.match(next.title, /Run 2 of 4 at 0.300/)
+  const unrelated = session(2, { sensitivity: 0.5 })
+  const own = nextStep({ ...opts, session: unrelated, recommendation: recommend(unrelated, [current]) })
+  assert.equal(own.action, 'repeat')
+  assert.match(own.title, /6 more flicks at 0.500/)
   assert.equal(nextStep({ ...opts, locked: true }).action, 'practice')
   assert.equal(nextStep({ ...opts, locked: true, fatigue: true }).action, 'practice')
   assert.equal(nextStep({ ...opts, fatigue: true }).action, 'repeat')

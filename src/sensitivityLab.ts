@@ -1,7 +1,7 @@
 import { playedAt } from './data'
 import { conditionsDiffer } from './insightLogic'
 import { matched, type Comparison, type Priority } from './optimizer'
-import { mean, movementComparison, performanceScore, rate } from './sensitivity'
+import { mean, movementChecks, performanceScore, rate } from './sensitivity'
 import type { Session } from './types'
 
 export const metrics = [
@@ -61,8 +61,8 @@ export function estimateIntervals(
   })
   function compatible(a: Session[], b: Session[]) {
     if (conditionsDiffer(a, b)) return false
-    const adjusted = movementComparison(a, b, priority)
-    return adjusted?.scores !== null
+    const adjusted = movementChecks(a, b, priority)
+    return adjusted.every((check) => check.scores !== null)
   }
   for (let i = 2; i < data.length; i++) {
     const a = data[i - 2],

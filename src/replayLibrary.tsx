@@ -1,3 +1,4 @@
+import './replayMarker.css'
 import { feedbackModel } from './feedback'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, labels, playedAt, sens, shortDate } from './data'
@@ -352,7 +353,7 @@ function Film({
         )}
         {markers && <CustomCrosshair />}
       </div>
-      {markers && event.confidence && time !== undefined && (
+      {head && event.confidence && (
         <small className={'certainty ' + event.confidence}>{event.confidence} confidence</small>
       )}
       {time !== undefined && (

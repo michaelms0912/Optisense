@@ -21,6 +21,10 @@ main:not(.startPage) .duels {
     gap: var(--gap);
     grid-template-columns: minmax(0, 1.85fr) minmax(308px, 1fr);
   }
+  .duelBoard {
+    gap: clamp(18px, 1.8vw, 26px);
+    grid-template-columns: minmax(0, 1fr) max(276px, 23%);
+  }
   .duelQueue,
   .duelBlind {
     padding-left: var(--gap);
@@ -30,6 +34,7 @@ main:not(.startPage) .duels {
     scroll-margin-top: 60px;
   }
   .duelQueue {
+    padding-left: 16px;
     display: flex;
     flex-direction: column;
     min-width: 0;

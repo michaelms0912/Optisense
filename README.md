@@ -37,7 +37,7 @@ Select the ruler under the mouse to switch between effective DPI and the distanc
 Hover over a heatmap point to inspect a flick. With multiple flicks, you can filter the map and use the arrows below the chart. The line follows the crosshair relative to the head up to the first stop. If the trace is missing or interrupted, only the landing appears. Select a point or use **Replay** to open the recording. Choose **Replays** to browse the list. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
 - A solid green ring marks a head position estimated from the outline in that frame. The crosshair shows screen center.
-- A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track or across a gap longer than 75 ms.
+- A dashed ring estimates a position between nearby samples. The ring disappears beyond the measured track, across a gap longer than 75 ms, or when the evidence suggests the target vanished or changed. A brief break in the silhouette can still show a dashed ring if the outline remains visible near the head and torso.
 - Use **3× zoom** and toggle **Show markers** to compare the estimate with the recording.
 - If the ring misses the head, choose **Move ring** and drag it into place. The flick is scored again. You can also change its outcome directly. **Undo manual fix** brings back the detection.
 - If the ring follows the wrong object, choose **Exclude flick**. Results update immediately. The replay stays available if you want to restore it.
@@ -89,7 +89,7 @@ When the first shot has a tracked head, **Ammo estimates** groups counter drops 
 
 ## Review spray control
 
-Open **Overview → Spray control** under Aim breakdown, or choose **Review spray control** in Duels. The sample recording has two sprays. Select the eight-shot sequence near 00:10.417. Its first five shots have head measurements. You can see when the crosshair dropped below the head and jump to the frame that prompted the observation.
+Open **Overview → Spray control** under Aim breakdown, or choose **Review spray control** in Duels. The sample recording has two sprays. Select the eight-shot sequence near 00:10.417. The first five shots have head positions. Shots two and five use interpolation through brief flashes. The last three have timing only. You can see when the crosshair dropped below the head and jump to the frame that prompted the observation.
 
 Optisense groups four or more shots on the same target, 40–250 ms apart. Choose a start time and select any shot number to pause on its frame. Each dot shows the crosshair relative to the estimated head center. The dashed ring represents one head radius. The chart labels interpolated positions. A missing ring means timing only. You can also mark your own sequence in Duels and choose **My marks**.
 
@@ -108,7 +108,7 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 ## Analyze a session
 
 1. Record with your usual screen recorder. Leave Optisense closed while playing. Capture the full game view with a centered crosshair. Try a short range drill with stationary targets first. Use H.264 MP4 at 30 fps or higher. WebM, MKV and MOV support depends on installed codecs.
-2. After playing, open the recording in Optisense. Enter the DPI, sensitivity, resolution and mouse polling rate you used. Match the game mode and enemy outline color. For streamer footage or edited highlights, select **Review only** to keep the session out of your optimizer.
+2. After playing, choose **Analyze recording** or drop the video on the home page. Check the DPI and sensitivity. Expand **Resolution & polling** if you need to change either value. Match the game mode and enemy outline color. For streamer footage or edited highlights, select **Review only** to keep the session out of your optimizer.
 3. Check the preview before the full scan. It samples up to 32 frames, so it can miss a short peek. For yellow outlines, choose **Yellow** under **Enemy outline**. Scrub to a visible enemy and step through adjacent frames to check the ring. Distant or dim outlines can still be hard to track. Drag over a facecam, weapon or overlay to ignore that area.
 4. Start analysis. You can select several recordings at once and they are analyzed one after another. The detector checks the outline and body shape against a local model fitted with player images and frames from 120 ability demos. A decoy can still look like a player. Small or partly hidden enemies may go undetected. In Replays, press **X** to exclude a bad detection from your results. [See the validation notes](docs/validation.md) for measurements and limitations.
 5. Test any suggested change with the **Guided test** in Optimizer. It alternates two settings over four recordings, tells you what to play next and compares the results at the end. Each run needs at least 20 flicks. Keep weapon, movement, recording quality and target distance consistent. Optisense never changes your game settings.
@@ -117,9 +117,11 @@ Version 0.1 saved only the landing position. Through version 0.2.0, the app also
 
 **Recording check** uses the preview frames to look for soft edges, uneven frame timing, enemy visibility, ammo counter contrast and a crosshair color that might overlap the selected outline. It runs before the scan without a second decoding pass. Short encounters can fall between sampled frames.
 
+For a first-time user study, use the [moderator instructions](docs/usability.md) and [blank worksheet](docs/usability.csv).
+
 ## After a scan
 
-Start in **Overview**. The next step depends on the clip. If there isn’t enough evidence to check whether you tend to overshoot or stop short, you’ll see how many more flicks to record and which directions to include. **Reuse these settings** copies the setup into a new import. Rate your warm-up separately for the new recording.
+Start in **Overview**. The large number tells you which sensitivity to keep or test. Read **Why** for the evidence behind it. Confidence is a score out of 100 for that evidence. It cannot predict how many shots you will hit. The next step depends on the clip. If there isn’t enough evidence to check whether you tend to overshoot or stop short, you’ll see how many more flicks to record and which directions to include. **Reuse these settings** copies the setup into a new import. Rate your warm-up separately for the new recording.
 
 **See breakdown** shows how accuracy, control, speed and timing consistency contributed to your score. Timing consistency requires at least two flicks and control requires a measured path. The remaining factors share any unused weight. The thin marks compare your points with the last earlier recording at the same sensitivity and setup. Each clip needs at least 15 included flicks for that comparison. A score reflects where your aim stopped. It can’t confirm a hit.
 
@@ -162,7 +164,7 @@ Search **History** by filename, map or agent. Filter by game mode, sensitivity o
 - **Replays** shows a confidence band based on the outline and track. Low-confidence flicks start excluded. Confirm an enemy or restore the flick to include it. Label a map object, ability, fallen agent or teammate to exclude it. Matching shapes can flag future flicks for review. Editing an outcome and excluding a flick without a label leave the matching rules alone.
 - **Library** searches individual flicks and aligns two slow-motion replays at their first landings. **Find similar** looks for a comparable direction and distance at another sensitivity. **Correction history** shows the latest edits and labels per flick, the number of personal examples and matches awaiting review. Changing a label affects future scans. Demo and review-only sessions stay separate.
 - **Practice** links each skill to measured examples and builds a short routine from the weakest supported skills. The timer and checklist are saved on this device.
-- **Optimizer** plots accuracy, score, smoothness and flick time. Select a setting to see the recordings behind it. The optimizer checks performance across days and compares similar movements or starting distances when available. One poor run or frequent changes can prompt a retest.
+- **Optimizer** plots accuracy, score, smoothness and flick time. Select a setting to see the recordings behind it. The optimizer checks performance across days. It compares tagged movements and starting distances separately when each has enough observations. It also checks whether the lead exceeds normal variation between runs and holds up without cold starts or late losses of control. An earlier low score at the proposed setting can prompt a retest.
 - After repeated trials at three comparable settings no more than 20% apart from their neighbors, use the slider to estimate results between them. The band reflects variation across runs and the error when estimating the middle setting. Only measurements count toward recommendations.
 - **Progress** links each personal best to its recording and groups clips by local recording date.
 - **Tools → Detector benchmark** runs the current detector on the included match and practice recordings. Check head precision, recall and flick counts, then download the results. See [test data and limitations](docs/validation.md#match-recording-and-flick-timing).

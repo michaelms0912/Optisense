@@ -1,7 +1,8 @@
+import { nextStep } from './sessionBrief'
 import { ScoreButton, SessionBrief } from './sessionSummary'
 import { Situations } from './player'
 import { Curve, Readiness } from './insights'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FatigueTimeline, OptimizerSettings, LockNotice, useAnalysis } from './analysis'
 import { type Lock } from './dashboardLayout'
 import { ArrowRight, Check, Download, FileSpreadsheet, Play, Upload } from 'lucide-react'
@@ -18,6 +19,7 @@ export function Advice({
   session,
   advice,
   open,
+  planning,
   lock,
   current,
   priority,
@@ -27,6 +29,7 @@ export function Advice({
   current?: Comparison
   lock?: Lock
   priority?: Priority
+  planning?: boolean
   open?: () => void
 }) {
   if (session.reviewOnly)
@@ -39,6 +42,82 @@ export function Advice({
     )
   const r = advice
   const changing = r.sensitivity !== session.sensitivity || (lock && lock.dpi !== session.dpi)
+  const reason = session.demo
+    ? 'This is an example. Analyze your own recording for a personal recommendation.'
+    : r.reason
+  const confidenceHelp =
+    'This score measures the amount and consistency of comparable evidence. It cannot predict your accuracy.'
+  const stabilityHelp =
+    'How closely your scores agree at the current sensitivity. A high score means repeatable results, even if accuracy is low.'
+  if (open) {
+    return (
+      <section className="advice" aria-label="Sensitivity advice">
+        <div className="comparison">
+          <div>
+            <h2>
+              {session.demo
+                ? 'Example setting'
+                : lock
+                  ? 'Locked'
+                  : r.adjustment
+                    ? 'Sensitivity to test'
+                    : 'Keep your sensitivity'}
+            </h2>
+            <strong className="lime">{sens(r.sensitivity)}</strong>
+            <small>
+              {lock ? (
+                <>
+                  {lock.dpi} DPI
+                  {changing && (
+                    <span>
+                      Recorded at {sens(session.sensitivity)} · {session.dpi} DPI
+                    </span>
+                  )}
+                </>
+              ) : changing ? (
+                <>
+                  From {sens(session.sensitivity)}
+                  <b>
+                    {' '}
+                    · {r.adjustment > 0 ? '+' : ''}
+                    {r.adjustment}%
+                  </b>
+                </>
+              ) : (
+                reach(session)
+              )}
+            </small>
+          </div>
+        </div>
+        <div className="reason">
+          <h2>Why{priority && priority !== 'Balanced' && ' · ' + priority}</h2>
+          <p>{reason}</p>
+          {!lock && !session.demo && current && (
+            <div className="evidenceLine">
+              <span className="confidence">
+                Confidence <b>{r.confidence}/100</b> <Hint text={confidenceHelp} />
+              </span>
+              <span>
+                {current.count} {current.count === 1 ? 'flick' : 'flicks'} in {current.sessions}{' '}
+                {current.sessions === 1 ? 'recording' : 'recordings'}
+              </span>
+              {current.stability !== null && (
+                <span className="stability">
+                  Stability <b>{current.stability}/100</b>
+                  <Hint text={stabilityHelp} />
+                </span>
+              )}
+            </div>
+          )}
+          {!planning && (
+            <button className="link" onClick={open}>
+              Open optimizer <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="card advice">
@@ -76,17 +155,12 @@ export function Advice({
           </b>
         )}
       </div>
-      <p>
-        {session.demo
-          ? 'This clip shows how the head marker works. Record your own flicks to get a sensitivity recommendation.'
-          : r.reason}
-      </p>
+      <p>{reason}</p>
       {!lock && !session.demo && (
         <div className="confidence">
           <div>
-            Confidence{' '}
-            <Hint text="This score reflects how much consistent evidence you have across comparable sessions." />
-            <b>{r.confidence}%</b>
+            Confidence <Hint text={confidenceHelp} />
+            <b>{r.confidence}/100</b>
           </div>
           <div className="track">
             <i style={{ width: r.confidence + '%' }} />
@@ -106,11 +180,6 @@ export function Advice({
               : `${current.fullRuns} qualifying ${current.fullRuns === 1 ? 'run' : 'runs'} · Need two with 15+ flicks each and 40 total.`}
           </small>
         </div>
-      )}
-      {open && (
-        <button className="btn coachBtn" onClick={open}>
-          Open optimizer <ArrowRight size={16} />
-        </button>
       )}
     </section>
   )
@@ -156,7 +225,6 @@ function Distances({ session }: { session: Session }) {
 
 export function Overview({
   session,
-  advice,
   open,
   duels,
   replay,
@@ -178,7 +246,6 @@ export function Overview({
   nextRun: () => void
   practice: () => void
   session: Session
-  advice: Recommendation
   history?: Session[]
   uid?: string
   open: () => void
@@ -188,39 +255,57 @@ export function Overview({
   const { priority, lock, current, suggestion } = useAnalysis({
     session,
     history,
-    advice,
     uid,
   })
-  const m = summarize(session.events)
-  const reaction = reactions([...session.events, ...(session.encounters ?? [])])
+  const m = useMemo(() => summarize(session.events), [session])
+  const reaction = useMemo(
+    () => reactions([...session.events, ...(session.encounters ?? [])]),
+    [session],
+  )
   const groups = (['accurate', 'over', 'under'] as const).map((key) => ({
     key,
     count: session.events.filter((e) => e.outcome === key).length,
   }))
+  const step = useMemo(
+    () =>
+      nextStep({
+        session,
+        history,
+        recommendation: suggestion,
+        locked: !!lock,
+        pending,
+        trial,
+        fatigue: m.fatigue,
+      }),
+    [session, history, suggestion, lock, pending, trial, m.fatigue],
+  )
   return (
     <>
-      <SessionBrief
-        options={{
-          session,
-          history,
-          recommendation: suggestion,
-          locked: !!lock,
-          pending,
-          trial,
-          fatigue: m.fatigue,
-        }}
-        act={(action) =>
-          ({
-            review,
-            repeat,
-            run: nextRun,
-            practice,
-            duels,
-            optimizer: open,
-            landing: () => replay(session.events[0]),
-          })[action]()
-        }
-      />
+      <div className="decision">
+        <Advice
+          session={session}
+          advice={suggestion}
+          open={open}
+          planning={step.action === 'optimizer'}
+          current={current}
+          priority={priority}
+          lock={lock}
+        />
+        <SessionBrief
+          step={step}
+          act={(action) =>
+            ({
+              review,
+              repeat,
+              run: nextRun,
+              practice,
+              duels,
+              optimizer: open,
+              landing: () => replay(session.events[0]),
+            })[action]()
+          }
+        />
+      </div>
       <div className="overviewToolbar">
         <ScoreButton session={session} history={history} score={m.score} open={choose} />
         <span>
@@ -266,16 +351,6 @@ export function Overview({
 
       <div className="pair overviewRow">
         <Heatmap session={session} replay={replay} />
-        <Advice
-          session={session}
-          advice={suggestion}
-          open={open}
-          current={current}
-          priority={priority}
-          lock={lock}
-        />
-      </div>
-      <div className="pair overviewRow">
         <section className="card metrics">
           <h2>
             Aim breakdown{' '}
@@ -329,8 +404,9 @@ export function Overview({
             </button>
           </div>
         </section>
-
-        <section className="card notes">
+      </div>
+      {suggestion.coaching.length > 0 && (
+        <section className="card notes coachNotes">
           <h2>{session.reviewOnly ? 'Review' : 'Coaching notes'}</h2>
           {suggestion.coaching.map((tip) => (
             <p key={tip}>{tip}</p>
@@ -344,7 +420,7 @@ export function Overview({
             <Play size={15} /> Review flicks
           </button>
         </section>
-      </div>
+      )}
       <details className="sessionDetails">
         <summary>Session trend, distance and fatigue</summary>
         <div className="pair overviewRow">
@@ -502,7 +578,6 @@ function GuidedTest({
 export function Optimizer({
   onOpen,
   session,
-  advice,
   history,
   trial,
   setTrial,
@@ -512,7 +587,6 @@ export function Optimizer({
 }: {
   uid?: string
   session: Session
-  advice: Recommendation
   history: Session[]
   trial?: Trial
   setTrial: (trial?: Trial) => void
@@ -520,13 +594,13 @@ export function Optimizer({
   onOpen?: (session: Session) => void
   startRun: () => void
 }) {
-  const analysis = useAnalysis({ session, history, advice, uid })
+  const analysis = useAnalysis({ session, history, uid })
   const { rows, priority, lock, current, suggestion } = analysis
   if (session.reviewOnly)
     return (
       <section className="card notes">
         <h2>Review only</h2>
-        <p>{advice.reason}</p>
+        <p>{suggestion.reason}</p>
         <button className="btn" onClick={start}>
           Analyze my own recording
         </button>

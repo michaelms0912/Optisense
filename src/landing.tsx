@@ -241,6 +241,7 @@ export function Landing({
   choose,
   drop,
 }: LandingProps) {
+  const [dragging, setDragging] = useState(false)
   const scanning = useRef(false)
   const example = useRef<(() => void) | null>(null)
   useEffect(() => {
@@ -253,18 +254,34 @@ export function Landing({
     else (alert ?? entry).scrollIntoView({ block: alert ? 'center' : 'start' })
   }, [active])
   return (
-    <div className="landing">
+    <div
+      className="landing"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        const available = !active && !problem
+        event.dataTransfer.dropEffect = available ? 'copy' : 'none'
+        setDragging(available && !(event.target as Element).closest('.drop'))
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
+          setDragging(false)
+      }}
+      onDropCapture={() => setDragging(false)}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        if (!active && !problem) drop(event.dataTransfer.files)
+      }}
+    >
+      {dragging && !active && !problem && (
+        <div className="dropFeedback" role="status">
+          Drop to preview your recording
+        </div>
+      )}
       {!active && (
         <>
-          <section
-            className="opening"
-            aria-labelledby="introTitle"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              drop(e.dataTransfer.files)
-            }}
-          >
+          <section className="opening" aria-labelledby="introTitle">
             <div className="frontispiece siteWidth">
               <div className="openingCopy">
                 <h1 id="introTitle">
@@ -332,7 +349,10 @@ export function Landing({
                 >
                   <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
                 </svg>
-                Videos stay on this device.
+                <span>
+                  {!problem && <span className="dropTip">Drop a clip anywhere here. </span>}Videos stay
+                  on this device.
+                </span>
               </div>
               <AccentChoices compact />
               <button

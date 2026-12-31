@@ -125,6 +125,11 @@ export default defineConfig(({ mode, command }) => {
   const detector = identity.digest('hex').slice(0, 12)
   return {
     base: './',
+    // The site can fetch the decoder on first use and cache it for offline work.
+    // Only the self-contained desktop file needs its source inside the app script.
+    resolve: {
+      alias: web ? { './decode.worker?worker&inline': './decode.worker?worker' } : undefined,
+    },
     publicDir: web ? 'web/public' : false,
     optimizeDeps: { include: ['mediabunny'] },
     define: {

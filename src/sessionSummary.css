@@ -1,44 +1,168 @@
-main:not(.startPage) .nextSessionStep {
-  display: flex;
-  position: relative;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px 24px;
-  flex-wrap: wrap;
-  border-block: 1px solid var(--line);
-  padding-block: clamp(15px, 1.45vw, 22px);
-  margin-block: -4px 0;
-}
-.nextSessionStep > div:first-child {
-  flex: 1 1 430px;
-}
-main:not(.startPage) .nextSessionStep h2 {
-  font-size: clamp(18px, 1.48vw, 22px);
-  letter-spacing: -0.032em;
-  font-weight: 570;
-}
-main:not(.startPage) .nextSessionStep p {
-  font-size: 14px;
-  color: var(--hint);
-  margin: 5px 0 0;
-  max-width: 76ch;
-}
-.nextSessionStep button.link {
-  display: flex;
-  align-items: center;
-  color: var(--lime);
-  font-weight: 560;
-  gap: 12px;
-  min-height: 36px;
-  padding-right: 3px;
-  font-size: 14px;
-}
-.nextSessionStep button span {
-  font-size: 18px;
-  transition: transform 180ms ease;
-}
-.nextSessionStep button:hover span {
-  transform: translateX(3px);
+/* Keep the decision and the next action in reading order at every width. */
+main:has(> .sessionReadings) {
+  header .btn {
+    border-radius: 3px;
+  }
+  .decision {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(275px, 1fr);
+    align-items: start;
+    border-block: 1px solid var(--line);
+    padding-block: var(--gap);
+    gap: var(--gap);
+    position: relative;
+  }
+  .decision .advice {
+    display: grid;
+    grid-template-columns: minmax(205px, 0.68fr) 1.2fr;
+    gap: var(--gap);
+    align-items: start;
+  }
+  .decision h2 {
+    font-size: 16px;
+    font-weight: 550;
+    letter-spacing: -0.02em;
+  }
+  .decision p {
+    margin: 8px 0 0;
+    color: #d2d2d6;
+    text-wrap: pretty;
+  }
+  .decision .comparison {
+    display: block;
+  }
+  .decision .comparison strong {
+    display: block;
+    margin: 10px 0 6px -0.04em;
+    font:
+      490 clamp(54px, 5.65vw, 91px)/1 Public,
+      sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.078em;
+  }
+  .decision .comparison small {
+    color: var(--hint);
+    margin: 0;
+    font-size: 14px;
+  }
+  .decision .comparison b {
+    font-weight: 500;
+    color: white;
+  }
+  .evidenceLine {
+    display: flex;
+    gap: 5px 13px;
+    flex-wrap: wrap;
+    color: var(--sub);
+    margin: 13px 0 2px;
+    align-items: baseline;
+    font-size: 13px;
+  }
+  .evidenceLine > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: inherit;
+    color: inherit;
+  }
+  .evidenceLine b {
+    color: #eee;
+    margin: 0;
+  }
+  .reason > button {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .nextSessionStep {
+    padding-left: var(--gap);
+    border-left: 1px solid var(--line);
+  }
+  .nextSessionStep h2 {
+    font-size: clamp(19px, 1.6vw, 25px);
+    text-wrap: balance;
+    letter-spacing: -0.035em;
+  }
+  .nextSessionStep .btn {
+    justify-content: space-between;
+    font-size: 14px;
+    margin-top: 16px;
+    min-height: 42px;
+    gap: 22px;
+    max-width: 100%;
+    border-radius: 2px;
+  }
+  .nextSessionStep button span {
+    font-size: 18px;
+  }
+  .coachNotes {
+    border-top: 1px solid var(--line);
+    padding-top: var(--gap);
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 12px var(--gap);
+    align-items: baseline;
+  }
+  .coachNotes :is(p, button) {
+    grid-column: 2;
+    margin: 0;
+    justify-self: start;
+  }
+  @media (max-width: 1000px) {
+    .decision {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    .nextSessionStep {
+      padding: 18px 0 0;
+      border-left: 0;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .nextSessionStep > div:first-child {
+      flex: 1 1 370px;
+    }
+    .nextSessionStep .btn {
+      margin-top: 0;
+    }
+  }
+  @media (max-width: 620px) {
+    .decision .advice,
+    .coachNotes {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .coachNotes :is(p, button) {
+      grid-column: auto;
+    }
+    .decision {
+      padding-block: 18px;
+      gap: 10px;
+    }
+    .decision p {
+      font-size: 14px;
+    }
+    .decision .comparison > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 16px;
+    }
+    .decision .comparison h2 {
+      width: 100%;
+    }
+    .decision .comparison strong {
+      font-size: 56px;
+      margin-block: 6px 0;
+    }
+    .evidenceLine .hint > span {
+      left: -115px;
+      right: auto;
+      max-width: 205px;
+    }
+  }
 }
 .stepMeter {
   height: 2px;

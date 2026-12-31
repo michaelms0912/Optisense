@@ -1,0 +1,12 @@
+/* A single outlined hairline keeps the inside of a distant head visible.
+   Reserve a solid white ring for hand placement and a dash for interpolation. */
+:is(.studioPlayer, .duelPlayer, .replayDuo) .screen .marker {
+  min-width: 8px;
+  z-index: 1;
+  border-width: 1.5px;
+  box-shadow: 0 0 0 1px #0c1119d9;
+}
+:is(.studioPlayer, .duelPlayer, .replayDuo) .screen .marker::before,
+:is(.studioPlayer, .duelPlayer, .replayDuo) .screen .marker::after {
+  content: none;
+}

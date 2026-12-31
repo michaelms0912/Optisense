@@ -138,27 +138,33 @@ function movementScores(clips: Session[], priority: Priority, tags: boolean) {
   return total && measured >= total * 0.75 ? { groups, total } : undefined
 }
 
-/** Standardize both settings to the same mix of movements. Use confirmed tags
- * when both sets have them, otherwise use measured starting distances. No
- * inferred player movement or unknown positions act as a control group. */
+// Test the two possible confounders separately. Even recordings with the
+// same movement tags can differ substantially in initial target distance.
+function adjustedScores(first: Session[], second: Session[], priority: Priority, tags: boolean) {
+  const a = movementScores(first, priority, tags)
+  const b = movementScores(second, priority, tags)
+  if (!a || !b) return
+  const basis = tags ? 'tagged movements' : 'target distances'
+  const groups = [...a.groups].flatMap(([label, left]) => {
+    const right = b.groups.get(label)
+    if (!right || left.scores.length < 2 || right.scores.length < 2) return []
+    return [{ label, left: mean(left.scores), right: mean(right.scores), n: left.count, m: right.count }]
+  })
+  const n = groups.reduce((sum, g) => sum + g.n, 0)
+  const m = groups.reduce((sum, g) => sum + g.m, 0)
+  if (n < a.total * 0.6 || m < b.total * 0.6) return { basis, groups, scores: null }
+  const score = (key: 'left' | 'right') =>
+    Math.round(groups.reduce((sum, g) => sum + (g[key] * (g.n / n + g.m / m)) / 2, 0))
+  return { basis, groups, scores: { first: score('left'), second: score('right') } }
+}
+
+export function movementChecks(first: Session[], second: Session[], priority: Priority) {
+  return [true, false]
+    .map((tags) => adjustedScores(first, second, priority, tags))
+    .filter((check) => check !== undefined)
+}
+
+// The detailed movement report shows the tagged breakdown when available.
 export function movementComparison(first: Session[], second: Session[], priority: Priority) {
-  for (const tags of [true, false]) {
-    const a = movementScores(first, priority, tags)
-    const b = movementScores(second, priority, tags)
-    if (!a || !b) continue
-    const basis = tags ? 'tagged movements' : 'target distances'
-    const groups = [...a.groups].flatMap(([label, left]) => {
-      const right = b.groups.get(label)
-      if (!right || left.scores.length < 2 || right.scores.length < 2) return []
-      return [
-        { label, left: mean(left.scores), right: mean(right.scores), n: left.count, m: right.count },
-      ]
-    })
-    const n = groups.reduce((sum, g) => sum + g.n, 0)
-    const m = groups.reduce((sum, g) => sum + g.m, 0)
-    if (n < a.total * 0.6 || m < b.total * 0.6) return { basis, groups, scores: null }
-    const score = (key: 'left' | 'right') =>
-      Math.round(groups.reduce((sum, g) => sum + (g[key] * (g.n / n + g.m / m)) / 2, 0))
-    return { basis, groups, scores: { first: score('left'), second: score('right') } }
-  }
+  return adjustedScores(first, second, priority, true) ?? adjustedScores(first, second, priority, false)
 }

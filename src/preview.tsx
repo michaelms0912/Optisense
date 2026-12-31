@@ -331,6 +331,15 @@ export function Preview({
           {quality.warning && ' · ' + quality.warning}
         </p>
       )}
+      {level === 'eco' ? (
+        <p className="previewNote">
+          Eco checks up to 20 frames per second. Allow about the length of this clip or longer.
+        </p>
+      ) : samples.duration >= 300 ? (
+        <p className="previewNote">
+          For a long recording, choose Eco to reduce CPU use or pause the scan before playing.
+        </p>
+      ) : null}
       <p className={'previewNote' + (hits || shown.heads.length ? '' : ' warn')} role="status">
         {hits
           ? `Found ${color} outlines in ${hits} of ${frames.length} frames. Check that the rings sit on heads.`

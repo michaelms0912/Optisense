@@ -1,3 +1,4 @@
+import './replayMarker.css'
 import {
   useEffect,
   useLayoutEffect,
@@ -56,18 +57,18 @@ import './replayStudio.css'
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
-// Browsers draw a focus ring on the last clicked button after any key press, so
-// :focus-visible can't tell whether someone moved to it with the keyboard.
-let tabbed = false
-document.addEventListener('pointerdown', () => (tabbed = false), true)
-document.addEventListener('keydown', (e) => e.key === 'Tab' && (tabbed = true), true)
-
 /** Run the latest handlers for keys pressed anywhere on the page, except while typing. */
 function useShortcuts(keys: Record<string, () => void>) {
   const latest = useRef(keys)
   latest.current = keys
   useEffect(() => {
+    // Space activates a control reached with Tab, or plays after a mouse click.
+    let tabbed = false
+    const pointer = () => {
+      tabbed = false
+    }
     function press(e: KeyboardEvent) {
+      if (e.key === 'Tab') tabbed = true
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
       // Holding X must never restore the rest of a review queue.
       if ((e.repeat || document.querySelector('.studioCinema')) && e.key.toLowerCase() === 'x') return
@@ -76,16 +77,18 @@ function useShortcuts(keys: Record<string, () => void>) {
       const target = e.target as HTMLElement
       if (e.key !== 'Escape' && target.closest('input:not([type=checkbox]), select, textarea')) return
       if (e.key === ' ') {
-        // Space still presses a control reached with the keyboard. After a
-        // mouse click on one, it should play the replay instead.
         if (tabbed && target.closest('button, summary, input')) return
         target.blur()
       }
       e.preventDefault()
       run()
     }
+    document.addEventListener('pointerdown', pointer, true)
     document.addEventListener('keydown', press)
-    return () => document.removeEventListener('keydown', press)
+    return () => {
+      document.removeEventListener('pointerdown', pointer, true)
+      document.removeEventListener('keydown', press)
+    }
   }, [])
 }
 
@@ -338,7 +341,7 @@ function Player({
       if (e.name !== 'AbortError') unavailable()
     })
   }
-  const shown = seeking || !nativeFrames ? time : (frameTime ?? time)
+  const shown = seeking ? time : (frameTime ?? time)
   const frameReady = !error && ready && !seeking && (!nativeFrames || frameTime !== undefined)
   const step = (direction: 1 | -1) => {
     if (!adding) {
@@ -352,7 +355,7 @@ function Player({
         return markedStart
       return target
     }
-    const target = time + direction / (session.sourceFps || 60)
+    const target = shown + direction / (session.sourceFps || 60)
     return target < 0 || target > end ? undefined : target
   }
   const previous = step(-1)
@@ -422,7 +425,9 @@ function Player({
   const spot = (p: { x: number; y: number; radius: number }): CSSProperties => ({
     left: p.x * 100 + '%',
     top: p.y * 100 + '%',
-    width: p.radius * 200 + '%',
+    // Counter-scale the ring so zoom reveals detail without a thicker stroke.
+    width: p.radius * 200 * (zoom ? 3 : 1) + '%',
+    transform: zoom ? 'translate(-50%, -50%) scale(0.333333)' : undefined,
   })
   return (
     <>
@@ -490,7 +495,10 @@ function Player({
                 }
                 onLoadedData={() => setReady(true)}
                 onPlay={() => setPlaying(true)}
-                onPause={() => setPlaying(false)}
+                onPause={({ currentTarget: player }) => {
+                  setPlaying(false)
+                  if (!player.seeking) display(presentedTime(player, timeOrigin))
+                }}
                 onEnded={() => video.current?.ended && finishPlayback()}
                 onSeeked={finishSeek}
                 onError={unavailable}
@@ -536,7 +544,7 @@ function Player({
               )}
               {overlay && ready && !error && <CustomCrosshair />}
             </div>
-            {overlay && ready && !error && event.confidence && mode === 'watch' && (
+            {overlay && head && event.confidence && mode === 'watch' && (
               <small
                 className={'certainty ' + event.confidence}
                 title="Detection confidence uses track continuity and head size. It does not predict hits."
@@ -570,6 +578,18 @@ function Player({
           <p role="alert">This browser cannot play this recording. Try an H.264 MP4.</p>
         ) : (
           <>
+            <input
+              disabled={!ready}
+              className="replayTimeline"
+              aria-label="Seek replay"
+              aria-valuetext={preciseClock(time)}
+              type="range"
+              min={start}
+              max={end}
+              step={0.001}
+              value={time}
+              onChange={(e) => scrub(e.target.valueAsNumber)}
+            />
             <div className="controls">
               <button
                 className="icon"
@@ -597,16 +617,6 @@ function Player({
               >
                 <StepForward size={17} />
               </button>
-              <input
-                disabled={!ready}
-                aria-label="Seek replay"
-                type="range"
-                min={start}
-                max={end}
-                step={0.001}
-                value={time}
-                onChange={(e) => scrub(e.target.valueAsNumber)}
-              />
               <button
                 className="smallBtn"
                 disabled={!ready}
@@ -764,7 +774,7 @@ function Player({
             {event.added
               ? 'Manual flicks show a ring at the start and landing only.'
               : event.trace?.length
-                ? 'A dashed ring sits between detections. The trail follows your aim relative to the head. Δx and Δy show movement since the last detection.'
+                ? 'A dashed ring estimates the head between detections. Gaps hide the ring. The trail and Δ values show movement relative to the head.'
                 : 'This older session only saved the landing. Analyze the clip again for head tracking.'}
           </p>
           {ready && (

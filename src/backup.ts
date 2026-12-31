@@ -39,6 +39,7 @@ function rows(v: unknown, limit: number): Raw[] {
 const outcomes = ['accurate', 'over', 'under'] as const
 
 const cleanSample = (p: Raw): HeadSample => ({
+  ...(typeof p.outlineVisible === 'boolean' && { outlineVisible: p.outlineVisible }),
   time: num(p.time, 0),
   x: num(p.x, -1, 2),
   y: num(p.y, -1, 2),

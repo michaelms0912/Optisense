@@ -11,7 +11,7 @@ import { Landing, jumpTo } from './landing'
 import { Warmup, QueueWarmup } from './warmup'
 import { Preview } from './preview'
 import type { Area, Color, Session, Settings } from './types'
-import type { Workload } from './workload'
+import { scanTimer, timeLeft, type Workload } from './workload'
 import { analyze, unsupported, type ScanProgress } from './video'
 
 type ClipInfo = Pick<Session, 'map' | 'agent' | 'warmupMinutes' | 'playedMinutes'>
@@ -50,6 +50,71 @@ function ClipFields({ info, change }: { info: ClipInfo; change: (info: ClipInfo)
   )
 }
 
+function DeviceFields({ initial, collapse }: { initial: Settings; collapse: boolean }) {
+  const [resolution, setResolution] = useState({
+    width: String(initial.width),
+    height: String(initial.height),
+    polling: String(initial.polling),
+  })
+  const fields = (
+    <div
+      className="fields"
+      onChange={(event) => {
+        if (event.target instanceof HTMLInputElement)
+          setResolution({ ...resolution, [event.target.name]: event.target.value })
+      }}
+    >
+      <div className="deviceResolution" role="group" aria-label="Game resolution">
+        Game resolution
+        <div className="resolution">
+          <input
+            required
+            aria-label="Width"
+            type="number"
+            name="width"
+            min={320}
+            max={16384}
+            defaultValue={initial.width}
+          />
+          ×
+          <input
+            required
+            aria-label="Height"
+            type="number"
+            name="height"
+            min={180}
+            max={16384}
+            defaultValue={initial.height}
+          />
+        </div>
+      </div>
+      <label>
+        Polling rate (Hz)
+        <input
+          required
+          name="polling"
+          type="number"
+          min={1}
+          max={16000}
+          defaultValue={initial.polling}
+        />
+      </label>
+    </div>
+  )
+  if (!collapse) return fields
+  return (
+    <details className="deviceFields">
+      <summary>
+        Resolution &amp; polling
+        <span>
+          {resolution.width || '–'} × {resolution.height || '–'} · {resolution.polling || '–'} Hz
+        </span>
+      </summary>
+      {fields}
+    </details>
+  )
+}
+
 type Props = {
   initial: Settings
   existing: Session[]
@@ -61,7 +126,7 @@ type Props = {
   editing?: Session
   source?: File
   note?: string
-  edit?: (session: Session, file: File) => void
+  edit: (session: Session, file: File) => void
   save: (s: Settings) => void
   /** Save one session and open it. */
   finish: (s: Session, file?: File) => Promise<void>
@@ -137,6 +202,7 @@ export function Setup({
 }: Props) {
   const initial = editing ?? settings
   const [files, setFiles] = useState<File[]>(source ? [source] : [])
+  const [dragging, setDragging] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   // Parallel to the queue. Replacing the queue must never carry ratings to new clips.
   const [warmups, setWarmups] = useState<(number | undefined)[]>([editing?.warmup])
@@ -163,7 +229,26 @@ export function Setup({
   const file = files[0] as File | undefined
   const [color, setColor] = useState(initial.color)
   const [areas, setAreas] = useState(initial.ignore ?? [])
-  const [duplicate, setDuplicate] = useState<Session>()
+  const [checked, setChecked] = useState<{ file: File; id?: string }>()
+  const [fileError, setFileError] = useState('')
+  // A size match is cheap. Only read file slices for a possible duplicate.
+  const possibleDuplicate =
+    !editing && files.length === 1 && file && existing.some((s) => s.id.startsWith(file.size + '-'))
+  const lookingUp = possibleDuplicate && checked?.file !== file
+  const duplicate =
+    possibleDuplicate && checked?.file === file ? existing.find((s) => s.id === checked?.id) : undefined
+  useEffect(() => {
+    if (!possibleDuplicate || !file || checked?.file === file) return
+    let current = true
+    // The cancellable check at submission still handles a read failure here.
+    fingerprint(file).then(
+      (id) => current && setChecked({ file, id }),
+      () => current && setChecked({ file }),
+    )
+    return () => {
+      current = false
+    }
+  }, [file, possibleDuplicate, checked])
   const [rerun, setRerun] = useState(false)
   const [quality, setQuality] = useState(initial.quality)
   // These change what the detector would find, so saved flicks no longer apply.
@@ -223,13 +308,37 @@ export function Setup({
   function selectFiles(next: Iterable<File> | null | undefined) {
     const chosen = [...(next ?? [])]
     if (!chosen.length || active || saving) return
+    if (inline) jumpTo('session')
+    // Mixed queues keep valid recordings and report skipped files individually.
+    const invalid =
+      chosen.length === 1 &&
+      chosen.find(
+        (item) =>
+          !item.size ||
+          (item.type &&
+            !item.type.startsWith('video/') &&
+            item.type !== 'application/octet-stream' &&
+            !/\.(mp4|mkv|mov|webm)$/i.test(item.name)),
+      )
+    if (invalid || (editing && chosen.length > 1)) {
+      warn('')
+      setMiss(undefined)
+      setFileError(
+        !invalid
+          ? 'Choose only the original recording for this session.'
+          : !invalid.size
+            ? invalid.name + ' is empty. Wait for the recording to finish.'
+            : invalid.name + ' is not a video. Choose an MP4, MOV, WebM or MKV file.',
+      )
+      return
+    }
+    setFileError('')
     if (!editing && (file || chosen.length > 1)) {
       setWarmups([])
       setDetails([])
     }
-    setFiles(editing ? chosen.slice(0, 1) : chosen)
-    if (inline) jumpTo('session')
-    setDuplicate(undefined)
+    setFiles(chosen)
+    setChecked(undefined)
     setMiss(undefined)
     warn('')
   }
@@ -279,28 +388,25 @@ export function Setup({
     setStats(undefined)
     setAway(false)
     estimate(undefined)
-    let previous = performance.now(),
-      fraction = 0,
-      seconds = 0,
-      amount = 0
+    const timer = scanTimer()
     const job = (task.current = analyze(
       recording,
       s,
       (value, stats) => {
         setStats(stats)
         setProgress(value)
-        const now = performance.now()
-        const elapsed = (now - previous) / 1000
-        if (elapsed < 2 && value > fraction) {
-          seconds += elapsed
-          amount += value - fraction
-          if (seconds > 0.7 && amount > 0.002) estimate(Math.ceil(((1 - value) * seconds) / amount))
-        }
-        previous = now
-        fraction = value
+        estimate(timer.update(stats.time, stats.duration))
       },
       skip,
-      { gpu, pauseAway, resources: setResources, away: setAway },
+      {
+        gpu,
+        pauseAway,
+        resources: setResources,
+        away: (away) => {
+          timer.interrupt()
+          setAway(away)
+        },
+      },
     ))
     const { outlineFrames, firstOutlineTime, ...analysis } = await job.result.finally(
       () => (task.current = null),
@@ -346,6 +452,10 @@ export function Setup({
 
   async function submit(form: HTMLFormElement) {
     if (active || saving || problem || duplicate) return
+    if (fileError && (!editing || rescan)) {
+      picker.current?.focus()
+      return
+    }
     const values = new FormData(form)
     const s: Settings = {
       dpi: Number(values.get('dpi')),
@@ -360,7 +470,13 @@ export function Setup({
     }
     warn('')
     setMiss(undefined)
-    if (s.width < s.height) return warn('Use a landscape resolution.')
+    if (s.width < s.height) {
+      const width = form.querySelector<HTMLInputElement>('[name=width]')!
+      const group = width.closest('details')
+      if (group) group.open = true
+      width.focus()
+      return warn('Use a landscape resolution. Width must be at least as large as height.')
+    }
     if (!importing) {
       save(s)
       close()
@@ -393,12 +509,14 @@ export function Setup({
       }
       return
     }
-    if (!file)
-      return warn(
+    if (!file) {
+      picker.current?.focus()
+      return setFileError(
         editing
           ? 'Choose the original recording to run analysis again.'
           : 'Choose a finished recording first.',
       )
+    }
     stopped.current = false
     const total = files.length
     setPlace({ index: 0, total, name: file.name })
@@ -454,7 +572,7 @@ export function Setup({
       setReport(results)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
-      if (e instanceof Duplicate) setDuplicate(e.session)
+      if (e instanceof Duplicate) return setChecked({ file, id: e.session.id })
       if (e instanceof NoFlicks) return setMiss(e)
       warn(e instanceof Error ? e.message : 'This recording could not be analyzed.')
     } finally {
@@ -511,6 +629,10 @@ export function Setup({
   const form = (
     <form
       hidden={!!report}
+      onInvalid={(e) => {
+        const group = e.target instanceof Element && e.target.closest('details')
+        if (group) group.open = true
+      }}
       onChange={(e) => {
         if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return
         const { name } = e.target
@@ -530,28 +652,42 @@ export function Setup({
           {problem && <p role="alert">{problem}</p>}
           {importing && (!editing || rescan) && (
             <label
+              data-dragging={dragging || undefined}
               className={file ? 'drop selectedFile' : 'drop'}
-              onDragOver={(e) => e.preventDefault()}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes('Files')) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+                setDragging(true)
+              }}
+              onDragLeave={() => setDragging(false)}
               onDrop={(e) => {
                 e.preventDefault()
+                e.stopPropagation()
+                setDragging(false)
                 selectFiles(e.dataTransfer.files)
               }}
             >
               {!file && <Upload />}
               <b>
-                {files.length > 1
-                  ? `${files.length} recordings`
-                  : (file?.name ??
-                    (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
+                {dragging
+                  ? file
+                    ? 'Drop to replace selection'
+                    : 'Drop to select recordings'
+                  : files.length > 1
+                    ? `${files.length} recordings`
+                    : (file?.name ??
+                      (editing ? 'Choose the original recording' : 'Choose a video or drop it here'))}
               </b>
               {file ? (
-                <small>Change</small>
+                <small>{files.length > 1 ? 'Replace all' : 'Change'}</small>
               ) : (
                 !editing && <small>MP4, WebM, MOV or MKV · Select one or more clips</small>
               )}
               <input
                 ref={picker}
                 aria-label="Recording"
+                aria-invalid={!!fileError}
                 className="hidden"
                 type="file"
                 accept={recordingTypes}
@@ -562,6 +698,19 @@ export function Setup({
                 }}
               />
             </label>
+          )}
+          {fileError && (!editing || rescan) && (
+            <p role="alert" className="fileError">
+              {fileError}
+              {file && (
+                <>
+                  {' '}
+                  <button type="button" className="link" onClick={() => setFileError('')}>
+                    Keep previous selection
+                  </button>
+                </>
+              )}
+            </p>
           )}
           {files.length > 1 && (
             <>
@@ -594,31 +743,38 @@ export function Setup({
               </ul>
             </>
           )}
-          {importing && file && !active && !problem && (!editing || rescan) && (
-            <div className="previewAnchor" ref={previewAnchor} tabIndex={-1}>
-              {files.length > 1 && (
-                <p className="queueIntro">
-                  Previewing {file.name}. Settings and ignored areas apply to all {files.length} clips.
-                </p>
-              )}
-              <Preview
-                level={quality}
-                gpu={gpu}
-                file={file}
-                initialTime={miss?.firstOutlineTime}
-                color={color}
-                setColor={(value) => {
-                  setMiss(undefined)
-                  setColor(value)
-                }}
-                areas={areas}
-                setAreas={(value) => {
-                  setMiss(undefined)
-                  setAreas(value)
-                }}
-              />
-            </div>
-          )}
+          {lookingUp && !active && <p role="status">Checking History…</p>}
+          {importing &&
+            file &&
+            !active &&
+            !problem &&
+            !lookingUp &&
+            !duplicate &&
+            (!editing || rescan) && (
+              <div className="previewAnchor" ref={previewAnchor} tabIndex={-1}>
+                {files.length > 1 && (
+                  <p className="queueIntro">
+                    Previewing {file.name}. Settings and ignored areas apply to all {files.length} clips.
+                  </p>
+                )}
+                <Preview
+                  level={quality}
+                  gpu={gpu}
+                  file={file}
+                  initialTime={miss?.firstOutlineTime}
+                  color={color}
+                  setColor={(value) => {
+                    setMiss(undefined)
+                    setColor(value)
+                  }}
+                  areas={areas}
+                  setAreas={(value) => {
+                    setMiss(undefined)
+                    setAreas(value)
+                  }}
+                />
+              </div>
+            )}
           {!importing && <p>These defaults apply to future recordings.</p>}
           {inline && !file && (
             <p className="sessionTipText">
@@ -627,8 +783,35 @@ export function Setup({
           )}
           {inline && children}
         </div>
-        <div className="clipSetup">
+        {duplicate && file && (
+          <div className="existingClip">
+            <p role="status">This recording is in History.</p>
+            <p>
+              {duplicate.name} · {duplicate.dpi} DPI · {duplicate.sensitivity.toFixed(3)} sensitivity
+            </p>
+            <p>
+              {duplicate.detector !== __DETECTOR__
+                ? 'This analysis used a different detector version. '
+                : ''}
+              Edit the session to correct settings or run analysis again.
+            </p>
+            <div className="actions">
+              <button className="btn primary" type="button" onClick={() => done(duplicate, file)}>
+                Open saved results
+              </button>
+              <button className="btn" type="button" onClick={() => edit(duplicate, file)}>
+                Edit session
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="clipSetup" hidden={!!duplicate}>
           {inline && <h3>Recording settings</h3>}
+          {importing && !editing && !note && (
+            <p className="defaultsNote">
+              Match these to your game. Only clips included in the optimizer update your defaults.
+            </p>
+          )}
           {/* Refresh defaults after Settings saves without losing the selected video. */}
           <div className="fields" key={settingsKey}>
             <label>
@@ -645,41 +828,6 @@ export function Setup({
                 min=".001"
                 max="10"
                 defaultValue={initial.sensitivity.toFixed(3)}
-              />
-            </label>
-            <label>
-              Resolution
-              <div className="resolution">
-                <input
-                  required
-                  aria-label="Width"
-                  type="number"
-                  name="width"
-                  min={320}
-                  max={16384}
-                  defaultValue={initial.width}
-                />
-                ×
-                <input
-                  required
-                  aria-label="Height"
-                  type="number"
-                  name="height"
-                  min={180}
-                  max={16384}
-                  defaultValue={initial.height}
-                />
-              </div>
-            </label>
-            <label>
-              Polling rate (Hz)
-              <input
-                required
-                name="polling"
-                type="number"
-                min={1}
-                max={16000}
-                defaultValue={initial.polling}
               />
             </label>
             <label>
@@ -718,12 +866,19 @@ export function Setup({
             </label>
           </div>
           <p className="reach">{aim}</p>
+          <DeviceFields
+            key={'device-' + settingsKey}
+            initial={initial}
+            collapse={importing && !editing}
+          />
           {importing && files.length <= 1 && (
             <Warmup value={warmups[0]} change={(rating) => setWarmups([rating])} />
           )}
           {importing && (
             <details className="clipDetails">
-              <summary>Clip details</summary>
+              <summary>
+                Clip details <span>Optional</span>
+              </summary>
               {!editing && <p>Leave map and agent blank to estimate them from the filename or HUD.</p>}
               {Array.from({ length: Math.max(files.length, 1) }, (_, index) => (
                 <div key={index}>
@@ -835,26 +990,13 @@ export function Setup({
           {!!miss?.audit?.length && (
             <DetectionAudit rows={miss.audit} omitted={miss.omitted} file={file} />
           )}
-          {duplicate && duplicate.detector !== __DETECTOR__ && (
-            <p className="editing">
-              Saved with {duplicate.detector ? 'a different' : 'an unversioned'} detector. Open those
-              results or edit the session to scan again.
-            </p>
-          )}
-          {duplicate && edit && file ? (
-            <div className="actions">
-              <button className="btn primary" type="button" onClick={() => done(duplicate, file)}>
-                Open saved results
-              </button>
-              <button className="btn" type="button" onClick={() => edit(duplicate, file)}>
-                Edit session
-              </button>
-            </div>
-          ) : (
-            <button className="btn primary wide" type="submit" disabled={saving || !!problem}>
-              {saving ? 'Saving…' : submitLabel}
-            </button>
-          )}
+          <button
+            className="btn primary wide"
+            type="submit"
+            disabled={saving || !!problem || (!!fileError && (!editing || rescan))}
+          >
+            {saving ? 'Saving…' : submitLabel}
+          </button>
         </div>
       </div>
       {stage === 'sample' && (
@@ -894,7 +1036,7 @@ export function Setup({
             <p>
               {remaining === undefined
                 ? 'Estimating time left…'
-                : 'About ' + clock(remaining) + ' left in this clip'}
+                : timeLeft(remaining) + ' left in this clip'}
             </p>
           )}
           {stage === 'scanning' && stats && (

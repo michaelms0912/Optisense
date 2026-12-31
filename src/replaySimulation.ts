@@ -1,3 +1,4 @@
+import { sameTarget } from './trace'
 import { flickStart } from './fixes'
 import type { AimEvent, HeadSample, Settings } from './types'
 
@@ -32,7 +33,7 @@ export function simulateFlick(event: AimEvent, setup: Setup, sensitivity: number
   const landing = samples.at(-1)
   // Two manually placed endpoints or a missing span cannot establish a path.
   if (!landing || samples.length < 3 || Math.abs(landing.time - event.time) > 0.001) return
-  if (samples.some((p, i) => i && p.time - samples[i - 1].time > 0.075000001)) return
+  if (samples.some((p, i) => i && !sameTarget(samples[i - 1], p))) return
 
   const focal = width / (2 * Math.tan((103 * Math.PI) / 360))
   const multiplier = sensitivity / setup.sensitivity

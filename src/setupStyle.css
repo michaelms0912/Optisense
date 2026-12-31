@@ -89,17 +89,17 @@ dialog:has(.manual) {
 .clipSetup .info {
   margin-block: 19px;
 }
-:is(.clipDetails, .scanOptions) summary {
+:is(.clipDetails, .scanOptions, .deviceFields) summary {
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-weight: 510;
 }
-:is(.clipDetails, .scanOptions) summary::-webkit-details-marker {
+:is(.clipDetails, .scanOptions, .deviceFields) summary::-webkit-details-marker {
   display: none;
 }
-:is(.clipDetails, .scanOptions) summary::after {
+:is(.clipDetails, .scanOptions, .deviceFields) summary::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -108,7 +108,7 @@ dialog:has(.manual) {
   margin: 0 5px 3px;
   transform: rotate(45deg);
 }
-:is(.clipDetails, .scanOptions)[open] summary::after {
+:is(.clipDetails, .scanOptions, .deviceFields)[open] summary::after {
   transform: rotate(225deg);
   margin-block: 3px 0;
 }
@@ -264,4 +264,85 @@ dialog:has(.manual) {
 .benchmark progress {
   max-width: 100%;
   margin: 12px 12px 0 0;
+}
+
+.clipSetup .deviceResolution {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  font-size: 13px;
+  color: #d3d3d6;
+  font-weight: 480;
+}
+.clipSetup .defaultsNote,
+.existingClip p {
+  color: var(--hint);
+  margin-block: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.existingClip p:first-child {
+  font-size: 18px;
+  color: white;
+}
+.existingClip .actions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.deviceFields summary span,
+.clipDetails summary span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--hint);
+  font-weight: 440;
+  margin-left: auto;
+}
+.deviceFields summary,
+.clipDetails summary {
+  column-gap: 12px;
+  flex-wrap: wrap;
+}
+.deviceFields {
+  border-top: 1px solid var(--line);
+}
+.clipSetup :is(.clipDetails, .scanOptions, .deviceFields) {
+  margin-block: 0;
+  border-bottom: 1px solid var(--line);
+}
+.clipSetup .clipDetails + .scanOptions {
+  border-top: 0;
+}
+.clipSetup .scanOptions + .skip {
+  margin-top: 16px;
+}
+.recordingSetup .fileError {
+  overflow-wrap: anywhere;
+}
+.recordingSetup label.drop[data-dragging] {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 9%, #131315);
+}
+.recordingSetup .drop > * {
+  pointer-events: none;
+}
+.deviceFields summary {
+  padding-block: 13px;
+  font-size: 14px;
+  color: #e1e2e5;
+  cursor: pointer;
+}
+.deviceFields summary:hover {
+  color: var(--lime);
+}
+@media (max-width: 480px) {
+  .deviceFields summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .deviceFields summary span {
+    grid-row: 2;
+    margin-left: 0;
+  }
 }

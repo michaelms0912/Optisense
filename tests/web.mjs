@@ -619,6 +619,11 @@ try {
   await text('6 flicks')
   await click('Analyze recording')
   await files.setInputFiles(clip)
+  await button('Open saved results').waitFor()
+  assert.equal(await button('Start analysis').count(), 0)
+  // The saved clip skips decoding. A different recording must preview
+  // from the locally cached decoder even without a network connection.
+  await files.setInputFiles('tests/drill.mp4')
   await text(/Found red outlines/)
   await click('Close')
   const other = await context.newPage()

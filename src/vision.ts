@@ -13,6 +13,7 @@ const FOLLOW_UP = 0.35
 
 // Distances in the detector are expressed in a 640-pixel-wide reference frame.
 export interface Head {
+  outlineVisible?: boolean
   cameraShare?: number
   score?: number
   signature?: string
@@ -37,12 +38,13 @@ function offset(a: Head): number {
 // A colored costume or effect can pass the body model on a teammate.
 // Require an isolated green/cyan marker directly above the crown, with
 // colored pixels on both sides of its center. Spare full walls and effects.
-function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: Head) {
+function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: Head, shadow: number) {
   const r = Math.max(2, (head.radius * w) / 640)
   const cx = Math.round(((head.x + 320) * w) / 640)
   const cy = h / 2 + (head.y * w) / 640
   const span = Math.ceil(3 * r)
   if (cx < span || cx + span >= w) return false
+  const floor = 158 - shadow * 36
   let left = 0,
     right = 0,
     outside = 0,
@@ -54,7 +56,7 @@ function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: H
       const red = pixels[i],
         green = pixels[i + 1],
         blue = pixels[i + 2]
-      if (green < 158 || green - red < 64 || blue - red < 44 || green < blue - 22) continue
+      if (green < floor || green - red < 64 || blue - red < 44 || green < blue - 22) continue
       if (Math.abs(x) > 1.6 * r) outside++
       else if (x < 0) left++
       else right++
@@ -70,6 +72,7 @@ function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: H
 export class Outlines {
   private readonly search = new HeadSearch()
   private readonly calibration = new OutlineCalibration()
+  readonly friendlies: Head[] = []
   obscured = false
   private cells = new Uint8Array(0)
   private core = new Uint8Array(0)
@@ -113,6 +116,7 @@ export class Outlines {
     color: Color,
     candidates?: Uint8Array,
   ): Head[] {
+    this.friendlies.length = 0
     const step = Math.max(1, Math.round(w / 320))
     const cols = Math.ceil(w / step) + 2
     const rows = Math.ceil(h / step) + 2
@@ -318,8 +322,11 @@ export class Outlines {
       }
     }
     // Apply to both contour estimates and independent head-model proposals.
-    for (let i = heads.length - 1; i >= 0; i--)
-      if (friendlyMarker(rgba, w, h, heads[i])) heads.splice(i, 1)
+    for (let i = heads.length - 1; i >= 0; i--) {
+      if (!friendlyMarker(rgba, w, h, heads[i], shade)) continue
+      this.friendlies.push(heads[i])
+      heads.splice(i, 1)
+    }
 
     // A head can be centered inside an ignored area even when its visible
     // outline lies completely outside. Check again after merging estimates.
@@ -346,6 +353,41 @@ export class Outlines {
           )
         }),
     )
+  }
+
+  // A muzzle flash may break up the silhouette while the outline remains
+  // visible. Reuse the current frame's color counts near the last head and
+  // torso. These pixels can only support a short replay interpolation. They
+  // never create or extend a track, add a new detection, or score a flick.
+  visibleAt(last: Head, width: number, height: number, color: Color) {
+    const step = Math.max(1, Math.round(width / 320))
+    const cols = Math.ceil(width / step) + 2
+    const rows = Math.ceil(height / step) + 2
+    const unit = width / (640 * step)
+    const x = (last.x + 320) * unit + 1
+    const y = last.y * unit + height / (2 * step) + 1
+    const r = Math.max(1, last.radius * unit)
+    const counts = color === 'yellow' ? this.yellowCounts : this.pixelCounts
+    let crown = 0,
+      torso = 0
+    for (
+      let j = Math.max(1, Math.floor(y - 2 * r));
+      j <= Math.min(rows - 2, Math.floor(y + 7 * r));
+      j++
+    ) {
+      const top = j < y + 1.5 * r
+      const half = (top ? 2 : 3) * r
+      for (
+        let i = Math.max(1, Math.floor(x - half));
+        i <= Math.min(cols - 2, Math.floor(x + half));
+        i++
+      ) {
+        if (top) crown += counts[j * cols + i]
+        else torso += counts[j * cols + i]
+      }
+      if (crown >= 2 * r && torso >= 4 * r) return true
+    }
+    return false
   }
 
   private refine(
@@ -636,6 +678,66 @@ export class Outlines {
       }
       const width = (right - left + 1) * unit,
         height = (bottom - top + 1) * unit
+      // At a distance even a thin strip of yellow flooring can connect
+      // both feet to the scenery. Only consider a compact, well-resolved
+      // upright section above a sudden expansion to a much wider shelf.
+      if (
+        color === 'yellow' &&
+        !strict &&
+        height >= 24 &&
+        height <= 60 &&
+        width > height &&
+        width <= 180 &&
+        strongCells >= 6 &&
+        n < 300
+      ) {
+        const { rowLeft, rowRight } = this
+        rowLeft.fill(cols, top, bottom + 1)
+        rowRight.fill(0, top, bottom + 1)
+        for (let j = 0; j < n; j++) {
+          const row = Math.floor(queue[j] / cols)
+          const x = queue[j] % cols
+          rowLeft[row] = Math.min(rowLeft[row], x)
+          rowRight[row] = Math.max(rowRight[row], x)
+        }
+        let l = cols,
+          r = 0,
+          occupied = 0
+        for (let row = top; row < bottom; row++) {
+          const size = (row - top) * unit
+          const spread = (rowRight[row] - rowLeft[row] + 1) * unit
+          const bodyWidth = (r - l + 1) * unit
+          if (spread > 20 && spread > 2 * bodyWidth) {
+            if (
+              size < 16 ||
+              size > 34 ||
+              bodyWidth < size * 0.2 ||
+              bodyWidth > size * 0.6 ||
+              occupied * unit < size * 0.8
+            )
+              break
+            const center = ((rowLeft[top] + rowRight[top] - 1) * step) / 2
+            if (Math.abs(center * scale - ((l + r - 1) * unit) / 2) > size * 0.15) break
+            const y = (top - 1) * step
+            for (const x of [center, center - 1, center + 1]) {
+              const score = this.person.score(rgba, w, h, color, x, y, size / scale, 18)
+              if (score < 4) continue
+              this.retain(heads, {
+                score: score - 2,
+                signature: this.person.signature?.(),
+                x: x * scale - 320,
+                y: (y - h / 2) * scale + 0.1 * size,
+                radius: 0.073 * size,
+                t,
+              })
+            }
+            break
+          }
+          if (spread > 0) occupied++
+          l = Math.min(l, rowLeft[row])
+          r = Math.max(r, rowRight[row])
+        }
+      }
       // At a distance the yellow rim often ends at the knees. A bright
       // segment alone is unresolved. Check the full body below it before
       // accepting a head smaller than the normal two-pixel radius.
@@ -766,23 +868,29 @@ export class Outlines {
         // the whole lower body is summarized as just one bounding box.
         let stalk = 0,
           longest = 0,
-          panels = 0
+          panels = 0,
+          rails = 0,
+          crossbar = false
         const depth = bottom - top
         for (let y = top + Math.ceil(depth * 0.35); y < bottom; y++) {
           const span = rowRight[y] - rowLeft[y] + 1
           if (span > 0 && span * unit <= height * 0.16 && span * 2 <= Math.min(waist, base))
             longest = Math.max(longest, ++stalk)
           else stalk = 0
-          // Long parallel edges without a leg seam, under a broad cap,
-          // are common on stacked signs. Spare a split stance and broken
-          // partial outlines even if they share the same bounding box.
-          if (rowLeft[y] !== left || rowRight[y] !== right) continue
-          let x = left + 2
-          while (x <= right - 2 && !pixelCounts[y * cols + x]) x++
-          if (x > right - 2) panels++
+          // Stacked panels have a full-width horizontal divider between
+          // long hollow sides. Allow a one-cell step at the join. A player
+          // can have a belt, but usually has a seam between the legs below it.
+          if (rowLeft[y] > left + 1 || rowRight[y] < right - 1) continue
+          let filled = 0
+          for (let x = rowLeft[y] + 2; x <= rowRight[y] - 2; x++) if (pixelCounts[y * cols + x]) filled++
+          if (!filled && rowLeft[y] === left && rowRight[y] === right) panels++
+          if (span < 7) continue
+          if (!filled) rails++
+          if (filled === span - 4 && y < bottom - depth * 0.18) crossbar = true
         }
         if (
           longest >= depth * 0.18 ||
+          (crossbar && rails >= depth * 0.43) ||
           (panels >= depth * 0.53 && crown * unit >= height * 0.2 && crown * unit >= width * 0.62)
         )
           continue
@@ -940,12 +1048,23 @@ function replayTrace(path: Head[], stop: number, frameHeight: number, duels: boo
     trace.splice(before + 1, keep - before - 1)
     if (trace.length > 64) trace.length = 64
   }
-  return trace.map((p) => ({
-    time: p.t,
-    x: 0.5 + p.x / 640,
-    y: 0.5 + p.y / frameHeight,
-    radius: p.radius / 640,
-  }))
+  // Preserve a known disappearance even if the trace budget dropped the
+  // first measurement after it. Track samples are references into path.
+  let index = path.indexOf(trace[0], first)
+  return trace.map((p) => {
+    let visible: boolean | undefined
+    while (path[index] !== p) {
+      const evidence = path[++index].outlineVisible
+      if (visible !== false && evidence !== undefined) visible = evidence
+    }
+    return {
+      time: p.t,
+      x: 0.5 + p.x / 640,
+      y: 0.5 + p.y / frameHeight,
+      radius: p.radius / 640,
+      ...(visible !== undefined && { outlineVisible: visible }),
+    }
+  })
 }
 
 // Find the first pause or reversal in a rapid approach to center. A later
@@ -1103,6 +1222,8 @@ function measure(
 }
 
 interface Track {
+  // While unmatched, require local outline evidence on every skipped frame.
+  outlineVisible?: boolean
   path: Head[]
   closest: Head
   frames: number
@@ -1338,6 +1459,13 @@ export class Analyzer {
       head.cameraShare = track.still & axis ? 0 : prior.cameraShare(pixels, width, dx, dy)
       track.edges = edges
       track.still = STILL_X | STILL_Y
+      if (track.outlineVisible !== undefined) {
+        head.outlineVisible =
+          track.outlineVisible &&
+          distance(last, head) <= 2 * Math.max(last.radius, head.radius) &&
+          bodyMatches(last, head)
+        track.outlineVisible = undefined
+      }
       path.push(head)
       track.frames++
       if (offset(head) < offset(track.closest)) track.closest = head
@@ -1345,6 +1473,32 @@ export class Analyzer {
       // Keep enough lookahead for a full flick and its follow-up movements.
       if (timeSeconds - path[0].t > 4)
         this.flush(track, timeSeconds - MAX_FLICK - (this.collectEncounters ? SPRAY_AFTER : TRACE_AFTER))
+    }
+    // A visible ally badge contradicts the track, unlike a missing frame.
+    // Give visible enemies priority, then end only the closest matching
+    // unmatched track per badge. Never join across a flickering badge.
+    for (const ally of this.outlines.friendlies) {
+      let index = -1,
+        best = Infinity
+      for (const [i, track] of this.tracks.entries()) {
+        const last = track.path[track.path.length - 1]
+        if (last.t === timeSeconds) continue
+        const cost = matchCost(track.path, ally)
+        if (cost >= best || !bodyMatches(last, ally)) continue
+        index = i
+        best = cost
+      }
+      if (index < 0) continue
+      const [track] = this.tracks.splice(index, 1)
+      track.rejection = 'Teammate marker interrupted the track'
+      this.flush(track)
+    }
+    for (const track of this.tracks) {
+      const last = track.path[track.path.length - 1]
+      if (last.t !== timeSeconds && track.outlineVisible !== false)
+        track.outlineVisible =
+          timeSeconds - last.t < MAX_TRACE_GAP &&
+          this.outlines.visibleAt(last, width, height, this.color)
     }
     // Reserve space for every new head. Matched tracks have the current
     // timestamp and sort last. Since heads is capped, only unmatched tracks

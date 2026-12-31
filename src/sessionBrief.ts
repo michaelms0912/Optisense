@@ -95,14 +95,15 @@ export function nextStep({
     return step(
       'repeat',
       fatigue ? 'Retest after a break' : 'Retest after warming up',
-      (fatigue ? 'Your control and score fell late in this clip.' : 'You rated this a cold start.') +
-        ' Repeat the drill at ' +
-        setting +
-        ' before comparing results.',
+      'Repeat the same drill at ' + setting + ' so you can compare the two runs.',
       'Reuse these settings',
     )
   }
-  if (trial && sameSetup(trial.settings, session)) {
+  if (
+    trial &&
+    sameSetup(trial.settings, session) &&
+    (session.sensitivity === trial.first || session.sensitivity === trial.second)
+  ) {
     const { steps, next } = trackTrial(trial, history)
     if (next === undefined)
       return step(
@@ -150,13 +151,9 @@ export function nextStep({
         (remaining === 1 ? 'flick' : 'flicks') +
         ' at ' +
         setting,
-      n +
-        ' of ' +
-        (n + remaining) +
-        ' comparable flicks for the bias check. ' +
-        (sides.length
-          ? 'Include at least ' + sides.join(' and ') + '.'
-          : 'Keep the same setup for your next clip.'),
+      sides.length
+        ? 'Include at least ' + sides.join(' and ') + '. Use the same setup.'
+        : 'Keep the same setup and alternate between left and right targets.',
       'Reuse these settings',
       n / (n + remaining),
     )
@@ -165,12 +162,23 @@ export function nextStep({
     return step(
       'optimizer',
       'Compare ' + setting + ' with ' + sens(recommendation.sensitivity),
-      'The optimizer found a setting worth testing. Alternate between both values before you commit.',
+      'Alternate between these settings on the same drill. Check whether the difference holds up over four runs.',
       'Plan a comparison',
+    )
+  if (recommendation.retest)
+    return step(
+      'repeat',
+      'Repeat this setting',
+      'Record another run at ' +
+        setting +
+        ' with similar targets. Aim for at least ' +
+        RUN_FLICKS +
+        ' flicks.',
+      'Reuse these settings',
     )
   return step(
     'practice',
-    'Keep ' + setting + ' for now',
+    'Practice at your current setting',
     'Pick a drill based on your misses, then check your aim again after practice.',
     'View drills',
   )

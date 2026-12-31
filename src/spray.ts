@@ -57,6 +57,7 @@ function linked(
   if (!stableSize(first, last)) return false
   if (a.head || b.head) return true
   const follows = (p: HeadSample, q: HeadSample) =>
+    q.outlineVisible !== false &&
     q.time > p.time &&
     q.time - p.time <= 0.075 + 1e-9 &&
     stableSize(p, q) &&

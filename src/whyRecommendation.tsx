@@ -109,17 +109,17 @@ function Evidence({
       <div>
         <Decision current={current} results={results} evidence={evidence} />
         <details className="whyConfidence">
-          <summary>How confidence reached {result.confidence}%</summary>
+          <summary>How confidence reached {result.confidence}/100</summary>
           <p>
             {flicks(current.count)} and {current.fullRuns} full {current.fullRuns === 1 ? 'run' : 'runs'}{' '}
-            at {sens(current.sensitivity)} give a starting score of {evidence.baseline}%. The first 100
-            flicks contribute up to 55 points. Each of the first four runs with at least 15 flicks adds
-            10.
+            at {sens(current.sensitivity)} give a starting score of {evidence.baseline}/100. The first
+            100 flicks contribute up to 55 points. Each of the first four runs with at least 15 flicks
+            adds 10.
           </p>
           <p>
             {evidence.baseline > result.confidence && (
               <>
-                Confidence is limited to {result.confidence}% for this result. {result.reason}{' '}
+                Confidence is limited to {result.confidence}/100 for this result. {result.reason}{' '}
               </>
             )}
             Confidence measures available evidence. It cannot predict your chance of improving.
@@ -205,8 +205,8 @@ function Evidence({
                       : 'stay the same'}
                     . Confidence{' '}
                     {impact.confidence === result.confidence
-                      ? 'would stay at ' + result.confidence + '%'
-                      : 'would move from ' + result.confidence + '% to ' + impact.confidence + '%'}
+                      ? 'would stay at ' + result.confidence + '/100'
+                      : 'would move from ' + result.confidence + '/100 to ' + impact.confidence + '/100'}
                     . This check leaves your history unchanged.
                   </p>
                 )}

@@ -142,6 +142,8 @@ export interface Session extends Settings {
 // Per-frame target estimate used for visual verification during replay.
 // Position is normalized to the video frame and radius is in frame widths.
 export interface HeadSample {
+  // Present after a detection gap. True only if the outline stayed visible.
+  outlineVisible?: boolean
   time: number
   x: number
   y: number

@@ -16,6 +16,8 @@ test('a backup restores every saved field', () => {
     ignore: [{ x: 0, y: 0.7, width: 0.2, height: 0.3 }],
   })
   full.events[0].ignored = true
+  full.events[0].trace![1].outlineVisible = false
+  full.events[0].trace![2].outlineVisible = true
   full.events[1] = moveLanding(full.events[1], { x: 0.47, y: 0.5 }, 16 / 9)
   full.events[2] = flick(5, {
     added: true,

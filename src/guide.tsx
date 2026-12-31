@@ -20,9 +20,9 @@ const topics = [
         </p>
         <h4>After you play</h4>
         <p>
-          Choose your recording and enter the mouse DPI, in-game sensitivity, resolution and polling rate
-          you used. Match the game mode and enemy outline color. If you select several clips, they share
-          these settings.
+          Drop your recording on the home page or choose <b>Analyze recording</b>. Check the DPI,
+          sensitivity, game mode and enemy outline color. Expand <b>Resolution &amp; polling</b> to
+          change those values. If you select several clips, they share these settings.
         </p>
         <p>
           Check the rings in the preview, then start the scan. Once it finishes, select a dot on the
@@ -112,7 +112,7 @@ const topics = [
         <p>
           Choose 0.25× speed and press play. The crosshair stays at screen center. A solid ring marks a
           head estimate from that frame. A dashed ring estimates a position between frames. The ring
-          disappears across long gaps.
+          disappears when the outline vanishes, the target jumps or tracking stops for too long.
         </p>
         <dl className="manualKeys">
           {[
@@ -425,17 +425,18 @@ const topics = [
     body: (
       <>
         <p>
-          Collect at least 30 comparable flicks, including both left and right movements. If you
-          repeatedly go past the target, the optimizer may suggest a lower sensitivity to test.
-          Confidence reflects the evidence in your recordings. You change the setting in Valorant
-          yourself.
+          To check for overshooting or stopping short, collect at least 30 comparable flicks with at
+          least eight in each horizontal direction. If you keep going past the target on both sides, try
+          the lower sensitivity shown in Overview. You change the setting in Valorant yourself.
         </p>
         <h4>Why this recommendation?</h4>
         <p>
           In Optimizer, expand the explanation above the sensitivity curve. See which recordings match
           your setup, why a clip was left out and how the evidence affects confidence. Use
           <b> Check impact</b> to see what would happen without one of the other clips. This leaves
-          History unchanged. Confidence can’t predict your chance of improving.
+          History unchanged. Confidence is an evidence score out of 100. It can’t predict your chance of
+          improving. If the difference between two settings is smaller than your usual variation, repeat
+          the drill. Cold starts or a drop in control can also make a setting look worse than it is.
         </p>
         <h4>Run a guided test</h4>
         <p>

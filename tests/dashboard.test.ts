@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { History, Optimizer } from '../src/dashboard'
+import { Advice, History, Optimizer } from '../src/dashboard'
 import { markFlick } from '../src/fixes'
-import { recommend } from '../src/optimizer'
 import { Progress, progressRows, warmupGroups } from '../src/progress'
 import { startTrial } from '../src/trial'
 import type { Session, Trial } from '../src/types'
@@ -21,7 +20,6 @@ function optimizerPage(history: Session[], trial?: Trial) {
   return renderToStaticMarkup(
     createElement(Optimizer, {
       session: history[0],
-      advice: recommend(history[0], history),
       history,
       trial,
       setTrial: ignore,
@@ -121,4 +119,24 @@ test('the sample cannot show or end a real guided test', () => {
 test('the default comparison stays distinct at the minimum sensitivity', () => {
   const html = optimizerPage([session(1, { sensitivity: 0.001 })])
   assert.ok(html.includes('value="0.002"'))
+})
+
+test('overview distinguishes the locked DPI from the imported session DPI', () => {
+  const html = renderToStaticMarkup(
+    createElement(Advice, {
+      session: session(1),
+      lock: { sensitivity: 0.16, dpi: 1600 },
+      open: ignore,
+      advice: {
+        sensitivity: 0.16,
+        adjustment: 0,
+        reason: 'Locked',
+        coaching: [],
+        confidence: 0,
+        range: null,
+      },
+    }),
+  )
+  assert.match(html, /0.160<\/strong><small>1600 DPI/)
+  assert.match(html, /Recorded at 0.320 · 800 DPI/)
 })

@@ -2,26 +2,26 @@ import { useMemo, useState } from 'react'
 import { Modal } from './modal'
 import { playedAt, sens, shortDate } from './data'
 import { priorities, scoreBreakdown } from './sensitivity'
-import { nextStep, previousRun, type BriefOptions } from './sessionBrief'
+import { type nextStep, previousRun } from './sessionBrief'
 import type { Session } from './types'
 
 type Action = ReturnType<typeof nextStep>['action']
 
 export function SessionBrief({
-  options,
+  step,
   act,
 }: {
-  options: BriefOptions
+  step: ReturnType<typeof nextStep>
   act: (action: Action) => void
 }) {
-  const { action, title, detail, button, progress } = nextStep(options)
+  const { action, title, detail, button, progress } = step
   return (
     <section className="nextSessionStep" aria-label="Next step">
       <div>
         <h2>{title}</h2>
         <p>{detail}</p>
       </div>
-      <button className="link" onClick={() => act(action)}>
+      <button className="btn primary" onClick={() => act(action)}>
         {button}
         <span aria-hidden>→</span>
       </button>

@@ -4,7 +4,7 @@ import { Upload, ChevronDown, X, Check } from 'lucide-react'
 import mark from '../desktop/mark.svg'
 import { clock, playedAt, sens, shortDate } from './data'
 import { cleanSettings, download, makeBackup, makeCsv, mergeBackup, readBackup } from './backup'
-import { included, recommend } from './optimizer'
+import { included } from './optimizer'
 import { History, Overview, Optimizer, Restore } from './dashboard'
 import { Setup } from './forms'
 import { Modal } from './modal'
@@ -153,8 +153,8 @@ function App() {
   const raw = demo ?? past.find((p) => p.id === opened) ?? (past[0] as Session | undefined)
   const s = useMemo(() => raw && included(raw), [raw])
   const pendingFlicks = useMemo(() => raw?.events.filter(needsReview) ?? [], [raw])
-  const list = useMemo(() => (s?.demo ? [s] : past.map(included)), [s, past])
-  const advice = useMemo(() => s && recommend(s, list), [s, list])
+  const history = useMemo(() => past.map(included), [past])
+  const list = useMemo(() => (s?.demo ? [s] : history), [s, history])
   const run = useMemo(() => {
     if (!trial) return
     const { steps, next } = trackTrial(trial, past)
@@ -333,7 +333,7 @@ function App() {
     },
     close,
   }
-  const onLanding = home || welcome || !raw || !s || !advice
+  const onLanding = home || welcome || !raw || !s
   const content = useRef<HTMLElement>(null)
   const reviewing = replayPages.some((view) => view === page)
   const view = onLanding ? 'home' : page + raw?.id
@@ -517,7 +517,10 @@ function App() {
                 {page !== 'Library' && page !== 'History' && page !== 'Progress' && list.length > 1 && (
                   <SessionPicker session={s} list={list} choose={(next) => choose(next, page)} />
                 )}
-                <button className="btn primary" onClick={() => show('import')}>
+                <button
+                  className={page === 'Overview' && s.events.length ? 'btn' : 'btn primary'}
+                  onClick={() => show('import')}
+                >
                   <Upload size={17} /> Analyze recording
                 </button>
               </div>
@@ -596,7 +599,6 @@ function App() {
                 practice={() => navigate('Practice')}
                 uid={uid}
                 session={s}
-                advice={advice}
                 open={() => navigate('Optimizer')}
                 duels={(spray) => navigate('Duels', spray ? 'spray' : undefined)}
                 replay={(e) => {
@@ -636,7 +638,6 @@ function App() {
                 onOpen={choose}
                 uid={uid}
                 session={s}
-                advice={advice}
                 history={list}
                 trial={trial}
                 setTrial={library.saveTrial}

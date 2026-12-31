@@ -19,11 +19,54 @@ export function restTime(
   if (quality === 'eco') {
     const pace = Math.min(50, mediaMs) - elapsed
     if (elapsed < 20 && pace < 8) return
-    return Math.max(Math.min(elapsed * 2, 60), pace)
+    // Expensive decode batches need longer idle periods too, especially on
+    // slower machines. This changes wall time, never the sampled frames.
+    return Math.max(Math.min(elapsed * 2, 120), pace)
   }
   // Keep spare time between batches on small CPUs and on unusually slow
   // frames. Always preserve the requested analysis cadence.
   if (elapsed < 40) return
   const delay = threads <= 4 ? elapsed * 0.25 : elapsed > 65 ? elapsed * 0.15 : 0
   return Math.min(32, Math.round(delay))
+}
+
+/** Estimate from actual video time processed. Ignore pauses, decoder restarts
+ * and initialization, then smooth brief changes in scene complexity. */
+export function scanTimer() {
+  let last: { now: number; time: number } | undefined
+  let elapsed = 0
+  let processed = 0
+  let pace: number | undefined
+
+  function interrupt() {
+    last = undefined
+  }
+  return {
+    interrupt,
+    update(time: number, duration: number, now = performance.now()) {
+      if (last && time < last.time) {
+        elapsed = processed = 0
+        pace = undefined
+      } else if (last) {
+        elapsed += (now - last.now) / 1000
+        processed += time - last.time
+      }
+      last = { now, time }
+      if (elapsed >= 1 && processed > 0) {
+        const sample = elapsed / processed
+        pace = pace === undefined ? sample : 0.8 * pace + 0.2 * sample
+        elapsed = processed = 0
+      }
+      if (pace !== undefined) return Math.ceil(Math.max(0, duration - time) * pace)
+    },
+  }
+}
+
+export function timeLeft(seconds: number) {
+  if (seconds < 5) return 'Under 5 seconds'
+  if (seconds < 60) return 'About ' + Math.ceil(seconds / 5) * 5 + ' seconds'
+  if (seconds < 90) return 'About a minute'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return 'About ' + minutes + ' minutes'
+  return 'About ' + Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min'
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { replayFrame } from '../src/replayStudio'
 import { estimateHead, stepTime } from '../src/trace'
 import type { AimEvent } from '../src/types'
 
@@ -70,4 +71,40 @@ test('older sessions without traces show only the landing and have no frame step
   })
   assert.equal(estimateHead(old, 10.01), undefined)
   assert.equal(stepTime(old, 10, 1), undefined)
+})
+
+test('a missed sample between regular observations breaks interpolation and the trail', () => {
+  const trace = [9.94, 9.96, 10, 10.02].map((time) => ({ ...sample.trace![1], time }))
+  const event = { ...sample, trace }
+  assert.equal(estimateHead(event, 9.98), undefined)
+  assert.equal(estimateHead(event, 9.96)?.interpolated, false)
+  assert.deepEqual(replayFrame(event, 10).path, [])
+  assert.equal(replayFrame(event, 10.02).path.length, 2)
+})
+
+test('a jump to another silhouette does not produce a ring between the two', () => {
+  const prior = sample.trace![1]
+  for (const change of [{ x: 0.82 }, { radius: 0.023 }]) {
+    const next = { ...prior, ...change, time: 10.033 }
+    const event = { ...sample, trace: [prior, next] }
+    assert.equal(estimateHead(event, 10.016), undefined)
+    assert.equal(estimateHead(event, next.time)?.interpolated, false)
+    assert.deepEqual(replayFrame(event, next.time).path, [])
+  }
+})
+
+test('intervening outline evidence distinguishes a brief detection gap from a disappearance', () => {
+  const trace = [9.94, 9.96, 10, 10.02].map((time) => ({ ...sample.trace![1], time }))
+  const event = { ...sample, trace }
+  trace[2].outlineVisible = true
+  assert.equal(estimateHead(event, 9.98)?.interpolated, true)
+  trace[2].outlineVisible = false
+  assert.equal(estimateHead(event, 9.98), undefined)
+  assert.equal(estimateHead(event, 10)?.interpolated, false)
+  // Evidence from the actual frame takes precedence even at a regular cadence.
+  trace[1].outlineVisible = false
+  assert.equal(estimateHead(event, 9.95), undefined)
+  trace[2].outlineVisible = true
+  trace[2].x += 0.4
+  assert.equal(estimateHead(event, 9.98), undefined)
 })

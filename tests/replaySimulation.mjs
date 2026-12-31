@@ -14,7 +14,26 @@ try {
   page.setDefaultTimeout(15000)
   await page.goto(site.url)
   await button('Try a sample recording').click()
+  // A burst of step clicks must still advance one frame per click, even
+  // when the previous seek has not completed. The sample runs at 60 fps.
+  const duel = page.locator('.duelPlayer .screen[tabindex="0"]')
+  const clip = await duel.locator('video').elementHandle()
+  const clock = page.getByLabel('Seek recording')
+  const initial = Number(await clock.inputValue())
+  const burst = async (name) => {
+    await button(name).evaluate(async (control) => {
+      for (let i = 0; i < 4; i++) {
+        control.click()
+        await Promise.resolve()
+      }
+    })
+    await duel.waitFor()
+    return Number(await clock.inputValue())
+  }
+  assert.ok(Math.abs((await burst('Next frame')) - initial - 4 / 60) < 0.002)
+  assert.ok(Math.abs((await burst('Previous frame')) - initial) < 0.002)
   await button('Replays').click()
+  await page.waitForFunction((v) => !v.isConnected && !v.hasAttribute('src') && v.paused, clip)
   const trail = page.locator('.comparisonTrail')
   await page.locator('.flicklist button').waitFor()
   assert.equal(await button('Play highlights').count(), 0)
