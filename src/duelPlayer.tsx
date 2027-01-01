@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, StepBack, StepForward } from 'lucide-react'
 import { Picker } from './charts'
 import { preciseClock } from './data'
-import { presentedTime } from './replayStudio'
+import { adjacentFrame, presentedTime } from './replayStudio'
 import { Reconnect } from './reconnect'
 import { landingHead } from './fixes'
 import { CustomCrosshair } from './tools'
@@ -170,7 +170,9 @@ function Player({
     radius: head?.radius ?? landingHead(event).radius,
   }
   const scale = zoom ? 3 : 1
-  const end = time + step >= duration - 0.0005 || !!video.current?.ended
+  const previous = adjacentFrame(time, -1, session, event)
+  const next = adjacentFrame(time, 1, session, event)
+  const end = next === undefined || !!video.current?.ended
 
   function toggle() {
     const player = video.current!
@@ -294,8 +296,8 @@ function Player({
               className="icon"
               title="Previous frame"
               aria-label="Previous frame"
-              disabled={!canStep || time < 0.001}
-              onClick={() => scrub(time - step, step * 0.25)}
+              disabled={!canStep || previous === undefined}
+              onClick={() => previous !== undefined && scrub(previous, step * 0.2)}
             >
               <StepBack size={17} />
             </button>
@@ -304,7 +306,7 @@ function Player({
               title="Next frame"
               aria-label="Next frame"
               disabled={!canStep || end}
-              onClick={() => scrub(time + step, step * 0.25)}
+              onClick={() => next !== undefined && scrub(next, step * 0.2)}
             >
               <StepForward size={17} />
             </button>

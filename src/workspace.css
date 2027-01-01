@@ -40,7 +40,7 @@ main:not(.startPage) {
     letter-spacing: -0.01em;
     background: #ffffff12;
     border: 0;
-    border-radius: 20px;
+    border-radius: 3px;
     padding: 6px 12px;
     color: var(--hint);
   }
@@ -84,7 +84,7 @@ main:not(.startPage) {
   .smallBtn {
     background: #ffffff0d;
     border: 1px solid #ffffff1c;
-    border-radius: 22px;
+    border-radius: 4px;
     color: #f5f5f7;
     font-weight: 520;
     letter-spacing: -0.015em;
@@ -120,13 +120,13 @@ main:not(.startPage) {
   .hoverLine span {
     background: #232325;
     border: 1px solid var(--line);
-    border-radius: 11px;
+    border-radius: 6px;
   }
   .switch button,
   kbd,
   .fixing,
   .guided li {
-    border-radius: 8px;
+    border-radius: 4px;
   }
   .switch button:hover,
   .guided li span,
@@ -146,12 +146,12 @@ main:not(.startPage) {
     border: 1px solid var(--line);
     background: #ffffff0b;
     color: #e6e6e9;
-    border-radius: 9px;
+    border-radius: 4px;
   }
   .picker select {
     padding-block: 8px;
     padding-left: 13px;
-    border-radius: 18px;
+    border-radius: 4px;
     font-size: 13px;
   }
   .picker select:hover {

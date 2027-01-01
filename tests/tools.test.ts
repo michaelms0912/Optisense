@@ -65,3 +65,28 @@ test('customizing the accent and replay sight survives storage and rejects corru
     assert.deepEqual(readAppearance(stored), { ...fallback, accent: 'Ice' })
   }
 })
+
+test('custom accents keep small text readable across the workspace and primary actions', () => {
+  const luminance = (hex: string) =>
+    [1, 3, 5].reduce((sum, i, k) => {
+      const value = parseInt(hex.slice(i, i + 2), 16) / 255
+      return (
+        sum +
+        [0.2126, 0.7152, 0.0722][k] *
+          (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      )
+    }, 0)
+  for (const input of [
+    '#000000',
+    '#0000ff',
+    '#330040',
+    '#990000',
+    '#ff00ff',
+    '#666666',
+    '#ffffff',
+  ] as const) {
+    const accent = luminance(accentColor(input))
+    assert.ok((accent + 0.05) / (luminance('#313134') + 0.05) >= 4.5)
+    assert.ok((accent + 0.05) / (luminance('#0d0e0b') + 0.05) >= 7)
+  }
+})

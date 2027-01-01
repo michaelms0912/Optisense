@@ -162,8 +162,8 @@ export function nextStep({
     return step(
       'optimizer',
       'Compare ' + setting + ' with ' + sens(recommendation.sensitivity),
-      'Alternate between these settings on the same drill. Check whether the difference holds up over four runs.',
-      'Plan a comparison',
+      'Play the same drill four times, switching settings after each run.',
+      'Test this sensitivity',
     )
   if (recommendation.retest)
     return step(

@@ -30,6 +30,90 @@ function scene(color: Color, x: number, y: number, shift: number, light: number)
   return frame
 }
 
+// Move the background with the target horizontally, so these tests reach
+// landing detection rather than the stationary-camera rejection.
+type Point = [number, number]
+function sweep(fps: number, path: Point[]) {
+  const analyzer = new Analyzer('red')
+  for (const [i, [x, y]] of path.entries()) analyzer.push(i / fps, scene('red', x, y, x, 0), 640, 360)
+  return analyzer.finish()
+}
+
+for (const fps of [60, 120]) {
+  test(`three-pixel approaches distinguish camera drift from real movement at ${fps} fps`, () => {
+    function scan(background: (i: number, x: number) => number, outlineJitter = 0) {
+      const analyzer = new Analyzer('red')
+      for (let i = 0; i < 16; i++) {
+        const x = Math.max(0, (12 - i) * 3)
+        const outline = x + (i % 2) * outlineJitter
+        analyzer.push(i / fps, scene('red', outline, 0, background(i, x), 0), 640, 360)
+      }
+      return analyzer.finish()
+    }
+    // A one-pixel drift is too slow even when it helps the approach.
+    assert.deepEqual(
+      scan((i) => -i),
+      [],
+    )
+    assert.deepEqual(
+      scan((i) => i),
+      [],
+    )
+    for (const [outline, camera] of [
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [1, 0],
+      [2, 0],
+    ]) {
+      const events = scan((i, x) => x + (i % 2) * camera, outline)
+      assert.equal(events.length, 1)
+      assert.equal(events[0].outcome, 'accurate')
+      assert.equal(events[0].time, 12 / fps)
+    }
+  })
+}
+
+for (const fps of [20, 30, 60]) {
+  test(`a repeated frame during a crossing or a turn is not a landing at ${fps} fps`, () => {
+    const approach = [80, 64, 48, 32, 16, 0].map<Point>((x) => [x, 0])
+    const through = [-16, -32, -48, -64].map<Point>((x) => [x, 0])
+    const bend = [16, 32, 48, 64].map<Point>((y) => [0, y])
+    assert.deepEqual(sweep(fps, [...approach, [0, 0], ...through]), [])
+    assert.deepEqual(sweep(fps, [...approach, [0, 0], ...bend]), [])
+    assert.deepEqual(sweep(fps, [...approach, [-16, 0], ...through]), [])
+
+    const stop = sweep(fps, [...approach, [0, 0], [0, 0]])
+    assert.equal(stop.length, 1)
+    assert.equal(stop[0].outcome, 'accurate')
+    const correction = sweep(fps, [...approach, [-16, 0], [-16, 0], [-4, 0], [8, 0], [8, 0]])
+    assert.equal(correction.length, 1)
+    assert.equal(correction[0].outcome, 'over')
+    assert.equal(correction[0].time, 6 / fps)
+  })
+
+  test(`a kick with sideways drift needs a prior hold to count as recoil at ${fps} fps`, () => {
+    const hold: Point[] = [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]
+    for (const drift of [0, 1, -1]) {
+      const rise: Point[] = [
+        [6 * drift, 18],
+        [12 * drift, 32],
+        [16 * drift, 48],
+      ]
+      const fall: Point[] = [[12 * drift, 38], [6 * drift, 22], ...hold]
+      assert.deepEqual(sweep(fps, [...hold, ...rise, ...fall]), [])
+      const acquired = sweep(fps, [rise[2], rise[2], rise[2], ...fall])
+      assert.equal(acquired.length, 1)
+      assert.equal(acquired[0].direction, 'down')
+      assert.equal(acquired[0].outcome, 'accurate')
+    }
+  })
+}
+
 for (const color of ['red', 'yellow', 'purple'] as const) {
   test(color + ' enemy motion during a slow strafe or flash is distinct from a camera flick', () => {
     for (const background of ['pan', 'drift', 'flash']) {

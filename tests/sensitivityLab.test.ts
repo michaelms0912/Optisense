@@ -169,3 +169,95 @@ test('avoid repeating a lower-scoring test, even before the comparison qualifies
   assert.equal(recommend(now, [{ ...weak, reviewOnly: true }]).sensitivity, 0.296)
   assert.equal(recommend(now, [{ ...weak, events: weak.events.slice(0, 10) }]).sensitivity, 0.296)
 })
+
+test('a different share of vertical flicks can explain an apparent lead', () => {
+  const clips = [run(1, 0.3, 4), run(2, 0.3, 4), run(3, 0.32, 16), run(4, 0.32, 16)]
+  for (const clip of clips)
+    for (const event of clip.events) if (event.outcome === 'over') event.direction = 'up'
+  const advice = recommend(clips[0], clips)
+  assert.equal(advice.adjustment, 0)
+  assert.match(advice.reason, /matching flick directions/)
+  assert.equal(
+    movementComparison(clips.slice(0, 2), clips.slice(2), 'Balanced')?.basis,
+    'flick directions',
+  )
+  for (const clip of clips)
+    for (const event of clip.events) event.direction = clip.sensitivity === 0.3 ? 'left' : 'down'
+  assert.match(recommend(clips[0], clips).reason, /different flick directions/)
+})
+
+test('a global change cannot hide opposite misses on short or vertical flicks', () => {
+  for (const kind of ['short', 'vertical']) {
+    const clip = run(1, 0.32, 0)
+    clip.events.push(...run(2, 0.32, 0).events, ...run(3, 0.32, 0).events)
+    for (const event of clip.events.slice(0, 15)) {
+      event.outcome = 'under'
+      if (kind === 'short') event.trace![0].x = 0.55
+      else event.direction = 'down'
+    }
+    const advice = recommend(clip, [])
+    assert.equal(advice.retest, true)
+    assert.match(advice.reason, new RegExp('stop short on ' + kind + ' flicks'))
+    clip.events.slice(0, 15).forEach((e) => (e.ignored = true))
+    assert.equal(recommend(clip, []).sensitivity, 0.296)
+  }
+})
+
+test('recording-specific coaching uses recorded distances and leaves unknown starts unclassified', () => {
+  const clip = run(1, 0.32, 10)
+  for (const event of clip.events) event.trace![0].x = event.outcome === 'accurate' ? 0.56 : 0.8
+  assert.match(recommend(clip, []).coaching.join(' '), /0% of wide flicks.*100% of short flicks/)
+  for (const event of clip.events) event.trace = []
+  assert.doesNotMatch(recommend(clip, []).coaching.join(' '), /short flicks|wide flicks/)
+  for (const event of clip.events) if (event.outcome === 'over') event.direction = 'up'
+  assert.match(
+    recommend(clip, []).coaching.join(' '),
+    /0% of vertical flicks.*100% of horizontal flicks/,
+  )
+})
+
+test('an old unusually poor recording cannot drive a new change or inflate its evidence', () => {
+  const poor = run(1, 0.32, 0)
+  const usual = [run(2, 0.32, 18), run(3, 0.32, 18)]
+  const clips = [poor, ...usual]
+  const advice = recommend(usual[1], clips)
+  assert.equal(advice.adjustment, 0)
+  assert.match(advice.reason, /unusually low/)
+  assert.equal(compare(usual[1], clips)[0].count, 60)
+  const consistent = [run(2, 0.32, 16), run(3, 0.32, 16)]
+  const alone = recommend(consistent[1], consistent)
+  const together = recommend(consistent[1], [poor, ...consistent])
+  assert.equal(together.sensitivity, 0.299)
+  assert.equal(together.sensitivity, alone.sensitivity)
+  assert.equal(together.confidence, alone.confidence)
+})
+
+test('a repeated test must still lead without a low outlier in the baseline', () => {
+  const baseline = [run(1, 0.32, 10), run(2, 0.32, 17), run(3, 0.32, 17)]
+  const clips = [...baseline, run(4, 0.3, 18), run(5, 0.3, 18)]
+  const [other, here] = compare(baseline[2], clips)
+  assert.ok(other.score - here.score > 3)
+  const result = recommend(baseline[2], clips)
+  assert.equal(result.retest, true)
+  assert.match(result.reason, /lead disappears/)
+})
+
+test('earlier advice is reconstructed before the switch and compared only with later full runs', () => {
+  const before = [run(1, 0.32, 10), run(2, 0.32, 10)]
+  const after = [run(3, 0.296, 16), run(4, 0.296, 16)]
+  const future = run(5, 0.296, 0)
+  const history = [future, ...after, ...before]
+  const note = recommend(after[1], history).coaching[0]
+  assert.match(note, /would suggest 0.296/)
+  assert.match(note, /averaged 68 at 0\.320 and 83 across 2 full runs at 0\.296/)
+  assert.equal(note, recommend(after[1], [...history].reverse()).coaching[0])
+  assert.doesNotMatch(recommend(after[0], history).coaching.join(' '), /would suggest/)
+  for (const clip of after) clip.sensitivity = 0.3
+  assert.doesNotMatch(recommend(after[1], history).coaching.join(' '), /would suggest/)
+  for (const clip of after) clip.sensitivity = 0.296
+  after[0].warmup = 1
+  assert.doesNotMatch(recommend(after[1], history).coaching.join(' '), /would suggest/)
+  after[0].warmup = 9
+  before[0].reviewOnly = true
+  assert.doesNotMatch(recommend(after[1], history).coaching.join(' '), /would suggest/)
+})

@@ -34,6 +34,7 @@ import { detectionEvidence } from './evidence'
 import { DetectionAudit } from './audit'
 import { FlickTimeline } from './flickTimeline'
 import {
+  adjacentFrame,
   mistakeReel,
   presentedTime,
   replayBookmarks,
@@ -217,7 +218,6 @@ function Player({
   const t = event.time
   // Missed flicks can be anywhere, so adding one opens the whole recording.
   // A manually marked flick can last up to one second. Keep its start reachable.
-  const markedStart = event.added ? event.trace?.[0]?.time : undefined
   const { start, end } = adding
     ? { start: 0, end: session.duration }
     : replayWindow(event, session.duration)
@@ -240,15 +240,15 @@ function Player({
       URL.revokeObjectURL(url)
     }
   }, [file])
-  function scrub(next: number) {
+  function scrub(next: number, nudge = 0) {
     const player = video.current!
     player.pause()
     window.clearTimeout(pendingSeek.current?.timer)
     // Nudge into the intended frame to avoid rounding down to the previous timestamp.
-    const target = timeOrigin + Math.min(next + 0.0002, session.duration)
+    const target = timeOrigin + Math.min(next + nudge + 0.0005, session.duration)
     // An identical seek may complete without presenting another frame.
     if (player.seeking || Math.abs(player.currentTime - target) > 0.000002) player.currentTime = target
-    if (player.seeking) display(undefined)
+    display(player.seeking ? undefined : presentedTime(player, timeOrigin))
     pendingSeek.current =
       timeOrigin > 0 && player.seeking ? { target, deadline: performance.now() + 8000 } : null
     setSeeking(player.seeking)
@@ -297,10 +297,10 @@ function Player({
     video.current!.pause()
     highlight(reel + 1 < bookmarks.length ? reel + 1 : -1)
   }
-  // Frame callbacks also run on paused seeks. Keep the animation-frame
-  // fallback dormant while paused on older browsers.
+  // A late playback callback may arrive after a seek has settled. Paused
+  // markers always come from the presented video frame read by finishSeek.
   const nativeFrames = typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function'
-  const followFrames = !error && ready && (nativeFrames || playing)
+  const followFrames = !error && ready && playing
   useEffect(() => {
     if (!followFrames) return
     const player = video.current!
@@ -310,9 +310,8 @@ function Player({
     function frame(mediaTime: number) {
       cancel = nextFrame(player, frame)
       const relativeTime = mediaTime - timeOrigin
-      if (player.seeking) return
+      if (player.seeking || player.paused) return
       display(relativeTime)
-      if (player.paused) return
       if (relativeTime >= end) return finishPlayback()
       seek(relativeTime)
     }
@@ -344,24 +343,13 @@ function Player({
   const shown = seeking ? time : (frameTime ?? time)
   const frameReady = !error && ready && !seeking && (!nativeFrames || frameTime !== undefined)
   const step = (direction: 1 | -1) => {
-    if (!adding) {
-      const target = stepTime(event, shown, direction)
-      if (
-        target === undefined &&
-        direction === -1 &&
-        markedStart !== undefined &&
-        shown > markedStart + 0.001
-      )
-        return markedStart
-      return target
-    }
-    const target = shown + direction / (session.sourceFps || 60)
-    return target < 0 || target > end ? undefined : target
+    if (!adding) return stepTime(event, shown, direction)
+    return adjacentFrame(shown, direction, session, event)
   }
   const previous = step(-1)
   const next = step(1)
   const go = (target?: number) => {
-    if (ready && target !== undefined) scrub(target)
+    if (ready && target !== undefined) scrub(target, adding ? 0.2 / (session.sourceFps || 30) : 0)
   }
   const { head, path, movement } = replayFrame(event, frameReady ? shown : NaN)
   const comparisonPaths = simulation?.frame(head)
@@ -799,6 +787,7 @@ export function Replays({
   session,
   initial,
   startReview = false,
+  startMistakes = false,
   file,
   attach,
   revise,
@@ -806,6 +795,7 @@ export function Replays({
   session: Session
   initial: AimEvent
   startReview?: boolean
+  startMistakes?: boolean
   file?: File
   attach: (file: File) => void
   revise: (session: Session) => void
@@ -826,7 +816,7 @@ export function Replays({
   // Clicking the current bookmark again should also return to the landing.
   const [selection, pick] = useState({ time: initial.time })
   const [reel, setReel] = useState(-1)
-  const [mistakesOnly, setMistakesOnly] = useState(false)
+  const [mistakesOnly, setMistakesOnly] = useState(startMistakes)
   const mistakes = useMemo(() => mistakeReel(session), [session])
   const showMistakes = mistakesOnly && !!mistakes.length
   const bookmarks = useMemo(

@@ -104,8 +104,26 @@ export function recentCaution(current: Session, clips: Session[], priority: Prio
     return `You changed sensitivity ${switches} times in ${recent.length} runs within seven days. Repeat this setting for another full run before deciding again.`
 }
 
-function groupMovements(run: Session, tags: boolean) {
-  if (!tags) return byDistance(run).groups
+type Basis = 'tagged movements' | 'target distances' | 'flick directions'
+
+// Distance is the target's measured starting offset. A video cannot tell us
+// which part of the player's arm moved the mouse.
+export function flickGroups(run: Session, basis: Exclude<Basis, 'tagged movements'>) {
+  if (basis === 'target distances') return byDistance(run).groups
+  const horizontal: AimEvent[] = [],
+    vertical: AimEvent[] = []
+  for (const event of run.events) {
+    const group = event.direction === 'up' || event.direction === 'down' ? vertical : horizontal
+    group.push(event)
+  }
+  return [
+    { label: 'Horizontal', events: horizontal },
+    { label: 'Vertical', events: vertical },
+  ]
+}
+
+function groupMovements(run: Session, basis: Basis) {
+  if (basis !== 'tagged movements') return flickGroups(run, basis)
   const grouped = new Map<string, AimEvent[]>()
   for (const event of run.events) {
     const tag =
@@ -119,14 +137,14 @@ function groupMovements(run: Session, tags: boolean) {
   return movements.map((label) => ({ label, events: grouped.get(label) ?? [] }))
 }
 
-function movementScores(clips: Session[], priority: Priority, tags: boolean) {
+function movementScores(clips: Session[], priority: Priority, basis: Basis) {
   const groups = new Map<string, { scores: number[]; count: number }>()
   let total = 0
   let measured = 0
   for (const clip of clips) {
     if (clip.events.length < 15) continue
     total += clip.events.length
-    for (const { label, events } of groupMovements(clip, tags)) {
+    for (const { label, events } of groupMovements(clip, basis)) {
       measured += events.length
       if (events.length < 4) continue
       const group = groups.get(label) ?? { scores: [], count: 0 }
@@ -138,13 +156,12 @@ function movementScores(clips: Session[], priority: Priority, tags: boolean) {
   return total && measured >= total * 0.75 ? { groups, total } : undefined
 }
 
-// Test the two possible confounders separately. Even recordings with the
-// same movement tags can differ substantially in initial target distance.
-function adjustedScores(first: Session[], second: Session[], priority: Priority, tags: boolean) {
-  const a = movementScores(first, priority, tags)
-  const b = movementScores(second, priority, tags)
+// Check each factor separately. Even recordings with the same movement tags
+// can differ substantially in initial target distance or direction.
+function adjustedScores(first: Session[], second: Session[], priority: Priority, basis: Basis) {
+  const a = movementScores(first, priority, basis)
+  const b = movementScores(second, priority, basis)
   if (!a || !b) return
-  const basis = tags ? 'tagged movements' : 'target distances'
   const groups = [...a.groups].flatMap(([label, left]) => {
     const right = b.groups.get(label)
     if (!right || left.scores.length < 2 || right.scores.length < 2) return []
@@ -152,6 +169,7 @@ function adjustedScores(first: Session[], second: Session[], priority: Priority,
   })
   const n = groups.reduce((sum, g) => sum + g.n, 0)
   const m = groups.reduce((sum, g) => sum + g.m, 0)
+  if (basis === 'flick directions' && groups.length === 1 && n === a.total && m === b.total) return
   if (n < a.total * 0.6 || m < b.total * 0.6) return { basis, groups, scores: null }
   const score = (key: 'left' | 'right') =>
     Math.round(groups.reduce((sum, g) => sum + (g[key] * (g.n / n + g.m / m)) / 2, 0))
@@ -159,12 +177,15 @@ function adjustedScores(first: Session[], second: Session[], priority: Priority,
 }
 
 export function movementChecks(first: Session[], second: Session[], priority: Priority) {
-  return [true, false]
-    .map((tags) => adjustedScores(first, second, priority, tags))
+  const bases: Basis[] = ['tagged movements', 'target distances', 'flick directions']
+  return bases
+    .map((basis) => adjustedScores(first, second, priority, basis))
     .filter((check) => check !== undefined)
 }
 
-// The detailed movement report shows the tagged breakdown when available.
+// Prefer the comparison that explains a request to retest. Otherwise keep
+// the tagged breakdown first, followed by distance and direction.
 export function movementComparison(first: Session[], second: Session[], priority: Priority) {
-  return adjustedScores(first, second, priority, true) ?? adjustedScores(first, second, priority, false)
+  const checks = movementChecks(first, second, priority)
+  return checks.find((c) => !c.scores || c.scores.second - c.scores.first <= 3) ?? checks[0]
 }

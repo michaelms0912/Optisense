@@ -16,6 +16,31 @@ export function presentedTime(video: HTMLVideoElement, origin: number) {
   }
 }
 
+/** Prefer an observed timestamp close to the next frame over a rounded FPS
+ * estimate. Never jump a whole gap just because the detector ran at 20 Hz. */
+export function adjacentFrame(
+  current: number,
+  direction: 1 | -1,
+  session: Pick<Session, 'sourceFps' | 'duration'>,
+  event: ReviewTarget,
+) {
+  if (!Number.isFinite(current)) return
+  const step = 1 / (session.sourceFps || 30)
+  const predicted = current + direction * step
+  let nearest = step * 0.4
+  let target = predicted
+  for (const { time } of event.trace ?? []) {
+    const delta = Math.abs(time - predicted)
+    if (delta < nearest && time >= 0 && time < session.duration) {
+      target = time
+      nearest = delta
+    }
+  }
+  if (direction < 0 && current <= 0.001) return
+  if (direction > 0 && target >= session.duration - 0.0005) return
+  return Math.max(0, target)
+}
+
 /** Use the same clip bounds for the player, highlight reel and exported clips. */
 export function replayWindow(event: AimEvent, duration: number) {
   const markedStart = event.added ? event.trace?.[0]?.time : undefined

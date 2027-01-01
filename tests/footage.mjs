@@ -141,12 +141,22 @@ try {
     await page.setViewportSize({ width, height: 860 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.ok(
-      await button('Plan a comparison').evaluate(
+      await button('Test this sensitivity').evaluate(
         (el) => el.getBoundingClientRect().bottom <= innerHeight,
       ),
     )
   }
-  await button('Plan a comparison').click()
+  await page.setViewportSize({ width: 1366, height: 768 })
+  assert.ok(
+    await page
+      .locator('.heat .plot')
+      .evaluate((el) => el.getBoundingClientRect().top < innerHeight - 100),
+  )
+  await button('Review mistakes').click()
+  await page.getByRole('heading', { name: 'Recurring mistakes' }).waitFor()
+  assert.ok(await label('Use recurring mistakes for the reel').isChecked())
+  await button('Overview').click()
+  await button('Test this sensitivity').click()
   assert.equal(await page.locator('[name=second]').inputValue(), '0.296')
   await button('Analyze recording').click()
   await label('Recording').setInputFiles('tests/drill.mp4')

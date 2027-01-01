@@ -67,6 +67,52 @@ function friendlyMarker(pixels: Uint8ClampedArray, w: number, h: number, head: H
   return rows >= 2 && Math.min(left, right) >= Math.max(3, r * r * 0.3) && outside * 4 < area
 }
 
+// Some recordings show a tiny white teammate pip instead of the cyan
+// marker. Its size is fixed by the HUD, not the distance to the player.
+// Limit this to one compact, isolated mark, well away from the crosshair.
+function whiteBadge(pixels: Uint8ClampedArray, w: number, h: number, head: Head) {
+  const unit = w / 640
+  const r = head.radius * unit
+  const cx = Math.round((head.x + 320) * unit)
+  const cy = h / 2 + head.y * unit
+  const span = Math.ceil(1.6 * r)
+  const first = Math.max(2, Math.floor(cy - Math.min(42 * unit, 6 * r)))
+  const last = Math.floor(cy - Math.max(9 * unit, 2.2 * r))
+  if (last <= first || cx < span || cx + span >= w) return false
+  let count = 0,
+    left = w,
+    right = 0,
+    top = h,
+    bottom = 0
+  const cap = Math.ceil(6 * unit * unit)
+  for (let y = first; y <= last; y++) {
+    for (let x = cx - span; x <= cx + span; x++) {
+      const i = 4 * (y * w + x)
+      if (pixels[i] < 211 || pixels[i + 1] < 211 || pixels[i + 2] < 211) continue
+      if (++count > cap) return false
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = y
+    }
+  }
+  if (count < Math.max(2, unit * unit) || right - left >= 3 * unit || bottom - top >= 3 * unit)
+    return false
+  if (Math.abs(left + right - w) < 20 * unit && Math.abs(top + bottom - h) < 20 * unit) return false
+  // A white line crossing the search boundary can leave just two
+  // bright pixels inside the window. Check the actual surround too.
+  const pad = Math.max(2, Math.ceil(2 * unit))
+  if (left < pad || right + pad >= w || top < pad) return false
+  for (let y = top - pad; y <= bottom + pad; y++) {
+    for (let x = left - pad; x <= right + pad; x++) {
+      if (x > left - pad && x < right + pad && y > top - pad && y < bottom + pad) continue
+      const i = 4 * (y * w + x)
+      if (pixels[i + 1] > 183) return false
+    }
+  }
+  return true
+}
+
 // Downsample only *after* checking chroma so thin, brightly colored contours
 // survive. A 2px cell also bridges small holes left by video compression.
 export class Outlines {
@@ -85,6 +131,7 @@ export class Outlines {
   private rowLeft = new Int32Array(0)
   private rowRight = new Int32Array(0)
   private blocked = new Uint8Array(0)
+  private readonly compact: number[] = []
   private size = ''
   private readonly ignore: readonly Area[]
 
@@ -117,6 +164,7 @@ export class Outlines {
     candidates?: Uint8Array,
   ): Head[] {
     this.friendlies.length = 0
+    this.compact.length = 0
     const step = Math.max(1, Math.round(w / 320))
     const cols = Math.ceil(w / step) + 2
     const rows = Math.ceil(h / step) + 2
@@ -299,6 +347,8 @@ export class Outlines {
     ) {
       this.refine(heads, rgba, w, h, step, cols, starts, t)
     }
+    if (this.compact.length && this.person instanceof PersonFilter)
+      this.recoverCompact(heads, rgba, w, h, t)
     if (yellow) {
       // A hit flash can be brighter than the entire distant player and
       // merge with its rim. Avoid tracking the flash as it rises.
@@ -323,7 +373,11 @@ export class Outlines {
     }
     // Apply to both contour estimates and independent head-model proposals.
     for (let i = heads.length - 1; i >= 0; i--) {
-      if (!friendlyMarker(rgba, w, h, heads[i], shade)) continue
+      if (
+        !friendlyMarker(rgba, w, h, heads[i], shade) &&
+        !(color === 'red' && whiteBadge(rgba, w, h, heads[i]))
+      )
+        continue
       this.friendlies.push(heads[i])
       heads.splice(i, 1)
     }
@@ -529,6 +583,71 @@ export class Outlines {
     }
   }
 
+  private recoverCompact(heads: Head[], pixels: Uint8ClampedArray, w: number, h: number, t: number) {
+    const scale = 640 / w
+    const step = Math.max(1, Math.round(1 / scale))
+    for (let j = 0; j < this.compact.length; j += 4) {
+      const x = this.compact[j],
+        y = this.compact[j + 1]
+      const width = this.compact[j + 2],
+        height = this.compact[j + 3]
+      if (
+        heads.some((head) => {
+          const dy = (y - h / 2) * scale - head.y
+          return (
+            Math.abs(head.x + 320 - x * scale) < Math.max(width, 4 * head.radius) &&
+            dy >= -height &&
+            dy <= Math.max(10, 15 * head.radius)
+          )
+        })
+      )
+        continue
+
+      let body = -Infinity,
+        cx = x,
+        top = y,
+        size = 0
+      for (const factor of [1, 1.25, 1.55]) {
+        const crop = (height * factor) / scale
+        if (crop * scale < 15 || y + crop >= h * 0.84) continue
+        for (const center of [x, x - step, x + step]) {
+          for (const start of [y, y - step * 2]) {
+            const score = this.person.score(pixels, w, h, 'red', center, start, crop)
+            if (score > body) {
+              body = score
+              cx = center
+              top = start
+              size = crop
+            }
+          }
+        }
+      }
+      if (body < 3.5) continue
+      // Check the dark silhouette inside the colored rim. Use a local
+      // background estimate for washed-out clips. Allow lighter armor
+      // only with strong shape support from the body filter.
+      const side = Math.round(size * 0.35),
+        half = Math.ceil(size * 0.22)
+      let dark = 0
+      for (let row = 0; row < size; row++) {
+        const at = ((top + row) * w + cx) * 4 + 1
+        const background = (pixels[at - side * 4] + pixels[at + side * 4]) / 2
+        for (let i = at - half * 4; i <= at + half * 4; i += 4)
+          if (pixels[i] < 65 || pixels[i] + 35 < background) dark++
+      }
+      if (dark < (body < 4.5 ? 0.35 : 0.2) * (2 * half + 1) * Math.ceil(size)) continue
+      this.person.describe(pixels, w, h, 'red', cx, top, size)
+      heads.push({
+        x: cx * scale - 320,
+        y: (top + size * 0.1 - h / 2) * scale,
+        radius: size * scale * 0.073,
+        t,
+        score: body,
+        signature: this.person.signature(),
+      })
+    }
+  }
+
   private distantYellow(
     pixels: Uint8ClampedArray,
     w: number,
@@ -678,6 +797,29 @@ export class Outlines {
       }
       const width = (right - left + 1) * unit,
         height = (bottom - top + 1) * unit
+      // At long range red outlines often end at the knees, and their
+      // crown can occupy a single cell. Keep a few intact fragments for
+      // a second pass if no normal-sized player accounts for them.
+      if (
+        color === 'red' &&
+        strict &&
+        height >= 10 &&
+        height <= 32 &&
+        width >= 4 &&
+        width <= height * 0.75 &&
+        strongCells >= 2 &&
+        n >= 6 &&
+        this.compact.length < 4 * 4
+      ) {
+        let sum = 0,
+          count = 0
+        for (let j = 0; j < n; j++) {
+          if (Math.floor(queue[j] / cols) > top + 1) continue
+          sum += (queue[j] % cols) - 0.5
+          count++
+        }
+        this.compact.push(Math.round((sum * step) / count), (top - 1) * step, width, height)
+      }
       // At a distance even a thin strip of yellow flooring can connect
       // both feet to the scenery. Only consider a compact, well-resolved
       // upright section above a sudden expansion to a much wider shelf.
@@ -1080,13 +1222,13 @@ function measure(
   const a = path[start]
   const initial = offset(a)
   if (initial < Math.max(24, 3 * a.radius)) return null
-  // A short vertical kick can move the same aligned head away from center
-  // and immediately back. Require a prior hold to distinguish this from
-  // acquiring a new target above or below the crosshair.
-  if (Math.abs(a.x) < initial * 0.25 && initial <= 56) {
-    for (let i = start - 1; i > 0 && a.t - path[i].t <= 0.14; i--) {
+  // A recoil kick can drift sideways before returning to an aligned head.
+  // Allow three frames at 20 fps for the rise and one for a later start
+  // on the return. A new target above or below center has no prior hold.
+  if (Math.abs(a.x) < initial * 0.4 && initial <= 56) {
+    for (let i = start - 1; i > 0 && a.t - path[i].t <= 0.2 + TIME_EPSILON; i--) {
       const prior = path[i]
-      if (Math.abs(prior.x - a.x) > Math.max(8, 2 * a.radius)) break
+      if (Math.abs(prior.x - path[i + 1].x) > Math.max(8, 2 * a.radius)) break
       if (
         offset(prior) <= Math.max(5, prior.radius) &&
         offset(path[i - 1]) <= Math.max(5, path[i - 1].radius)
@@ -1138,17 +1280,24 @@ function measure(
     )
       continue
 
-    // A short duplicate frame before the crosshair reaches a target is
-    // common in compressed clips. Look for a continuation of the approach,
-    // never skip a reversal or an actual center crossing.
-    if (offset(p) > p.radius && p.x * a.x + p.y * a.y > 0 && immediate >= -1) {
-      const resume = path[i + 2]
+    // Compression can repeat a frame even as a sweep passes through center.
+    // Before center, one resumed approach step suffices. At a crossing or
+    // bend, require two fast steps in the same direction. Keep reversals.
+    const resume = path[i + 2]
+    if (duplicate && immediate >= -1 && resume && resume.t - p.t <= 0.105 + TIME_EPSILON) {
+      const dx = next.x - resume.x,
+        dy = next.y - resume.y
+      const forward = (dx * a.x + dy * a.y) / initial
+      const threshold = Math.max(p.radius, peak * (resume.t - next.t) * 0.45)
+      if (offset(p) > p.radius && p.x * a.x + p.y * a.y > 0 && forward > threshold) continue
+      const follow = path[i + 3]
+      const resumedStep = Math.hypot(dx, dy)
       if (
-        resume &&
-        resume.t - p.t <= 0.105 + TIME_EPSILON &&
-        duplicate &&
-        ((next.x - resume.x) * a.x + (next.y - resume.y) * a.y) / initial >
-          Math.max(p.radius, peak * (resume.t - next.t) * 0.45)
+        follow &&
+        forward >= -1 &&
+        resumedStep > threshold &&
+        ((resume.x - follow.x) * dx + (resume.y - follow.y) * dy) / resumedStep >
+          Math.max(p.radius, peak * (follow.t - resume.t) * 0.45)
       )
         continue
     }
@@ -1259,7 +1408,9 @@ class SceneEdges {
     const horizontal = Math.abs(dx) >= Math.abs(dy)
     const step = Math.max(Math.abs(dx), Math.abs(dy))
     if (
-      step < 4 ||
+      // At 60 fps a three-pixel step is already 180 px/s. Check it against
+      // the scene, leaving one- and two-pixel outline jitter unmeasured.
+      step < 3 ||
       Math.abs(dx) > 54 ||
       Math.abs(dy) > (pixels.length * 24) / (w * w) ||
       this.count < 24 ||
@@ -1382,6 +1533,37 @@ export class Analyzer {
   }
 
   private readonly near: Encounter[] = []
+  private verifiedHolds = 0
+
+  /** Drop old holds that cannot reach a shot. Only revisit the unconfirmed
+   * tail on the next pass. Out-of-order track endings can append earlier
+   * targets, so search the sorted cue timestamps independently for each.
+   * The worker provides every confirmed cue through the current scan. */
+  pruneEncounters(cues: readonly number[]) {
+    let pending = this.verifiedHolds
+    let kept = pending
+    for (let i = pending; i < this.near.length; i++) {
+      const hold = this.near[i]
+      // One more frame can confirm a drop up to 80 ms in the past.
+      if (hold.time + 0.3 + 0.08 >= this.lastTime) {
+        this.near[kept++] = hold
+        continue
+      }
+      let lo = 0,
+        hi = cues.length
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (cues[mid] < hold.time - 0.3) lo = mid + 1
+        else hi = mid
+      }
+      if (lo === cues.length || cues[lo] > hold.time + 0.3) continue
+      if (pending < kept) this.near[kept] = this.near[pending]
+      this.near[pending++] = hold
+      kept++
+    }
+    this.near.length = kept
+    this.verifiedHolds = pending
+  }
 
   constructor(
     color: Color,

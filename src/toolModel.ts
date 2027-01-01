@@ -38,7 +38,7 @@ export function accentColor(accent: Accent) {
   for (let k = 0; k <= 100; k++) {
     const color = rgb.map((v) => Math.round(v + ((255 - v) * k) / 100))
     const [r, g, b] = color.map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4))
-    if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.32)
+    if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.4)
       return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
   }
   return accents.White

@@ -460,7 +460,8 @@ const topics = [
           consistency compares average scores across local recording days. One unusually poor run or
           frequent switches can prompt a repeat. The optimizer also checks whether a lead holds for
           comparable movements. Tag movements in Duels, or use footage with visible flick starts to
-          compare target distances.
+          compare target distances. The optimizer also checks how often each setting faced horizontal
+          and vertical flicks.
         </p>
         <p>
           Three nearby repeated settings can unlock estimates between them. Move the slider to

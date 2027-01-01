@@ -120,3 +120,18 @@ export function recordingQuality(frames: PreviewFrame[]) {
     hud: ammo.some((seen) => seen === undefined) ? undefined : ammo.filter(Boolean).length,
   }
 }
+
+// Samples are widely spaced. Count distinct frames, not the number of rings.
+// Repeated detections at a fixed position may be HUD or scenery. Require
+// displacement in separate samples before changing the player's default.
+export function reliableOutline(
+  heads: readonly (readonly { x: number; y: number; radius: number; t: number }[])[],
+  rivalHits: number,
+) {
+  const single = heads.flatMap((list) => (list.length === 1 ? list : []))
+  if (single.length < Math.max(4, 3 * rivalHits)) return false
+  // One stray detection alongside a repeated static mark is not enough.
+  const apart = (a: (typeof single)[number], b: (typeof single)[number]) =>
+    Math.abs(a.t - b.t) >= 0.15 && Math.hypot(a.x - b.x, a.y - b.y) > Math.max(6, a.radius + b.radius)
+  return single.filter((a) => single.filter((b) => apart(a, b)).length >= 2).length >= 2
+}

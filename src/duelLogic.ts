@@ -69,16 +69,8 @@ export function originalTargetUntil(event: ReviewTarget) {
 export function shotHead(event: ReviewTarget, time: number) {
   const until = originalTargetUntil(event)
   if (time > until) return
-  const head = estimateHead(event, time)
+  const head = estimateHead(event, time, until)
   if (!head || head.time > until || head.radius <= 0 || (event.added && head.interpolated)) return
-  // An earlier shot can fall between the original target and the next one.
-  // Both ends of the interpolation must be from this target.
-  if (
-    head.interpolated &&
-    Number.isFinite(until) &&
-    !event.trace?.some((p) => p.time > time && p.time <= until)
-  )
-    return
   return head
 }
 

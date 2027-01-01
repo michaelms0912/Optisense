@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Outlines } from '../../src/vision.ts'
 
-const [cache, comparison] = process.argv.slice(2)
+const available = process.argv.includes('--available')
+const [cache, comparison] = process.argv.slice(2).filter((arg) => arg !== '--available')
 const Detector = comparison ? (await import(pathToFileURL(resolve(comparison)))).Outlines : Outlines
 const rows = (file) =>
   readFileSync(new URL(file, import.meta.url), 'utf8')
@@ -18,8 +19,9 @@ const find = (name, color) => {
   assert.equal(frame.length, 640 * 360 * 4)
   return new Detector().detect(0, frame, 640, 360, color).map((h) => [320 + h.x, 180 + h.y])
 }
-const samples = rows('abilities.tsv')
-assert.equal(new Set(samples.map(([clip]) => clip)).size, 120)
+const samples = rows('abilities.tsv').filter(([clip]) => !available || !clip.startsWith('hush/'))
+assert.equal(new Set(samples.map(([clip]) => clip)).size, available ? 116 : 120)
+if (available) console.log('Four Hush videos excluded. The pinned source is unavailable.')
 let rings = 0
 for (const [name, , omit] of samples) {
   const [l, t, r, b] = omit.split(',').map(Number)

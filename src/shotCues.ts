@@ -135,6 +135,10 @@ export class ShotCues {
     this.time = time
   }
 
+  get confirmed(): readonly number[] {
+    return this.cues
+  }
+
   finish() {
     return this.cues
   }

@@ -8,7 +8,7 @@ import type { Area, Color, Settings } from './types'
 import { sampleFrames, type PreviewFrame, type PreviewResult } from './video'
 import { Outlines } from './vision'
 import { qualityCheck } from './context'
-import { recordingQuality } from './recordingQuality'
+import { recordingQuality, reliableOutline } from './recordingQuality'
 import './preview.css'
 
 const palette: Color[] = ['red', 'purple', 'yellow']
@@ -161,6 +161,8 @@ export function Preview({
   file,
   color,
   setColor,
+  checkOutline,
+  previousColor,
   areas,
   setAreas,
   initialTime,
@@ -170,14 +172,18 @@ export function Preview({
   file: File
   color: Color
   setColor: (color: Color) => void
+  checkOutline?: (result: { file: File; color?: Color }) => void
+  previousColor?: Color
   areas: Area[]
   setAreas: (areas: Area[]) => void
   initialTime?: number
 }) {
   const framePanel = useRef<HTMLDivElement>(null)
-  const [samples, setSamples] = useState<PreviewResult>()
+  const [preview, setSamples] = useState<PreviewResult & { file: File }>()
+  const samples = preview?.file === file ? preview : undefined
   const frames = samples?.frames
-  const [error, setError] = useState('')
+  const [failure, setError] = useState<{ file: File; message: string }>()
+  const error = failure?.file === file ? failure.message : undefined
   const [picked, pick] = useState<PreviewFrame>()
   const [requested, seek] = useState<number>()
   const [seekError, setSeekError] = useState('')
@@ -187,18 +193,32 @@ export function Preview({
     origin.current = null
     setDraft(undefined)
     setSamples(undefined)
-    setError('')
+    setError(undefined)
     setSeekError('')
     pick(undefined)
     seek(initialTime)
     const job = sampleFrames(file)
     let current = true
-    job.result.then(
-      (next) => current && setSamples(next),
-      (e) => current && setError(e instanceof Error ? e.message : 'Could not read a preview.'),
-    )
+    // A decoder can stall before returning a frame. Keep manual analysis
+    // available even if that happens.
+    const timeout = window.setTimeout(() => job.cancel(), 25000)
+    job.result
+      .then(
+        (next) => current && setSamples({ ...next, file }),
+        (e) =>
+          current &&
+          setError({
+            file,
+            message:
+              e instanceof Error && e.name !== 'AbortError'
+                ? e.message
+                : 'Preview timed out. Check the outline color in your game settings.',
+          }),
+      )
+      .finally(() => window.clearTimeout(timeout))
     return () => {
       current = false
+      window.clearTimeout(timeout)
       job.cancel()
     }
   }, [file])
@@ -228,23 +248,41 @@ export function Preview({
       job?.cancel()
     }
   }, [file, samples, requested])
-  // Calibrate in time order. Only test other colors when the chosen one found
-  // nothing, and avoid recommending a color when the evidence is tied.
-  const { heads, hits, alternative } = useMemo(() => {
-    function detect(c: Color) {
+  // Calibrate in time order. Reuse the rings when the player accepts a
+  // suggestion or switches colors. A mask change invalidates all colors.
+  const detect = useMemo(() => {
+    const cache = new Map<Color, ReturnType<Outlines['detect']>[]>()
+    return (c: Color) => {
+      const cached = cache.get(c)
+      if (cached) return cached
       const outlines = new Outlines(areas)
-      return (frames ?? []).map((f) => outlines.detect(f.time, f.pixels, f.width, f.height, c))
+      const heads = (frames ?? []).map((f) => outlines.detect(f.time, f.pixels, f.width, f.height, c))
+      cache.set(c, heads)
+      return heads
     }
+  }, [frames, areas])
+  const { heads, hits, alternative } = useMemo(() => {
     const count = (heads: ReturnType<typeof detect>) => heads.filter((list) => list.length).length
     const heads = detect(color)
     const hits = count(heads)
-    if (hits || !frames) return { heads, hits }
+    // A single stray red prop or impact flash can appear in a yellow clip.
+    // Only skip the other passes when the chosen color has repeated support.
+    if (!frames || hits >= 4) return { heads, hits }
     const [best, other] = palette
       .filter((c) => c !== color)
       .map((color) => ({ color, hits: count(detect(color)) }))
       .sort((a, b) => b.hits - a.hits)
-    return { heads, hits, alternative: best.hits >= 2 && best.hits > other.hits ? best : undefined }
-  }, [frames, areas, color])
+    const rival = Math.max(hits, other.hits)
+    const alternative =
+      best.hits >= 2 && best.hits > rival
+        ? { ...best, reliable: reliableOutline(detect(best.color), rival) }
+        : undefined
+    return { heads, hits, alternative }
+  }, [frames, detect, color])
+  useEffect(() => {
+    if (!checkOutline || (!samples && !error)) return
+    checkOutline({ file, color: alternative?.reliable ? alternative.color : undefined })
+  }, [file, checkOutline, samples, error, alternative])
   const selected = useMemo(() => {
     if (!picked) return
     // Use the same calibrated rings as the thumbnail and recording check.
@@ -261,14 +299,14 @@ export function Preview({
 
   if (error)
     return (
-      <p className="previewNote" role="status">
-        No preview available. {error}
+      <p className="previewNote warn" role="status">
+        No preview available. {error} Check the clip in a video player or export a fresh H.264 MP4.
       </p>
     )
   if (!frames?.length || !samples)
     return (
       <p className="previewNote" role="status">
-        Checking a few frames…
+        {checkOutline ? 'Checking enemy outline colors…' : 'Checking a few frames…'}
       </p>
     )
 
@@ -346,10 +384,19 @@ export function Preview({
           : shown.heads.length
             ? `Found ${color} outlines in this frame. The automatic sample missed them.`
             : `No ${color} outlines in ${frames.length} sampled frames.`}
-        {better ? (
+        {previousColor && (
           <>
             {' '}
-            Found {better.color} in {better.hits}.{' '}
+            Selected {color} automatically.{' '}
+            <button type="button" className="link" onClick={() => setColor(previousColor)}>
+              Use {previousColor}
+            </button>
+          </>
+        )}
+        {better && !previousColor ? (
+          <>
+            {' '}
+            Found {better.color} in {better.hits} frames.{' '}
             <button type="button" className="link" onClick={() => setColor(better.color)}>
               Use {better.color}
             </button>

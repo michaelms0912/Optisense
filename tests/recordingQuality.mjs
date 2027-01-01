@@ -13,6 +13,13 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(30000)
   await page.goto(site.url)
+  async function changeDpi(dpi) {
+    await button('Settings').click()
+    await page.locator('dialog [name=dpi]').fill(dpi)
+    await button('Save settings').click()
+    await page.locator('dialog').waitFor({ state: 'hidden' })
+  }
+  await changeDpi('1000')
   const input = page.getByLabel('Recording', { exact: true })
   const drop = page.locator('.recordingSetup .drop')
   const dataTransfer = await page.evaluateHandle(() => {
@@ -34,6 +41,14 @@ try {
   await picker.setFiles('src/sample.mp4')
   const check = page.locator('.recordingCheck')
   await check.waitFor()
+  const color = page.locator('[name=color]')
+  await page.getByText(/Selected yellow automatically/).waitFor()
+  assert.equal(await color.inputValue(), 'yellow')
+  await changeDpi('800')
+  assert.equal(await color.inputValue(), 'yellow')
+  await button('Use red').click()
+  assert.equal(await color.inputValue(), 'red')
+  await button('Use yellow').waitFor()
   assert.equal(await page.getByRole('alert').count(), 0)
   await drop.dispatchEvent('drop', { dataTransfer })
   await button('Keep previous selection').click()
@@ -58,7 +73,6 @@ try {
   await devices.click()
   assert.equal(await check.locator('dl').isVisible(), false)
   await check.locator('summary').click()
-  const color = page.locator('[name=color]')
   await color.selectOption('yellow')
   const text = await check.innerText()
   assert.match(text, /possible yellow head/)
@@ -114,6 +128,14 @@ try {
   }
   await color.selectOption('purple')
   assert.doesNotMatch(await check.innerText(), /possible yellow head/)
+  // A manual choice must survive rechecking even the same recording.
+  await changeDpi('1200')
+  assert.equal(await color.inputValue(), 'purple')
+  await input.setInputFiles('src/sample.mp4')
+  await button('Use yellow').waitFor()
+  assert.equal(await color.inputValue(), 'purple')
+  await button('Use yellow').click()
+  assert.equal(await color.inputValue(), 'yellow')
   assert.deepEqual(errors, [])
   console.log('Pre-scan recording check passed')
 } finally {

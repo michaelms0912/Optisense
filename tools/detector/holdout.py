@@ -7,6 +7,13 @@ FPS, Valorant v6, CC BY 4.0, https://universe.roboflow.com/fps/valorant-gygiq/da
 holdout.txt fixes the sorted sample drawn by random.Random(531719).sample(pool, 120)
 from the sorted 286 datasets/valid/images/*.jpg whose filename timestamps precede
 the earliest datasets/test frame used by prepare.py by over 60 seconds.
+
+For the second, time-separated evaluation pass --unseen to both commands
+and use a separate cache. unseen.txt uses datasets/valid frames more than
+600 seconds from datasets/test, holdout.txt and the additional training
+window beginning at A1673360000000. Shuffle the sorted 1239 eligible paths
+with random.Random(719531), keep the first 300 more than 3 seconds from
+every prior selection, and sort. Never fit or select weights on this split.
 """
 
 import json
@@ -22,7 +29,8 @@ from PIL import Image
 BASE = ('https://raw.githubusercontent.com/yashmartand717/valorant-highlight-agent/'
         'd2e9fd17950596aa2d12be96d49e29e59f449050/')
 CACHE = Path(sys.argv[1])
-FILES = Path(__file__).with_suffix('.txt').read_text().splitlines()
+UNSEEN = '--unseen' in sys.argv[2:]
+FILES = Path(__file__).with_name('unseen.txt' if UNSEEN else 'holdout.txt').read_text().splitlines()
 
 
 def fetch(source, path):
@@ -61,6 +69,8 @@ with ThreadPoolExecutor(max_workers=4) as workers:
     rows = list(workers.map(prepare, enumerate(FILES)))
 # Also reject stale caches in which a numeric image ID now names another frame.
 digest = sha256(b''.join(pair for _, pair in rows)).hexdigest()
-if digest != 'a472e0db38f5b63d39395ab60b2b2c27358069f1ca928e32980138d9b868e291':
+expected = ('e91f1439bdb5a953b14bb241f1af7c61eea2d54183a37605de38a2bc95145cd8' if UNSEEN else
+            'a472e0db38f5b63d39395ab60b2b2c27358069f1ca928e32980138d9b868e291')
+if digest != expected:
     raise ValueError('Unexpected holdout images or labels. Retry with an empty cache directory.')
 (CACHE / 'labels.json').write_text(json.dumps([boxes for boxes, _ in rows]))

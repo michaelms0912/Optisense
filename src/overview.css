@@ -240,6 +240,24 @@ main:has(> .sessionReadings) {
       font-size: 38px;
     }
   }
+  /* Keep the decision, the next action and the plot in view on laptops. */
+  @media (min-width: 1001px) and (max-height: 830px) {
+    --gap: clamp(18px, 2.8vh, 23px);
+    --inset: 20px;
+    padding-block-start: 22px;
+    h1 {
+      font-size: 34px;
+    }
+    .overviewToolbar {
+      margin-block: calc(6px - var(--gap));
+    }
+    .nextSessionStep h2 {
+      font-size: 20px;
+    }
+    .reading strong {
+      font-size: clamp(34px, 3vw, 44px);
+    }
+  }
   @media (max-width: 860px) {
     .pair:has(.heat),
     .pair + .pair,
@@ -301,7 +319,7 @@ main:has(> .sessionReadings) {
     animation-name: none;
   }
   .sessionReadings[data-entered='true'] .reading strong {
-    animation: readingIn 0.58s var(--settle) backwards;
+    animation: readingIn 0.32s var(--settle) backwards;
     animation-delay: inherit;
   }
   .heat[data-entered='true'] .flickPath {
@@ -309,7 +327,7 @@ main:has(> .sessionReadings) {
     animation: drawLeader 0.48s var(--settle) backwards;
   }
   .trend[data-entered='true'] .trendDot {
-    animation: appear 0.35s 0.43s ease-out backwards;
+    animation: appear 0.24s 0.22s ease-out backwards;
   }
 }
 

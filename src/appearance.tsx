@@ -106,7 +106,13 @@ export function MousePhoto({ primary = false }: { primary?: boolean }) {
               result="lights"
             />
             <feFlood className="mouseLight" floodColor="var(--lime)" result="accent" />
-            <feComposite in="lights" in2="accent" operator="arithmetic" k1="1" />
+            <feComposite in="lights" in2="accent" operator="arithmetic" k1="1" result="tint" />
+            {/* Preserve the bright core of each LED, with a little reflected light on its rim. */}
+            <feGaussianBlur in="tint" stdDeviation="1.6" result="rim" />
+            <feComponentTransfer in="rim" result="reflection">
+              <feFuncA type="linear" slope="0.29" />
+            </feComponentTransfer>
+            <feComposite in="tint" in2="reflection" operator="over" />
             <feComposite in2="SourceGraphic" operator="over" />
           </filter>
         </defs>

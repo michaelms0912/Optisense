@@ -59,9 +59,34 @@ def player(item):
     return boxes
 
 
+# python3 tools/detector/prepare.py CACHE --compact
+# node --import tsx tools/detector/compact.mjs CACHE/compact
+# Additional calibration data from FPS, Valorant v6 (CC BY 4.0)
+# https://universe.roboflow.com/fps/valorant-gygiq/dataset/6
+# Keep these late training frames separate from all three evaluation sets.
+if '--compact' in sys.argv:
+    CACHE = CACHE / 'compact'
+    url = f'https://api.github.com/repos/{PLAYERS}/git/trees/{COMMIT}?recursive=1'
+    with urlopen(url, timeout=60) as response:
+        tree = json.load(response)['tree']
+    paths = sorted(r['path'] for r in tree if r['path'].startswith('datasets/train/images/A')
+                   and r['path'].endswith('.jpg') and int(Path(r['path']).name[1:14]) > 1673360000000)
+    if len(paths) != 2506:
+        raise ValueError('Incomplete set of calibration frames')
+    random.Random(54171).shuffle(paths)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        frames = list(workers.map(player, enumerate(paths[:300])))
+    (CACHE / 'compact.json').write_text(json.dumps(frames))
+    sys.exit(0)
+
+
 with ThreadPoolExecutor(max_workers=4) as workers:
     with (ROOT / 'abilities.tsv').open() as file:
-        list(workers.map(ability, csv.DictReader(file, delimiter='\t')))
+        samples = list(csv.DictReader(file, delimiter='\t'))
+        if '--available' in sys.argv:
+            samples = [r for r in samples if not r['clip'].startswith('hush/')]
+            print('Checking 116 demos. Four Hush videos are unavailable at the pinned source.')
+        list(workers.map(ability, samples))
     files = CACHE / 'fps-files.txt'
     if not files.exists():
         url = f'https://api.github.com/repos/{PLAYERS}/git/trees/{COMMIT}?recursive=1'

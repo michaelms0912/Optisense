@@ -56,7 +56,7 @@ main:has(> .sessionReadings) {
     color: var(--sub);
     margin: 13px 0 2px;
     align-items: baseline;
-    font-size: 13px;
+    font-size: 13.5px;
   }
   .evidenceLine > span {
     display: flex;
@@ -82,12 +82,23 @@ main:has(> .sessionReadings) {
     text-wrap: balance;
     letter-spacing: -0.035em;
   }
+  .stepActions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 14px;
+  }
+  .stepActions .link {
+    font-size: 14px;
+    min-height: 38px;
+  }
   .nextSessionStep .btn {
     justify-content: space-between;
     font-size: 14px;
-    margin-top: 16px;
+
     min-height: 42px;
-    gap: 22px;
+    gap: 12px;
     max-width: 100%;
     border-radius: 2px;
   }
@@ -109,7 +120,7 @@ main:has(> .sessionReadings) {
   }
   @media (max-width: 1000px) {
     .decision {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 18px;
     }
     .nextSessionStep {
@@ -124,7 +135,7 @@ main:has(> .sessionReadings) {
     .nextSessionStep > div:first-child {
       flex: 1 1 370px;
     }
-    .nextSessionStep .btn {
+    .stepActions {
       margin-top: 0;
     }
   }

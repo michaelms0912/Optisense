@@ -324,6 +324,22 @@ test('long angle holds retain post-shot observations without becoming flicks', (
   assert.ok(shotHead(hold, 4.25))
 })
 
+test('discarding old holds during a scan preserves late shot confirmations and long sprays', () => {
+  function analyze(trim: boolean) {
+    const { detector, feed } = recording('red', 20, 640, false, [], true)
+    const shots = [0.45, 0.6, 4.95, 5.05, 9.2, 9.35]
+    for (let i = 0; i < 200; i++) {
+      feed(i % 15 < 11 ? 0 : undefined)
+      if (trim && i % 10 === 0) detector.pruneEncounters(shots.filter((t) => t <= i / 20 - 0.08))
+    }
+    const events = detector.finish()
+    return detector.encounters(events, shots)
+  }
+  const full = analyze(false)
+  assert.ok(full.length >= 3)
+  assert.deepEqual(analyze(true), full)
+})
+
 test('a flick just after a memory trim keeps the whole visible pre-roll without duplicating frames', () => {
   const { detector, feed } = recording()
   for (let i = 0; i < 65; i++) feed(-80)

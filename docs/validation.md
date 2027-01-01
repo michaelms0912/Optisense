@@ -18,7 +18,7 @@ The yellow detector can join a faded crown to visible shoulders. A shape with a 
 
 The historical table compares [f04115d](https://github.com/michaelms0912/Optisense/tree/f04115d) with the detector before the new motion and distant-target checks on the same inputs. A misplaced ring counts as an extra detection and a missed head.
 
-| Check | Previous | Current |
+| Check | Earlier baseline | Historical result |
 | --- | ---: | ---: |
 | Rings outside marked player areas in 120 calibration frames, all outline colors | 0 | 0 |
 | Red centers within the marked radius plus one pixel | 52/68 | 66/68 |
@@ -31,9 +31,17 @@ The historical table compares [f04115d](https://github.com/michaelms0912/Optisen
 | Synthetic flicks with the correct outcome | 216/216 | 216/216 |
 | Synthetic negative trials without a scored event | 168/216 | 216/216 |
 
-On the marked red heads, precision was 66/67 (98.5%) and recall was 66/68 (97.1%). The motion fixture shifts each still by 96 pixels over 200 ms to bring the annotated head to the center. A match requires the correct direction, a landing within one frame of the stop and position within the annotated radius plus one pixel. The stricter scoring row also requires an included flick classified as accurate. Results matched at 20 and 30 fps. The synthetic trials cover three outline colors at 20, 30 and 60 fps, including diagonal motion, strafing, cuts, glides, sweeps, lamps and orbs.
+In that earlier check, precision on the marked red heads was 66/67 (98.5%) and recall was 66/68 (97.1%). The motion fixture shifts each still by 96 pixels over 200 ms to bring the annotated head to the center. A match requires the correct direction, a landing within one frame of the stop and position within the annotated radius plus one pixel. The stricter scoring row also requires an included flick classified as accurate. Results matched at 20 and 30 fps. The synthetic trials cover three outline colors at 20, 30 and 60 fps, including diagonal motion, strafing, cuts, glides, sweeps, lamps and orbs.
 
 The player checks above informed tuning. The ability calibration images also contributed to fitting. These results describe the fixtures. Scripted movements lack real mouse acceleration, motion blur and target animation. The only labeled match below has one flick. There is no equivalent purple head-position set here.
+
+### Updated checks on red outlines and motion
+
+The additional red pass looks for small, interrupted contours and checks nearby body crops. A compact white teammate marker can now disqualify a candidate. The motion checks look for a pan continuing past a duplicated frame, a turn at the crosshair and recoil returning to a previously held target. The background comparison now checks three-pixel steps, which can matter at high frame rates. One- and two-pixel changes still provide too little evidence for this test.
+
+We used 300 additional frames from the FPS training split to calibrate these rules. Against 111 labeled enemies, matches rose from 73 to 80, including 20 of 30 small targets, up from 13. Extra rings fell from 15 to 8. Only 29 proposals remained for a possible new compact classifier. The additional fits did not justify changing the shipped model weights. These calibration results are separate from the evaluations below.
+
+On the 68 hand-labeled red heads, both [b9c81f0](https://github.com/michaelms0912/Optisense/tree/b9c81f0) and this version matched 66 within tolerance. Extra rings **increased from two to three**. On the ten yellow images all ten matched with zero extra rings. Across 116 available ability frames and all three colors, no rings appeared outside the marked player regions. The pinned source for the other four Hush clips returned HTTP 404. The original training set included them, but we could not repeat those four checks.
 
 ### Distant yellow outlines
 
@@ -84,18 +92,32 @@ A single labeled flick cannot establish performance on new clips. The 36-flick p
 
 Each still starts with a fresh detector so the colors of one scene cannot affect the next. The red-outline results below include all labeled enemies.
 
-| Measurement | Original | Previous | Current |
-| --- | ---: | ---: | ---: |
-| Precision | 69/75 (92.0%) | 84/90 (93.3%) | 85/90 (94.4%) |
-| Recall | 69/125 (55.2%) | 84/125 (67.2%) | 85/125 (68.0%) |
-| Missed enemies | 56 | 41 | 40 |
-| Extra rings | 6 | 6 | 5 |
-| Frames without extra or missing rings | 62/120 | 75/120 | 76/120 |
-| Recall inside the original body filter’s size and position bounds | 61/85 | 69/85 | 70/85 |
-| Recall outside those bounds | 8/40 | 15/40 | 15/40 |
+| Measurement | b9c81f0 | Updated detector |
+| --- | ---: | ---: |
+| Precision | 85/90 (94.4%) | 87/92 (94.6%) |
+| Recall | 85/125 (68.0%) | 87/125 (69.6%) |
+| Missed enemies | 40 | 38 |
+| Extra rings | 5 | 5 |
+| Frames without extra or missing rings | 76/120 | 78/120 |
+| Recall inside the original body filter’s size and position bounds | 70/85 | 70/85 |
+| Recall outside those bounds | 15/40 | 17/40 |
 
-The 96% target remains unmet on this sample. Check the marker in slow motion, especially for small or partly visible enemies. Camera cuts, through-wall reveals and player-shaped decoys such as Yoru’s Fakeout can still fool the detector.
+### Time-separated validation
 
+We reserved [another 300 stills](../tools/detector/unseen.txt) before evaluating the changes. Their filename timestamps are more than ten minutes from the original evaluation, fitting data and additional calibration window. A fixed manifest and digest verify the downloaded images and labels. None of the 300 image hashes matched any of the 975 available training and development images or the first 120 evaluation images. Each selected timestamp is over three seconds from the others. The source dataset is the same. These stills cannot establish results on independent players or matches.
+
+| Measurement | b9c81f0 | Updated detector |
+| --- | ---: | ---: |
+| Precision | 132/138 (95.65%) | 138/144 (95.83%) |
+| Recall | 132/192 (68.75%) | 138/192 (71.88%) |
+| Missed enemies | 60 | 54 |
+| Extra rings | 6 | 6 |
+| Frames without extra or missing rings | 237/300 | 243/300 |
+| Recall inside the original size and position bounds | 118/154 | 121/154 |
+| Recall outside those bounds | 14/38 | 17/38 |
+| Frames with a ring among frames with no labeled enemy | 1/114 | 1/114 |
+
+The targets of 98% precision and 96% recall remain unmet. The 1/114 figure applies only to stills with no labeled enemy. It cannot estimate the rate of false flicks. A reliable flick classification rate needs more independently labeled match recordings. Check the marker in slow motion, especially for small or partly visible enemies. Camera cuts, through-wall reveals and player-shaped decoys such as Yoru’s Fakeout can still fool the detector.
 
 ### Review labels and confidence
 
@@ -106,16 +128,21 @@ High, medium and low are evidence bands based on the classifier margin, observat
 These developer tools are optional. The first command downloads roughly 600 MB of public material into a separate cache. Use Python 3 with Pillow, NumPy and scikit-learn, FFmpeg, and the project’s Node dependencies. The commands run from the project root.
 
 ```sh
-python3 tools/detector/prepare.py ../optisense-frames
-node --import tsx tools/detector/check.mjs ../optisense-frames
+python3 tools/detector/prepare.py ../optisense-frames --available
+node --import tsx tools/detector/check.mjs ../optisense-frames --available
 node --import tsx tools/detector/motion.mjs ../optisense-frames
 node --import tsx tools/detector/yellow.mjs ../optisense-frames
 node --import tsx tools/detector/contrast.mjs
-node --import tsx tools/detector/cost.mjs ../optisense-frames
-node --import tsx tools/detector/sweep.mjs ../optisense-frames
+node --import tsx tools/detector/cost.mjs ../optisense-frames --available
 python3 tools/detector/holdout.py ../optisense-holdout
 node --import tsx tools/detector/holdout.mjs ../optisense-holdout
+python3 tools/detector/holdout.py ../optisense-unseen --unseen
+node --import tsx tools/detector/holdout.mjs ../optisense-unseen --unseen
+python3 tools/detector/prepare.py ../optisense-frames --compact
+node --import tsx tools/detector/compact.mjs ../optisense-frames/compact
 ```
+
+The `--available` option explicitly leaves out the four unavailable demos. With a complete cache, omit this option throughout. Only run `node --import tsx tools/detector/sweep.mjs ../optisense-frames` and the original model training steps with the complete data.
 
 The earlier ability video sweep sampled 26,459 frames from the 120 demos at 20 fps. The only event across the three colors occurred 3.6 seconds into Chamber’s Headhunter demo. The proposed ring at (331, 176) overlaps the visible red enemy’s head. The demos include actual players and have no ground truth for flicks, so this check cannot measure missed flicks. To compare a previous detector, pass a path to its standalone `vision.ts` as the second argument to `check.mjs` or `motion.mjs`. Keep its local imports in the same directory.
 
@@ -134,7 +161,27 @@ python3 tools/detector/fitHeads.py ../optisense-frames --mine
 python3 tools/detector/rank.py ../optisense-frames
 ```
 
-Analysis runs after recording. On this Linux worker, the median of three warm runs of `cost.mjs` on 140 player images and 120 ability frames was 5.52 ms of CPU time per red frame, up from 2.79 ms on the previous version. Other jobs ran during the benchmark, so times will vary. This excludes video decoding and rendering. It does not predict in-game FPS. The app retains its paced Eco mode and runs the analysis in a worker.
+### Analysis cost
+
+In an earlier measurement on a Linux worker, the median of three warm runs of `cost.mjs` on 140 player images and 120 ability frames was 5.52 ms of CPU time per red frame, up from 2.79 ms on the previous version. Other jobs ran during the benchmark, so times will vary. This excludes video decoding and rendering. It does not predict in-game FPS. The app retains its paced Eco mode and runs the analysis in a worker.
+
+To measure a complete Eco scan in Linux Chromium, build the website first. Replace `0,1` with two logical CPUs available to your process. For the second command you can supply a local clip and change the outline color to match.
+
+```sh
+taskset -c 0,1 node tools/profile-scan.mjs tests/drill.mp4 red eco
+taskset -c 0,1 node tools/profile-scan.mjs /path/to/local.mov yellow eco
+```
+
+The profiler measures the file preview separately from analysis. It samples Linux proportional set size (PSS) across Chromium processes every half second, including the browser and renderer. Short memory peaks can fall between samples. CPU seconds come from Chromium process counters. A reading of 100% means one fully occupied logical CPU. The GPU process also runs CPU code. Its CPU counter cannot measure GPU utilization. The cloud machine used software rendering (SwiftShader).
+
+Measured on a shared Linux worker, using the production website in a fresh Chromium window restricted to two logical CPUs, with the CPU filter and a separate browser test running. Peak PSS includes the preview. The analysis columns start with the scan button and include the time spent pacing work.
+
+| Recording | Preview time | Analysis time | Analysis CPU seconds | Average share of one CPU during analysis | Peak browser PSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 11.27 s MOV, 1080p60, yellow | 18.65 s | 51.98 s | 39.35 s | 76% | 879 MiB |
+| 42 s MP4, 540p30, red | 5.38 s | 88.99 s | 42.05 s | 47% | 876 MiB |
+
+These are individual measurements under load. They do not establish a speedup or a hard resource limit. The preview can briefly use more than one CPU. Browser decoding, rendering and the cost of the detector vary by hardware and recording. No hardware GPU or concurrent game was available for a frame rate comparison.
 
 ### Reference sources
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { replayFrame } from '../src/replayStudio'
+import { adjacentFrame, replayFrame } from '../src/replayStudio'
 import { estimateHead, stepTime } from '../src/trace'
 import type { AimEvent } from '../src/types'
 
@@ -107,4 +107,46 @@ test('intervening outline evidence distinguishes a brief detection gap from a di
   trace[2].outlineVisible = true
   trace[2].x += 0.4
   assert.equal(estimateHead(event, 9.98), undefined)
+})
+
+test('a decelerating head follows the measured slowdown without overshoot or transfer leakage', () => {
+  const trace: AimEvent['trace'] = [0.32, 0.41, 0.47, 0.49].map((x, i) => ({
+    time: i * 0.04,
+    x,
+    y: 0.5,
+    radius: 0.009,
+  }))
+  const event = { ...sample, trace }
+  const mid = estimateHead(event, 0.06)!
+  assert.ok(mid.x > 0.44 && mid.x < 0.47)
+  assert.equal(mid.y, 0.5)
+  assert.equal(estimateHead(event, 0.06, 0.079), undefined)
+  assert.ok(Math.abs(estimateHead(event, 0.06, 0.08)!.x - 0.44) < 1e-9)
+  trace[3].outlineVisible = false
+  assert.ok(Math.abs(estimateHead(event, 0.06)!.x - 0.44) < 1e-9)
+})
+
+test('a reversal never carries an estimated ring beyond the measured turn', () => {
+  const trace = [0.5, 0.45, 0.46, 0.38].map((x, i) => ({ time: i * 0.04, x, y: 0.5, radius: 0.009 }))
+  for (let ms = 40; ms <= 80; ms++) {
+    const head = estimateHead({ ...sample, trace }, ms / 1000)!
+    assert.ok(head.x >= 0.45 && head.x <= 0.46)
+  }
+})
+
+test('stepping back reaches the start of a longer manually marked flick', () => {
+  const event = { ...sample, added: true, trace: [{ ...sample.trace![0], time: 9.1 }, sample.trace![1]] }
+  assert.equal(stepTime(event, 10, -1), 9.1)
+  assert.equal(stepTime(event, 9.1, -1), undefined)
+})
+
+test('frame steps use local timestamps, preserve skipped frames and stop at both edges', () => {
+  const session = { sourceFps: 30, duration: 1 }
+  const trace = [0.5, 0.528, 0.59].map((time) => ({ ...sample.trace![0], time }))
+  const event = { ...sample, trace }
+  assert.equal(adjacentFrame(0.5, 1, session, event), 0.528)
+  assert.equal(adjacentFrame(0.528, -1, session, event), 0.5)
+  assert.equal(adjacentFrame(0.528, 1, session, event), 0.528 + 1 / 30)
+  assert.equal(adjacentFrame(0, -1, session, event), undefined)
+  assert.equal(adjacentFrame(0.97, 1, session, event), undefined)
 })

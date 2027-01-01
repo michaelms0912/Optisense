@@ -47,6 +47,7 @@ const AccountDialog = hasAccounts
 
 const pages = ['Overview', 'Replays', 'Optimizer', 'Practice', 'Progress', 'History'] as const
 const replayPages = ['Replays', 'Duels', 'Library'] as const
+type ReplayEntry = 'review' | 'spray' | 'mistakes'
 type Page = (typeof pages)[number] | (typeof replayPages)[number]
 type Dialog = 'tools' | 'guide' | 'setup' | 'import' | 'run' | 'repeat' | 'edit' | 'delete' | 'account'
 
@@ -117,7 +118,7 @@ function App() {
   const [dialog, show] = useState<Dialog>()
   const [opened, open] = useState<string>()
   const [demo, setDemo] = useState<Session>()
-  const [entry, setEntry] = useState<'review' | 'spray'>()
+  const [entry, setEntry] = useState<ReplayEntry>()
   const [selection, select] = useState<AimEvent>()
   const [pending, ask] = useState<Session>()
   const [notice, setNotice] = useState<{ text: string; good?: boolean }>()
@@ -182,7 +183,7 @@ function App() {
     return () => document.removeEventListener('keydown', help)
   }, [scanning, dialog, ready, library.loading])
   const close = () => show(undefined)
-  function navigate(p: Page, entry?: 'review' | 'spray') {
+  function navigate(p: Page, entry?: ReplayEntry) {
     setEntry(entry)
     setHome(false)
     go(p)
@@ -601,9 +602,9 @@ function App() {
                 session={s}
                 open={() => navigate('Optimizer')}
                 duels={(spray) => navigate('Duels', spray ? 'spray' : undefined)}
-                replay={(e) => {
+                replay={(e, mistakes) => {
                   select(e)
-                  navigate('Replays')
+                  navigate('Replays', mistakes ? 'mistakes' : undefined)
                 }}
               />
             )}
@@ -693,6 +694,7 @@ function App() {
               <Replays
                 key={s.id}
                 startReview={entry === 'review'}
+                startMistakes={entry === 'mistakes'}
                 session={raw}
                 revise={revise}
                 initial={selection ?? s.events[0] ?? raw.events[0]}

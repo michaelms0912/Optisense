@@ -4,13 +4,15 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Outlines } from '../../src/vision.ts'
 
-const [cache, comparison] = process.argv.slice(2)
+const available = process.argv.includes('--available')
+const [cache, comparison] = process.argv.slice(2).filter((arg) => arg !== '--available')
 const Detector = comparison ? (await import(pathToFileURL(resolve(comparison)))).Outlines : Outlines
 const demos = readFileSync(new URL('./abilities.tsv', import.meta.url), 'utf8')
   .trim()
   .split('\n')
   .slice(1)
   .map((line) => line.split('\t')[0])
+  .filter((clip) => !available || !clip.startsWith('hush/'))
 const files = [...Array.from({ length: 140 }, (_, i) => 'fps/' + i), ...demos]
 const frames = files.map((file) => {
   const frame = new Uint8ClampedArray(readFileSync(join(cache, file + '.rgba')))

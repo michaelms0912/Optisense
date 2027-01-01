@@ -169,10 +169,16 @@ const preview = (file: File, time?: number) =>
         : [origin + Math.max(0, Math.min(time, duration - 0.000001))]
     const frames = new Map<number, PreviewFrame>()
     const started = performance.now()
-    // Cover the whole recording once before filling in between. Files with few
-    // keyframes are slow to seek, so a partial preview should still be spread out.
-    scan: for (const pass of time === undefined ? [0, 1] : [0]) {
-      for await (const sample of sink.samplesAtTimestamps(times.filter((_, i) => i % 2 === pass))) {
+    // Adjacent samples in short clips often share one keyframe. Request them
+    // in presentation order so the decoder can reuse its reference frames.
+    // Keep the interleaved passes on long recordings, where a time-limited
+    // preview must still cover the end of the match.
+    const passes =
+      duration <= FRAMES || time !== undefined
+        ? [times]
+        : [times.filter((_, i) => i % 2 === 0), times.filter((_, i) => i % 2 === 1)]
+    scan: for (const pass of passes) {
+      for await (const sample of sink.samplesAtTimestamps(pass)) {
         try {
           if (sample) {
             const time = sample.timestamp - origin
@@ -263,6 +269,7 @@ const decode = ({
       let gaps = 0
       let fastIntervals = 0
       let lastProgress = 0
+      let nextTrim = 5
       let lastYield = performance.now()
       let lastTime = 0
       // Inter-frame codecs still need their reference frames decoded. Skip the
@@ -314,6 +321,10 @@ const decode = ({
                 outlineFrames++
                 firstOutlineTime ??= time
               }
+            }
+            if (time >= nextTrim) {
+              analyzer.pruneEncounters(shots.confirmed)
+              nextTrim = time + 5
             }
             lastBin = bin
             frames++

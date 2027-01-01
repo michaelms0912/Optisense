@@ -227,7 +227,14 @@ export function Setup({
   const [personal, personalize] = useState(true)
   const [remaining, estimate] = useState<number>()
   const file = files[0] as File | undefined
-  const [color, setColor] = useState(initial.color)
+  // Preview suggestions belong to one file only. A choice in the form (even
+  // before the preview finishes) always takes precedence.
+  const [chosenColor, setColor] = useState<Color>()
+  const [outline, setOutline] = useState<{ file: File; color?: Color }>()
+  const checkOutline = importing && !editing && !note && files.length === 1 && !chosenColor
+  const pendingOutline = checkOutline && outline?.file !== file
+  const suggested = checkOutline && outline?.file === file ? outline?.color : undefined
+  const color = chosenColor ?? suggested ?? initial.color
   const [areas, setAreas] = useState(initial.ignore ?? [])
   const [checked, setChecked] = useState<{ file: File; id?: string }>()
   const [fileError, setFileError] = useState('')
@@ -279,13 +286,18 @@ export function Setup({
   }
   useEffect(() => () => cancel(true), [])
   // Follow defaults saved in Settings while this form is open.
-  const shownKey = useRef(settingsKey)
+  const shown = useRef({ key: settingsKey, initial })
   useEffect(() => {
-    if (shownKey.current === settingsKey) return
-    shownKey.current = settingsKey
-    setColor(initial.color)
-    setQuality(initial.quality)
-    setAreas(initial.ignore ?? [])
+    if (shown.current.key === settingsKey) return
+    const previous = shown.current.initial
+    shown.current = { key: settingsKey, initial }
+    // A saved default is not an explicit choice for this clip. A DPI edit
+    // must leave both the detected color and any manual override intact.
+    const newMask = !sameAreas(previous.ignore, initial.ignore)
+    if (previous.color !== initial.color) setColor(undefined)
+    if (previous.color !== initial.color || newMask) setOutline(undefined)
+    if (previous.quality !== initial.quality) setQuality(initial.quality)
+    if (newMask) setAreas(initial.ignore ?? [])
     setAim(reach(initial))
   }, [settingsKey])
   // Keep the initial import visible through its queue report, even once the
@@ -338,6 +350,7 @@ export function Setup({
       setDetails([])
     }
     setFiles(chosen)
+    setOutline(undefined)
     setChecked(undefined)
     setMiss(undefined)
     warn('')
@@ -451,7 +464,7 @@ export function Setup({
   }
 
   async function submit(form: HTMLFormElement) {
-    if (active || saving || problem || duplicate) return
+    if (active || saving || problem || duplicate || pendingOutline) return
     if (fileError && (!editing || rescan)) {
       picker.current?.focus()
       return
@@ -510,12 +523,12 @@ export function Setup({
       return
     }
     if (!file) {
-      picker.current?.focus()
-      return setFileError(
-        editing
-          ? 'Choose the original recording to run analysis again.'
-          : 'Choose a finished recording first.',
-      )
+      if (editing) {
+        picker.current?.focus()
+        return setFileError('Choose the original recording to run analysis again.')
+      }
+      picker.current?.click()
+      return
     }
     stopped.current = false
     const total = files.length
@@ -763,6 +776,8 @@ export function Setup({
                   file={file}
                   initialTime={miss?.firstOutlineTime}
                   color={color}
+                  checkOutline={pendingOutline ? setOutline : undefined}
+                  previousColor={suggested ? initial.color : undefined}
                   setColor={(value) => {
                     setMiss(undefined)
                     setColor(value)
@@ -809,7 +824,8 @@ export function Setup({
           {inline && <h3>Recording settings</h3>}
           {importing && !editing && !note && (
             <p className="defaultsNote">
-              Match these to your game. Only clips included in the optimizer update your defaults.
+              Match your in-game settings. Optisense remembers them after a successful scan unless you
+              choose review only.
             </p>
           )}
           {/* Refresh defaults after Settings saves without losing the selected video. */}
@@ -993,7 +1009,8 @@ export function Setup({
           <button
             className="btn primary wide"
             type="submit"
-            disabled={saving || !!problem || (!!fileError && (!editing || rescan))}
+            aria-busy={pendingOutline || saving}
+            disabled={saving || pendingOutline || !!problem || (!!fileError && (!editing || rescan))}
           >
             {saving ? 'Saving…' : submitLabel}
           </button>

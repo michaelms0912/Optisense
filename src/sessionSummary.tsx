@@ -10,7 +10,9 @@ type Action = ReturnType<typeof nextStep>['action']
 export function SessionBrief({
   step,
   act,
+  mistakes,
 }: {
+  mistakes?: () => void
   step: ReturnType<typeof nextStep>
   act: (action: Action) => void
 }) {
@@ -21,10 +23,17 @@ export function SessionBrief({
         <h2>{title}</h2>
         <p>{detail}</p>
       </div>
-      <button className="btn primary" onClick={() => act(action)}>
-        {button}
-        <span aria-hidden>→</span>
-      </button>
+      <div className="stepActions">
+        <button className="btn primary" onClick={() => act(action)}>
+          {button}
+          <span aria-hidden>→</span>
+        </button>
+        {mistakes && (
+          <button className="link" onClick={mistakes}>
+            Review mistakes
+          </button>
+        )}
+      </div>
       {progress !== undefined && (
         <div aria-hidden className="stepMeter">
           <i style={{ width: progress * 100 + '%' }} />

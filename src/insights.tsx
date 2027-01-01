@@ -372,7 +372,7 @@ export function Curve({
           <div className="labMovement">
             <h3>
               Movement-adjusted comparison{' '}
-              <Hint text="Both settings receive the same mix of movement types or starting distances. Each group needs at least four flicks in each of two runs at both settings. Shared groups must cover 60% of the flicks in full runs at each setting." />
+              <Hint text="Both settings receive the same mix of tagged movements, starting distances or horizontal and vertical flicks. Each group needs at least four flicks in each of two runs at both settings. Shared groups must cover 60% of the flicks in full runs at each setting." />
             </h3>
             {current && other && movement?.scores ? (
               <>
@@ -415,7 +415,7 @@ export function Curve({
               <p>
                 {movement
                   ? `Too few matching ${movement.basis}. Repeat the same drill on both settings.`
-                  : 'Repeat two settings with comparable target distances or tag your movements in Duels to see whether the lead holds.'}
+                  : 'Repeat two settings with similar flick directions and distances, or tag your movements in Duels to see whether the lead holds.'}
               </p>
             )}
           </div>

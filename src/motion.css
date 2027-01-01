@@ -74,7 +74,7 @@
     transform: rotate(9deg);
   }
   .topbar nav button[aria-current]::after {
-    animation: arriveTab 0.35s var(--settle);
+    animation: arriveTab 0.22s var(--settle);
   }
   dialog[open] {
     animation: sheetIn 0.3s var(--settle);
@@ -87,33 +87,33 @@
     animation: appear 0.4s ease-out;
   }
   :is(.trend, .metrics, .distances, .heat, .advice, .distribution, .recordLine)[data-entered='true'] {
-    animation: arrive 0.44s var(--settle);
+    animation: arrive 0.28s var(--settle);
   }
   [data-entered='true']:focus-within {
     animation-duration: 0s;
   }
   .distribution[data-entered='true'] .reading {
-    animation: arrive 0.56s var(--settle) backwards;
+    animation: arrive 0.3s var(--settle) backwards;
   }
   .distribution[data-entered='true'] .reading:nth-child(2) {
-    animation-delay: 0.055s;
+    animation-delay: 0.03s;
   }
   .distribution[data-entered='true'] .reading:nth-child(3) {
-    animation-delay: 0.11s;
+    animation-delay: 0.06s;
   }
   .distribution[data-entered='true'] .reading:nth-child(4) {
-    animation-delay: 0.165s;
+    animation-delay: 0.09s;
   }
   [data-entered='true'] :is(.balance, .track i, .skillList i),
   .skillList[data-entered='true'] i {
     transform-origin: left;
-    animation: measureScroll 0.82s 0.1s var(--settle) backwards;
+    animation: measureScroll 0.46s 0.06s var(--settle) backwards;
   }
   [data-entered='true'] :is(.graph svg, .curvePlot svg) {
-    animation: plotDraw 1.1s 0.12s var(--settle) backwards;
+    animation: plotDraw 0.55s 0.06s var(--settle) backwards;
   }
   [data-entered='true'] .plot > svg {
-    animation: mapIn 0.8s var(--settle);
+    animation: mapIn 0.38s var(--settle);
   }
 }
 @keyframes measureScroll {

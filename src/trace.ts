@@ -41,10 +41,38 @@ export function sameTarget(a: HeadSample, b: HeadSample) {
   )
 }
 
+// Monotone cubic interpolation (weighted harmonic slopes). Fast flicks
+// slow down near the landing. Use that timing only when both neighbouring
+// intervals are trustworthy. At a reversal the tangent must be horizontal.
+function tangent(a: number, b: number, left: number, right: number) {
+  if (a * b <= 0) return 0
+  const w1 = 2 * right + left
+  const w2 = right + 2 * left
+  return (w1 + w2) / (w1 / a + w2 / b)
+}
+
+function position(trace: HeadSample[], i: number, f: number, axis: 'x' | 'y', smooth: boolean) {
+  const a = trace[i - 1],
+    b = trace[i]
+  const delta = b[axis] - a[axis]
+  const linear = a[axis] + f * delta
+  if (!smooth || !delta) return linear
+  const p = trace[i - 2],
+    q = trace[i + 1]
+  const left = a.time - p.time,
+    dt = b.time - a.time,
+    right = q.time - b.time
+  const v = delta / dt
+  const start = tangent((a[axis] - p[axis]) / left, v, left, dt)
+  const end = tangent(v, (q[axis] - b[axis]) / right, dt, right)
+  return linear + f * (1 - f) * dt * ((1 - f) * (start - v) - f * (end - v))
+}
+
 /** Look up the head estimate for the *displayed* video frame. */
 export function estimateHead(
   event: ReviewTarget,
   time: number,
+  until = Infinity,
 ): (HeadSample & { interpolated: boolean }) | undefined {
   if (!Number.isFinite(time)) return
   const trace = event.trace
@@ -70,11 +98,18 @@ export function estimateHead(
     if (Math.abs(sample.time - time) <= SAME_FRAME) return { ...sample, interpolated: false }
     if (sample.time > time) {
       if (!prior || !continuousSegment(trace, i)) return
+      if (sample.time > until) return
       const f = (time - prior.time) / (sample.time - prior.time)
+      const smooth =
+        i >= 2 &&
+        i + 1 < trace.length &&
+        trace[i + 1].time <= until &&
+        continuousSegment(trace, i - 1) &&
+        continuousSegment(trace, i + 1)
       return {
         time,
-        x: prior.x + f * (sample.x - prior.x),
-        y: prior.y + f * (sample.y - prior.y),
+        x: position(trace, i, f, 'x', smooth),
+        y: position(trace, i, f, 'y', smooth),
         radius: prior.radius + f * (sample.radius - prior.radius),
         interpolated: true,
       }
@@ -87,7 +122,8 @@ export function estimateHead(
 export function stepTime(event: AimEvent, current: number, direction: 1 | -1): number | undefined {
   const trace = event.trace
   if (!trace || !Number.isFinite(current)) return
-  const start = event.time - 0.6 - EPSILON
+  const start =
+    Math.min(event.time - 0.6, event.added ? (trace[0]?.time ?? event.time) : event.time) - EPSILON
   const end = event.time + 0.45 + EPSILON
   for (let i = direction === 1 ? 0 : trace.length - 1; i >= 0 && i < trace.length; i += direction) {
     const t = trace[i].time

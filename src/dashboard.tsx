@@ -1,3 +1,4 @@
+import { mistakeReel } from './replayStudio'
 import { nextStep } from './sessionBrief'
 import { ScoreButton, SessionBrief } from './sessionSummary'
 import { Situations } from './player'
@@ -76,9 +77,8 @@ export function Advice({
                 </>
               ) : changing ? (
                 <>
-                  From {sens(session.sensitivity)}
+                  From {sens(session.sensitivity)}{' '}
                   <b>
-                    {' '}
                     · {r.adjustment > 0 ? '+' : ''}
                     {r.adjustment}%
                   </b>
@@ -250,7 +250,7 @@ export function Overview({
   uid?: string
   open: () => void
   duels: (spray?: boolean) => void
-  replay: (e: AimEvent) => void
+  replay: (e: AimEvent, mistakes?: boolean) => void
 }) {
   const { priority, lock, current, suggestion } = useAnalysis({
     session,
@@ -266,6 +266,7 @@ export function Overview({
     key,
     count: session.events.filter((e) => e.outcome === key).length,
   }))
+  const mistake = useMemo(() => mistakeReel(session)[0]?.event, [session])
   const step = useMemo(
     () =>
       nextStep({
@@ -293,6 +294,11 @@ export function Overview({
         />
         <SessionBrief
           step={step}
+          mistakes={
+            mistake && !pending && !session.demo && !session.reviewOnly
+              ? () => replay(mistake, true)
+              : undefined
+          }
           act={(action) =>
             ({
               review,
