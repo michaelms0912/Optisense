@@ -10,7 +10,7 @@
     "build:test": "tsc --noEmit && vite build --mode test",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",
-    "test:web": "node tests/web.mjs && node tests/newFeatures.mjs && node --import tsx tests/analysis.mjs && node tests/footage.mjs && node --import tsx tests/workbench.mjs && node --import tsx tests/sessionBrief.mjs && node --import tsx tests/sessionSearch.mjs && node --import tsx tests/reviewQueue.mjs && node --import tsx tests/spray.mjs && node tests/recordingQuality.mjs && node tests/replaySimulation.mjs && node --import tsx tests/highlights.mjs && node --import tsx tests/training.mjs && node --import tsx tests/player.mjs",
+    "test:web": "node tests/web.mjs && node tests/newFeatures.mjs && node --import tsx tests/analysis.mjs && node tests/footage.mjs && node --import tsx tests/workbench.mjs && node --import tsx tests/sessionBrief.mjs && node --import tsx tests/sessionSearch.mjs && node --import tsx tests/reviewQueue.mjs && node --import tsx tests/spray.mjs && node tests/recordingQuality.mjs && node tests/replaySimulation.mjs && node --import tsx tests/highlights.mjs && node --import tsx tests/training.mjs && node --import tsx tests/aimRound.mjs && node --import tsx tests/player.mjs",
     "test:benchmark": "node tests/benchmark.mjs",
     "test:accounts": "firebase emulators:exec --project demo-optisense --only auth,firestore \"node tests/accounts.mjs\""
   },

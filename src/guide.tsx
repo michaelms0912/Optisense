@@ -395,12 +395,29 @@ const topics = [
           Select two flicks to compare their first stops in slow motion. <b>Compare before and after</b>{' '}
           finds similar flicks at different sensitivities. Reattach the recordings after restarting.
         </p>
+        <h4>Flick practice</h4>
         <p>
-          <b>Practice</b> ranks drills from your included flicks. Select a skill to see the measurements
-          and open examples in Replays. Use the direction of repeated misses to pick a drill for your
-          next warm-up.
+          In <b>Practice</b>, choose a direction or keep all directions, then select{' '}
+          <b>Practice these flicks</b>. Click the center cross and then the target. Repeat ten times.
+          Each target uses a measured starting angle from the clip. Misses come first. If the clip has no
+          usable starts, open Replays and mark both ends of a flick.
+        </p>
+        <p>
+          Pick a rep to see where your click landed. <b>Review original</b> opens the recorded flick.{' '}
+          <b>Retry misses</b> repeats just the missed targets. <b>Repeat all</b> compares full rounds in
+          this window with the same input and field size. Click time runs from the center press to the
+          next press in the field.
+        </p>
+        <p>
+          The trainer scales distances for your screen and uses your regular pointer. Only your
+          recordings count toward sensitivity recommendations.
         </p>
         <h4>Timed warm-up</h4>
+        <p>
+          The routine looks for repeated issues in at least five tries per skill. Up to three earlier
+          clips with the same settings help choose which drills come first. Select a skill below the
+          timer to check the examples in Replays.
+        </p>
         <p>
           In Practice, choose 5, 10, 15 or 30 minutes. Start the timer or tick the first drill to set
           your baseline. Save the last fifth for a new recording. The warm-up check uses the first new
@@ -460,8 +477,8 @@ const topics = [
           consistency compares average scores across local recording days. One unusually poor run or
           frequent switches can prompt a repeat. The optimizer also checks whether a lead holds for
           comparable movements. Tag movements in Duels, or use footage with visible flick starts to
-          compare target distances. The optimizer also checks how often each setting faced horizontal
-          and vertical flicks.
+          compare target distances. The optimizer also checks how often each setting faced horizontal and
+          vertical flicks.
         </p>
         <p>
           Three nearby repeated settings can unlock estimates between them. Move the slider to

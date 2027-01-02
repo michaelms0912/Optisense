@@ -204,6 +204,11 @@ function App() {
     videos.current.set(session.id, file)
     refresh((n) => n + 1)
   }
+  function repeat(baseline: Session) {
+    ask(baseline)
+    show('repeat')
+  }
+  const retesting = dialog === 'repeat' && page === 'Practice'
   function edit(session: Session, source?: File) {
     // Always edit the latest complete record, including excluded flicks.
     const original = past.find((row) => row.id === session.id)
@@ -231,7 +236,7 @@ function App() {
     if (file) videos.current.set(session.id, file)
     setWelcome(false)
     select(undefined)
-    navigate(session.demo || !session.events.length ? 'Duels' : 'Overview')
+    navigate(session.demo || !session.events.length ? 'Duels' : retesting ? 'Practice' : 'Overview')
   }
   async function keep(session: Session, file: File) {
     await library.put([session], { insertOnly: true }).catch((error) => {
@@ -329,7 +334,7 @@ function App() {
         setDemo(undefined)
         open(session.id)
         select(undefined)
-        navigate(session.events.length ? 'Overview' : 'Duels')
+        navigate(session.events.length ? (retesting ? 'Practice' : 'Overview') : 'Duels')
       }
     },
     close,
@@ -595,7 +600,7 @@ function App() {
                 trial={trial}
                 pending={pendingFlicks.length}
                 review={reviewPending}
-                repeat={() => show('repeat')}
+                repeat={() => repeat(raw)}
                 nextRun={() => show('run')}
                 practice={() => navigate('Practice')}
                 uid={uid}
@@ -669,8 +674,8 @@ function App() {
             {page === 'Practice' && (
               <Practice
                 uid={uid}
-                repeat={() => show('repeat')}
-                history={list}
+                repeat={repeat}
+                history={s.demo ? list : past}
                 key={s.id}
                 session={s}
                 replay={(event) => {
@@ -733,7 +738,7 @@ function App() {
           edit={edit}
           initial={
             (dialog === 'run' && run?.settings) ||
-            (dialog === 'repeat' && raw && cleanSettings(raw)) ||
+            (dialog === 'repeat' && pending && cleanSettings(pending)) ||
             settings
           }
           note={
@@ -741,7 +746,7 @@ function App() {
               ? run?.note
               : dialog === 'repeat'
                 ? 'Using the setup from ' +
-                  raw?.name +
+                  pending?.name +
                   '. Check it against the new recording. Warm-up and clip details start blank.'
                 : undefined
           }

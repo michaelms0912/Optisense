@@ -151,8 +151,8 @@ export function WarmupRoutine({ drills, storage, trackable, replacesComparison, 
       </div>
       <p>
         {drills.length
-          ? 'Based on your lowest scores across at least five attempts per skill.'
-          : 'Use this general drill until a skill scores below 100% over at least five attempts.'}{' '}
+          ? 'Drills target repeated issues across at least five tries per skill.'
+          : 'No repeated issue stands out yet. Start with an easy pace.'}{' '}
         {trackable && !started
           ? replacesComparison
             ? 'Starting this routine replaces your saved comparison.'

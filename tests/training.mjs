@@ -112,6 +112,18 @@ try {
   await click('Close')
   await click('Dashboard')
   await click('History')
+  // A rejected retest still offers the baseline setup when another clip is open.
+  await restore([
+    session(7, { date: await page.evaluate(() => Date.now()), dpi: 1600, sensitivity: 0.4 }),
+  ])
+  await click('Practice')
+  await page.getByText(/7.mp4.+different settings.+800 DPI/).waitFor()
+  await click('Import retest')
+  await page.getByText(/Using the setup from 2.mp4/).waitFor()
+  assert.equal(await page.locator('[name=dpi]').inputValue(), '800')
+  assert.equal(Number(await page.locator('[name=sensitivity]').inputValue()), 0.32)
+  await click('Close')
+  await click('History')
   await restore([
     session(6, {
       date: start - 140000,
@@ -125,6 +137,7 @@ try {
   await click('Practice')
   const results = page.getByRole('table', { name: 'Warm-up results' })
   await results.waitFor()
+  await page.getByText(/Tracking scored higher/).waitFor()
   assert.match(await results.innerText(), /\+25 pp/)
   await checkLayout('main')
   // The session picker keeps the player in Practice. A one-flick warm-up
