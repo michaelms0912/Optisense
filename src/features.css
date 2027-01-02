@@ -21,7 +21,7 @@ dialog:has(.aimTools) .dialogContent {
   bottom: 12px;
   top: auto;
   text-transform: capitalize;
-  border-left: 2px solid #b7f769;
+  border-left: 2px solid var(--lime);
 }
 .screen .certainty.medium {
   border-color: #eac06c;
@@ -136,7 +136,7 @@ dialog:has(.aimTools) .dialogContent {
   .topbar.front .utility {
     gap: 12px;
   }
-  .topbar.front .utility button {
+  .topbar.front .utility > button {
     font-size: 12px;
   }
   .detectionReview {
@@ -151,20 +151,28 @@ dialog:has(.aimTools) .dialogContent {
     bottom: 5px;
   }
 }
-@media (max-width: 420px) {
-  .topbar .utility {
-    flex-wrap: wrap;
-    justify-content: flex-end;
+/* Give session and account actions room to stay on the same row as the menu. */
+@media (max-width: 500px) {
+  .topbar:has(.utility .lime):has(.accountButton) .brand span {
+    display: none;
   }
-  .topbar.front .utility {
-    height: auto;
+}
+@media (max-width: 420px) {
+  .topbar:has(.utility :is(.lime, .accountButton)) .brand span {
+    display: none;
   }
   .topbar:not(.front) .utility {
     gap: 9px;
     height: auto;
     min-height: 32px;
   }
-  .topbar:not(.front) .utility button {
+  .topbar:not(.front) .utility > button {
     font-size: 11px;
+  }
+  .topbar .utility:has(.lime):has(.accountButton) {
+    gap: 6px;
+  }
+  .topbar .accountButton {
+    gap: 3px;
   }
 }

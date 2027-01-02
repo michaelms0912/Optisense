@@ -492,7 +492,7 @@ dialog[open]:has(.aimRound) {
   padding: 10px 0;
   text-align: center;
   font-size: 13px;
-  background: #242426;
+  background: var(--surface);
   border: 1px solid transparent;
 }
 .aimPicks button[aria-pressed='true'] {
@@ -500,7 +500,7 @@ dialog[open]:has(.aimRound) {
   background: var(--base);
 }
 .aimPicks button:hover {
-  background: #303032;
+  background: #ffffff1a;
 }
 .aimPicks span {
   display: block;

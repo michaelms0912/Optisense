@@ -1,6 +1,6 @@
 .footage {
   border-top: 1px solid #ffffff21;
-  background: #0c0d0f;
+  background: color-mix(in srgb, var(--base), white 2%);
 }
 .footageLayout {
   display: grid;

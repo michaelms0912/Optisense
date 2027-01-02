@@ -2,7 +2,6 @@
 :root {
   --page-width: min(86%, 1200px);
   --top-height: 68px;
-  --base: #080809;
   --settle: cubic-bezier(0.33, 1, 0.68, 1);
 }
 html {
@@ -13,8 +12,8 @@ html {
   top: 0;
   z-index: 12;
   color: #f6f6f8;
-  background: rgb(8 8 9 / 0.88);
-  backdrop-filter: saturate(150%) blur(18px);
+  background: color-mix(in srgb, var(--base) 92%, transparent);
+  backdrop-filter: blur(18px);
   border-color: #ffffff20;
   font-size: 14px;
 }
@@ -25,10 +24,6 @@ html {
   min-height: 0;
   padding: 0 calc((100% - var(--page-width)) / 2);
   gap: 18px;
-  background: rgb(0 0 0 / 0.83);
-}
-body:has(.startPage) {
-  background: black;
 }
 .topbar .brand {
   gap: 10px;
@@ -48,7 +43,7 @@ body:has(.startPage) {
   display: none;
 }
 .topbar nav button,
-.topbar .utility button {
+.topbar .utility > button {
   font-weight: 470;
   font-size: 13.5px;
   letter-spacing: -0.015em;
@@ -79,7 +74,7 @@ body:has(.startPage) {
 }
 .topbar .utility {
   align-items: center;
-  gap: 24px;
+  gap: clamp(14px, 1.5vw, 24px);
 }
 .openSettings {
   display: inline-flex;
@@ -93,7 +88,7 @@ main.startPage {
   width: 100%;
   padding: 0;
   display: block;
-  background: #000;
+  background: var(--base);
 }
 .startPage .notice {
   width: var(--page-width);
@@ -122,7 +117,7 @@ main.startPage {
   display: grid;
   grid-template-columns: 42% 58%;
   align-items: center;
-  padding-block: clamp(78px, 10svh, 148px);
+  padding-block: clamp(60px, 8svh, 126px);
 }
 .openingCopy {
   position: relative;
@@ -133,9 +128,9 @@ main.startPage {
   white-space: nowrap;
   color: #fafafa;
   font:
-    605 min(6.88vw, 95px)/0.98 Public,
+    550 min(6.6vw, 92px)/0.99 Public,
     sans-serif;
-  letter-spacing: -0.059em;
+  letter-spacing: -0.065em;
 }
 .openingCopy h1 > span {
   display: block;
@@ -152,12 +147,12 @@ main.startPage {
   font-weight: inherit;
 }
 .openingCopy p {
-  max-width: 32ch;
+  max-width: 34ch;
   margin: clamp(24px, 3.4svh, 38px) 0 0;
-  font-size: clamp(17px, 1.4vw, 20px);
+  font-size: clamp(17px, 1.34vw, 19px);
   line-height: 1.5;
   letter-spacing: -0.025em;
-  color: #b2b2b8;
+  color: var(--hint);
   text-wrap: pretty;
 }
 .startActions,
@@ -224,7 +219,7 @@ main.startPage {
   width: 112%;
   margin-left: -4%;
   position: relative;
-  padding: 50px 0 0;
+  padding: 40px 0 0;
   isolation: isolate;
 }
 .mouseSetup {
@@ -290,12 +285,12 @@ main.startPage {
 .measure {
   display: block;
   width: 86%;
-  margin: 24px auto 0;
+  margin: 14px auto 0;
   padding: 12px 0;
   font:
     500 12px Plex,
     monospace;
-  color: #85858d;
+  color: var(--sub);
 }
 .graduations {
   display: block;
@@ -309,7 +304,7 @@ main.startPage {
 }
 .graduations path {
   vector-effect: non-scaling-stroke;
-  stroke: #55555a;
+  stroke: #ffffff52;
 }
 .graduations path:nth-child(5n + 1) {
   stroke: #999;
@@ -354,8 +349,46 @@ main.startPage {
 .measure:hover .measureLegend [aria-live] {
   color: var(--lime);
 }
+.measureHint {
+  display: block;
+  text-align: center;
+  font:
+    400 12px/1.5 Public,
+    sans-serif;
+  color: var(--sub);
+  margin-top: 13px;
+}
+.measureHint span {
+  margin-inline: 3px;
+}
+.measureHint b {
+  color: var(--hint);
+  font-weight: 500;
+}
+.measure:is(:hover, :focus-visible) .measureHint b {
+  color: var(--lime);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.quickExample {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+  color: #ececef;
+}
+.quickExample svg {
+  width: 14px;
+  color: var(--lime);
+}
+.quickExample:hover,
+.recordHelp:hover {
+  color: var(--lime);
+}
 .heroFoot {
-  padding-block: 18px 24px;
+  padding-block: 22px 26px;
   border-top: 1px solid #ffffff27;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -363,14 +396,15 @@ main.startPage {
   gap: 12px;
 }
 .privateNote {
-  justify-self: start;
+  justify-content: flex-start;
+  margin-top: 20px;
   font-size: 13px;
   gap: 8px;
-  color: #95959d;
+  color: var(--sub);
   letter-spacing: -0.013em;
 }
 .heroFoot .jump {
-  justify-self: end;
+  justify-self: center;
   gap: 12px;
   min-height: 44px;
   font-size: 13px;
@@ -380,10 +414,10 @@ main.startPage {
   color: white;
 }
 .heroFoot .jump svg {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid #ffffff36;
   transform: rotate(90deg);
 }
@@ -419,7 +453,7 @@ main.startPage {
 }
 .sessionSetup .drop {
   padding: clamp(52px, 5.6vw, 83px) 20px;
-  background: #0c0e0f;
+  background: var(--card);
   border-color: #575b60;
   border-radius: 0;
   font-size: 16px;
@@ -464,7 +498,7 @@ main.startPage {
 }
 .landing input,
 .landing select {
-  background-color: #101112;
+  background-color: var(--card);
   border-color: #37393b;
 }
 .landing input[type='checkbox'] {
@@ -508,7 +542,7 @@ main.startPage {
   font-size: 14px;
   font-weight: 520;
   height: 40px;
-  background: #151719;
+  background: var(--surface);
   border: 1px solid #37393b;
   cursor: pointer;
 }
@@ -548,7 +582,7 @@ main.startPage {
 .queue select {
   padding: 5px 7px;
   border: 1px solid #414346;
-  background-color: #141617;
+  background-color: var(--surface);
   min-height: 34px;
 }
 
@@ -623,7 +657,7 @@ main.startPage {
     gap: 16px;
   }
   .topbar nav button,
-  .topbar .utility button {
+  .topbar .utility > button {
     font-size: 13px;
   }
   .front .utility:has(.lime) .openSettings span {
@@ -646,7 +680,8 @@ main.startPage {
     margin: 22px auto 0;
     max-width: 36ch;
   }
-  .startActions {
+  .startActions,
+  .privateNote {
     justify-content: center;
   }
   .productStage {
@@ -756,17 +791,17 @@ main.startPage {
     gap: 6px;
     padding-block: 10px 16px;
   }
-  .heroFoot .accentChoices {
-    grid-column: 1/-1;
-    grid-row: 1;
-    justify-self: center;
-  }
-  .heroFoot .jump span {
+  .heroFoot .jump {
     display: none;
   }
-  .heroFoot .jump svg {
-    width: 36px;
-    height: 36px;
+  .heroFoot .quickExample,
+  .heroFoot .recordHelp {
+    font-size: 13px;
+    text-wrap: balance;
+    text-align: left;
+  }
+  .heroFoot .quickExample {
+    text-align: right;
   }
   .privateNote {
     font-size: 13px;
@@ -882,7 +917,7 @@ main.startPage {
 
 .recordHelp,
 .resumeSession {
-  margin-top: 20px;
+  justify-self: start;
   font-size: 14px;
   line-height: 1.5;
   color: var(--hint);
@@ -942,6 +977,6 @@ main.startPage {
   font-size: clamp(22px, 3vw, 38px);
   letter-spacing: -0.035em;
   color: white;
-  background: #080809e6;
+  background: color-mix(in srgb, var(--base) 92%, transparent);
   border: 2px dashed var(--lime);
 }

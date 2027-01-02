@@ -33,7 +33,8 @@
   .graduations {
     animation: plotDraw 0.95s 0.3s var(--settle) both;
   }
-  .measureLegend {
+  .measureLegend,
+  .measureHint {
     animation: appear 0.55s 0.55s both;
   }
   .openingCopy p {
@@ -64,8 +65,11 @@
   .heroFoot button svg {
     transition: translate 0.32s var(--settle);
   }
-  .heroFoot button:hover svg {
+  .heroFoot .jump:hover svg {
     translate: 0 3px;
+  }
+  .heroFoot .quickExample:hover svg {
+    translate: 3px 0;
   }
   .topbar .brand img {
     transition: transform 0.45s var(--settle);
@@ -127,12 +131,10 @@
 @keyframes productIn {
   from {
     opacity: 0;
-    clip-path: inset(0 0 0 100%);
     transform: translateX(5%) scale(1.12);
   }
   to {
     opacity: 1;
-    clip-path: inset(0);
     transform: none;
   }
 }

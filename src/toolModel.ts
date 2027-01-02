@@ -25,24 +25,47 @@ export const accents = {
   Ice: '#85dafa',
   Peach: '#ffab8f',
   Gold: '#ffd475',
+  Rose: '#fba6c0',
   White: '#f4f5f7',
 }
-export type Accent = keyof typeof accents | `#${string}`
-const customAccent = (s: string): s is `#${string}` => /^#[0-9a-f]{6}$/i.test(s)
-
-// Retain the selected hue, adding only enough white for small labels and the
-// black type on accent buttons to remain readable against the dark workspace.
-export function accentColor(accent: Accent) {
-  if (!customAccent(accent)) return accents[accent]
-  const rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16))
-  for (let k = 0; k <= 100; k++) {
-    const color = rgb.map((v) => Math.round(v + ((255 - v) * k) / 100))
-    const [r, g, b] = color.map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4))
-    if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 0.4)
-      return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
-  }
-  return accents.White
+export const backgrounds = {
+  Carbon: '#09090b',
+  Graphite: '#212124',
+  Slate: '#182334',
+  Midnight: '#10142e',
+  Pine: '#0d261f',
+  Aubergine: '#251728',
 }
+export type Accent = keyof typeof accents | `#${string}`
+export type Background = keyof typeof backgrounds | `#${string}`
+const customColor = (s: string): s is `#${string}` => /^#[0-9a-f]{6}$/i.test(s)
+
+// Mix toward black or white just until the actual 8-bit color meets the
+// luminance limit. The picker and saved preference retain the original hue.
+function adjustColor(hex: string, toward: 0 | 255, limit: number) {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  for (let k = 0; k <= 100; k++) {
+    const color = rgb.map((v) => Math.round(v + ((toward - v) * k) / 100))
+    const [r, g, b] = color.map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if (toward === 0 ? luminance <= limit : luminance >= limit) {
+      if (k === 0) return hex
+      return '#' + color.map((v) => v.toString(16).padStart(2, '0')).join('')
+    }
+  }
+  return toward === 0 ? backgrounds.Carbon : accents.White
+}
+
+export function accentColor(accent: Accent) {
+  return customColor(accent) ? adjustColor(accent.toLowerCase(), 255, 0.4) : accents[accent]
+}
+
+// Leave headroom for raised surfaces tinted with up to 8% white so muted
+// labels (#a0a0a7) retain at least 4.5:1 contrast there as well.
+export function backgroundColor(background: Background) {
+  return customColor(background) ? adjustColor(background, 0, 0.018) : backgrounds[background]
+}
+
 export const standardSight = {
   enabled: false,
   color: '#ffffff',
@@ -55,17 +78,21 @@ export const standardSight = {
 export type Sight = typeof standardSight
 
 /** Validate browser preferences independently of session history. */
-export function readAppearance(raw: string | null): { accent: Accent; sight: Sight } {
-  const defaults = { accent: 'Lime' as const, sight: standardSight }
+export function readAppearance(raw: string | null): {
+  accent: Accent
+  background: Background
+  sight: Sight
+} {
+  const defaults = { accent: 'Lime' as const, background: 'Carbon' as const, sight: standardSight }
   if (!raw) return defaults
   try {
-    const { accent, sight } = JSON.parse(raw)
+    const { accent, background, sight } = JSON.parse(raw)
     const inRange = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max
     const validSight =
       sight &&
       typeof sight.enabled === 'boolean' &&
       typeof sight.color === 'string' &&
-      /^#[0-9a-f]{6}$/i.test(sight.color) &&
+      customColor(sight.color) &&
       inRange(sight.length, 1, 16) &&
       inRange(sight.gap, 0, 10) &&
       inRange(sight.thickness, 1, 5) &&
@@ -73,9 +100,14 @@ export function readAppearance(raw: string | null): { accent: Accent; sight: Sig
       typeof sight.outline === 'boolean'
     return {
       accent:
-        typeof accent === 'string' && (Object.hasOwn(accents, accent) || customAccent(accent))
+        typeof accent === 'string' && (Object.hasOwn(accents, accent) || customColor(accent))
           ? (accent as Accent)
-          : 'Lime',
+          : defaults.accent,
+      background:
+        typeof background === 'string' &&
+        (Object.hasOwn(backgrounds, background) || customColor(background))
+          ? (background as Background)
+          : defaults.background,
       sight: validSight ? sight : standardSight,
     }
   } catch {

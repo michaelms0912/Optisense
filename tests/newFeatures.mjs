@@ -96,13 +96,15 @@ try {
     }, png.toString('base64'))
   }
   const { shell } = await lightSamples()
-  for (const name of ['Ice', 'Gold', 'White', 'Lime', 'Peach']) {
+  for (const name of ['Ice', 'Gold', 'White', 'Lime', 'Rose', 'Peach']) {
+    await click('Appearance')
     const choice = button(name + ' accent')
     await choice.click()
     assert.equal(await choice.getAttribute('aria-pressed'), 'true')
     const rgb = await choice
       .locator('i')
       .evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number))
+    await click('Close')
     const sample = await lightSamples()
     assert.deepEqual(sample.shell, shell, 'Changing the lights must leave the shell alone')
     for (const light of [sample.wheel, sample.strip]) {
@@ -114,8 +116,15 @@ try {
         )
     }
   }
+  await click('Appearance')
+  assert.equal(await button('Peach accent').getAttribute('aria-pressed'), 'true')
+  await click('Ice accent')
+  await click('Close')
+  assert.equal(
+    await page.locator('.mouseSetup .mouseLight').evaluate((el) => getComputedStyle(el).floodColor),
+    'rgb(133, 218, 250)',
+  )
   await click('Tools')
-  assert.equal(await button('Peach').getAttribute('aria-pressed'), 'true')
   const pad = page.locator('.deskFit')
   await pad.getByText(/Current setup.*0.320.*800 DPI/).waitFor()
   await label('Pad width (cm)').fill('36')
@@ -125,21 +134,18 @@ try {
   assert.equal(await button('Save measurements').isDisabled(), true)
   await click('Reset measurements')
   await pad.getByText(/cm short/).waitFor()
-  await click('Ice')
-  assert.equal(
-    await page.locator('.accentPreview .mouseLight').evaluate((el) => getComputedStyle(el).floodColor),
-    'rgb(133, 218, 250)',
-  )
   await label('Center dot').check()
   await label('Use in replays').check()
   await label('Line length').press('End')
   await layouts('dialog')
   await page.reload()
+  await click('Appearance')
   assert.equal(await button('Ice accent').getAttribute('aria-pressed'), 'true')
+  await click('Close')
   const ice = await lightSamples()
   assert.ok(ice.wheel[2] > ice.wheel[0] && ice.strip[2] > ice.strip[0])
   await click('Tools')
-  assert.equal(await button('Ice').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.aimTools').getByLabel('Custom accent').count(), 0)
   assert.equal(await label('Center dot').isChecked(), true)
   assert.equal(await label('Use in replays').isChecked(), true)
   assert.equal(await label('Line length').inputValue(), '16')

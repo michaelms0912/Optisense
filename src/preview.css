@@ -15,12 +15,12 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  background: #28282b;
+  background: var(--surface);
   border-radius: 5px;
 }
 .previewSeek button:enabled:hover {
   color: var(--lime);
-  background: #323236;
+  background: #ffffff17;
 }
 .previewSeek input[type='range'] {
   min-width: 0;

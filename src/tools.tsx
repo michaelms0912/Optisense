@@ -11,7 +11,7 @@ import {
   turnThreshold,
   type Desk,
 } from './comfort'
-import { AccentChoices, MousePhoto, useAppearance, saveAppearance } from './appearance'
+import { useAppearance, saveAppearance } from './appearance'
 import { padFit, standardSight, type Sight } from './toolModel'
 import { Benchmark } from './benchmarkView'
 import './tools.css'
@@ -309,106 +309,88 @@ export function CustomCrosshair() {
   return sight.enabled ? <SightGraphic sight={sight} /> : <span className="reticle" />
 }
 
-function Appearance() {
-  const { sight } = useAppearance()
+function CrosshairSettings() {
+  const { sight, failed } = useAppearance()
   function setSight(patch: Partial<Sight>) {
     saveAppearance({ sight: { ...sight, ...patch } })
   }
   return (
-    <>
-      <section className="toolSection">
-        <div>
-          <h2>Crosshair preview</h2>
-          <p>
-            This marker sits over the recorded crosshair in replays. Changing it leaves your analysis and
-            game settings unchanged.
-          </p>
-          <div
-            className="sightStage"
-            role="img"
-            aria-label="Custom crosshair at three times actual size"
-          >
-            <SightGraphic sight={sight} />
-            <small>3× preview</small>
-          </div>
+    <section className="toolSection">
+      <div>
+        <h2>Crosshair preview</h2>
+        <p>
+          This marker sits over the recorded crosshair in replays. Changing it leaves your analysis and
+          game settings unchanged.
+        </p>
+        {failed && <p role="alert">Storage unavailable. Changes last until you reload.</p>}
+        <div className="sightStage" role="img" aria-label="Custom crosshair at three times actual size">
+          <SightGraphic sight={sight} />
+          <small>3× preview</small>
         </div>
-        <div className="sightControls">
-          {(
-            [
-              ['length', 'Line length', 1, 16],
-              ['gap', 'Center gap', 0, 10],
-              ['thickness', 'Thickness', 1, 5],
-            ] as const
-          ).map(([key, label, min, max]) => (
-            <label key={key}>
-              {label}
-              <input
-                aria-label={label}
-                aria-valuetext={sight[key] + ' px'}
-                type="range"
-                min={min}
-                max={max}
-                value={sight[key]}
-                onChange={(e) => setSight({ [key]: Number(e.target.value) })}
-              />
-              <span>{sight[key]} px</span>
-            </label>
-          ))}
-          <div className="sightOptions">
-            <label>
-              <input
-                type="color"
-                value={sight.color}
-                onChange={(e) => setSight({ color: e.target.value })}
-              />{' '}
-              Color
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={sight.dot}
-                onChange={(e) => setSight({ dot: e.target.checked })}
-              />
-              Center dot
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={sight.outline}
-                onChange={(e) => setSight({ outline: e.target.checked })}
-              />{' '}
-              Outline
-            </label>
-          </div>
-          <div className="sightOptions">
-            <label>
-              <input
-                type="checkbox"
-                checked={sight.enabled}
-                onChange={(e) => setSight({ enabled: e.target.checked })}
-              />{' '}
-              Use in replays
-            </label>
-            <button className="link" onClick={() => setSight(standardSight)}>
-              Reset crosshair
-            </button>
-          </div>
+      </div>
+      <div className="sightControls">
+        {(
+          [
+            ['length', 'Line length', 1, 16],
+            ['gap', 'Center gap', 0, 10],
+            ['thickness', 'Thickness', 1, 5],
+          ] as const
+        ).map(([key, label, min, max]) => (
+          <label key={key}>
+            {label}
+            <input
+              aria-label={label}
+              aria-valuetext={sight[key] + ' px'}
+              type="range"
+              min={min}
+              max={max}
+              value={sight[key]}
+              onChange={(e) => setSight({ [key]: Number(e.target.value) })}
+            />
+            <span>{sight[key]} px</span>
+          </label>
+        ))}
+        <div className="sightOptions">
+          <label>
+            <input
+              type="color"
+              value={sight.color}
+              onChange={(e) => setSight({ color: e.target.value })}
+            />{' '}
+            Color
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={sight.dot}
+              onChange={(e) => setSight({ dot: e.target.checked })}
+            />
+            Center dot
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={sight.outline}
+              onChange={(e) => setSight({ outline: e.target.checked })}
+            />{' '}
+            Outline
+          </label>
         </div>
-      </section>
-      <section className="toolSection">
-        <div>
-          <h2>Dashboard accent</h2>
-          <p>
-            The dashboard and mouse lights share this color. Flick results keep their own colors.
-            Preferences stay on this device.
-          </p>
+        <div className="sightOptions">
+          <label>
+            <input
+              type="checkbox"
+              checked={sight.enabled}
+              onChange={(e) => setSight({ enabled: e.target.checked })}
+            />{' '}
+            Use in replays
+          </label>
+          <button className="link" onClick={() => setSight(standardSight)}>
+            Reset crosshair
+          </button>
         </div>
-        <div className="accentPreview">
-          <MousePhoto />
-          <AccentChoices />
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   )
 }
 
@@ -542,7 +524,7 @@ export function Tools(props: ToolProps) {
   return (
     <div className="aimTools">
       <Mousepad {...props} />
-      <Appearance />
+      <CrosshairSettings />
       <Benchmark />
       {__WEB__ && <Offline />}
     </div>

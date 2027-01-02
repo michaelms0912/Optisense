@@ -10,7 +10,6 @@ main:has(> .sessionReadings) {
     border-block: 1px solid var(--line);
     padding-block: var(--gap);
     gap: var(--gap);
-    position: relative;
   }
   .decision .advice {
     display: grid;
@@ -38,7 +37,10 @@ main:has(> .sessionReadings) {
       490 clamp(54px, 5.65vw, 91px)/1 Public,
       sans-serif;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.078em;
+    letter-spacing: -0.06em;
+  }
+  .decision .comparison > div {
+    max-width: none;
   }
   .decision .comparison small {
     color: var(--hint);
@@ -57,6 +59,8 @@ main:has(> .sessionReadings) {
     margin: 13px 0 2px;
     align-items: baseline;
     font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
   }
   .evidenceLine > span {
     display: flex;
@@ -96,14 +100,18 @@ main:has(> .sessionReadings) {
   .nextSessionStep .btn {
     justify-content: space-between;
     font-size: 14px;
-
     min-height: 42px;
     gap: 12px;
     max-width: 100%;
-    border-radius: 2px;
+    border-radius: 3px;
   }
   .nextSessionStep button span {
     font-size: 18px;
+  }
+  .stepActions .link:hover,
+  .reason > button:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .coachNotes {
     border-top: 1px solid var(--line);
@@ -175,11 +183,17 @@ main:has(> .sessionReadings) {
     }
   }
 }
+/* Keep progress beside the current task, separate from session accuracy. */
 .stepMeter {
-  height: 2px;
-  position: absolute;
-  inset: auto 0 -1px;
-  pointer-events: none;
+  height: 3px;
+  margin-top: 16px;
+  background: var(--line);
+}
+@media (max-width: 1000px) {
+  .stepMeter {
+    flex-basis: 100%;
+    margin-top: 0;
+  }
 }
 .stepMeter i,
 .factorTrack i {
@@ -189,9 +203,15 @@ main:has(> .sessionReadings) {
   transform-origin: left;
 }
 .scoreButton {
-  min-height: 34px;
+  min-height: 36px;
   color: var(--hint);
+  font-size: 14px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
+}
+.scoreButton b {
+  color: white;
+  font-weight: 600;
 }
 .scoreButton span {
   color: var(--lime);
@@ -204,8 +224,8 @@ main:has(> .sessionReadings) {
 dialog:has(.scoreMath) {
   width: min(590px, 94vw);
   border: 1px solid var(--line);
-  border-radius: 3px;
-  background: #111213;
+  border-radius: 8px;
+  background: var(--card);
   padding: 0;
 }
 .scoreMath,
@@ -216,7 +236,7 @@ dialog:has(.scoreMath) {
 }
 .scoreReference {
   gap: 5px;
-  background: #ffffff07;
+  background: var(--surface);
   border-left: 2px solid var(--sub);
   padding: 12px 14px;
   line-height: 1.5;
@@ -298,7 +318,7 @@ dialog:has(.scoreMath) {
   width: 2px;
   transform: translateX(-1px);
   background: #f4f5f7;
-  box-shadow: 0 0 0 1px #111213;
+  box-shadow: 0 0 0 1px var(--card);
 }
 @media (prefers-reduced-motion: no-preference) {
   .stepMeter i,

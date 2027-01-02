@@ -32,7 +32,9 @@ The dashboard draws charts as they come into view. Turn on reduced motion in you
 
 Choose **Analyze recording** for your own clip. You can also drop it onto the mouse image. The numbers next to the mouse open your default settings. The website opens on the homepage every time. If you have saved recordings, select **Dashboard** to open your latest session. Select the Optisense logo to return to the homepage.
 
-Select the ruler under the mouse to switch between effective DPI and the distance in centimeters for a full turn. Choose the DPI or sensitivity label to edit the settings. The color swatches and **Tools → Dashboard accent** change the mouse lighting and dashboard together. Your choice stays on this device. Flick outcomes and head markers keep their own colors.
+Select the ruler under the mouse to switch between effective DPI and the distance in centimeters for a full turn. Choose the DPI or sensitivity label to edit the settings.
+
+Open **Appearance** from the three dots in the top-right corner of any page. Choose a background and an accent independently. Use the plus button in either row for a custom color. Optisense keeps the interface dark and adjusts brightness when needed for contrast. The accent also changes the mouse lights. **Reset colors** restores Carbon and Lime while keeping the replay crosshair. Your choices stay in this browser. Flick outcomes and head markers retain their own colors.
 
 Hover over a heatmap point to inspect a flick. With multiple flicks, you can filter the map and use the arrows below the chart. The line follows the crosshair relative to the head up to the first stop. If the trace is missing or interrupted, only the landing appears. Select a point or use **Replay** to open the recording. Choose **Replays** to browse the list. The video starts paused at the estimated first stop or reversal. Play at 0.25×, 0.5× or normal speed. Step between detected frames or select **Landing** to return to the stop.
 
@@ -137,7 +139,7 @@ Press **?** or choose **Guide** to search for help. Try “no enemies” if a sc
 
 ## Follow your progress
 
-In **Overview**, expand a row in **Aim breakdown** for an explanation. Use **Tools** to pick a custom accent or compare your scores with the mouse travel needed for a comfortable turn.
+In **Overview**, expand a row in **Aim breakdown** for an explanation. Use **Tools** to compare your scores with the mouse travel needed for a comfortable turn.
 
 **Progress → Aim fingerprint** compares matching recordings at a selected setup. Select a metric and drag the two sliders to compare one period with the preceding runs. Pressure uses only tagged flicks. Spray alignment uses the longest continuous section of each measured spray, with marked sprays taking precedence over ammo estimates.
 
@@ -178,7 +180,7 @@ Search **History** by filename, map or agent. Filter by game mode, sensitivity o
 - After repeated trials at three comparable settings no more than 20% apart from their neighbors, use the slider to estimate results between them. The band reflects variation across runs and the error when estimating the middle setting. Only measurements count toward recommendations.
 - **Progress** links each personal best to its recording and groups clips by local recording date.
 - **Tools → Detector benchmark** runs the current detector on the included match and practice recordings. Check head precision, recall and flick counts, then download the results. See [test data and limitations](docs/validation.md#match-recording-and-flick-timing).
-- **Tools** includes mousepad fit, replay crosshair and accent preferences. On the website you can check offline availability and see installation options for your browser.
+- **Tools** includes mousepad fit and replay crosshair preferences. On the website you can check offline availability and see installation options for your browser.
 
 When you choose a recording already in History, **Open saved results** reattaches the file without another scan. **Scan options → Check for updates** compares the detector build identifier with the website. Reload to use a new release. Saved sessions keep their previous results. The standalone build bundles its detector and works offline.
 

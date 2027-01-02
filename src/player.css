@@ -336,25 +336,6 @@ main:not(.startPage) {
     }
   }
 }
-.quickLinks {
-  display: flex;
-  align-items: center;
-  gap: 0 24px;
-  flex-wrap: wrap;
-}
-.quickLinks .quickExample {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 38px;
-  margin-top: 20px;
-  color: var(--lime);
-  font-size: 14px;
-}
-.quickExample:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 .footage .exampleSeek {
   display: block;
   width: 100%;
@@ -363,49 +344,4 @@ main:not(.startPage) {
 }
 #why:focus {
   outline: none;
-}
-@media (max-width: 970px) {
-  .quickLinks :is(.recordHelp, .resumeSession) {
-    margin-top: 6px;
-  }
-}
-.accentChoices .accentPicker {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--hint);
-  min-height: 44px;
-  min-width: 44px;
-  cursor: pointer;
-}
-.accentChoices .accentPicker input[type='color'] {
-  width: 21px;
-  height: 21px;
-  display: block;
-  appearance: none;
-  padding: 0;
-  cursor: pointer;
-  border: 1px solid var(--hint);
-  border-radius: 4px;
-  background: var(--lime);
-}
-.accentChoices .accentPicker input::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
-.accentChoices .accentPicker input::-webkit-color-swatch {
-  border: 0;
-}
-.accentChoices .accentPicker input:focus-visible,
-.accentChoices .accentPicker:hover input {
-  outline: 2px solid var(--lime);
-  outline-offset: 3px;
-}
-.accentChoices small {
-  color: var(--hint);
-  font-size: 13px;
-  flex-basis: 100%;
-  text-align: center;
 }

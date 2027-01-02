@@ -1,12 +1,9 @@
 /* The results workspace uses one accent, with the outcome colors reserved for data. */
 main:not(.startPage) {
-  --card: #131315;
-  --sub: #a0a0a7;
-  --hint: #c2c2c8;
-  --line: #ffffff21;
   --gap: clamp(24px, 3vw, 42px);
   --inset: clamp(20px, 2.4vw, 36px);
   padding-block: clamp(32px, 4vw, 58px) 90px;
+  background: var(--base);
   color: #f5f5f7;
   letter-spacing: -0.012em;
 
@@ -38,7 +35,7 @@ main:not(.startPage) {
       520 12px/1.25 Public,
       sans-serif;
     letter-spacing: -0.01em;
-    background: #ffffff12;
+    background: var(--surface);
     border: 0;
     border-radius: 3px;
     padding: 6px 12px;
@@ -118,7 +115,7 @@ main:not(.startPage) {
   .sessionTip,
   .hint > span,
   .hoverLine span {
-    background: #232325;
+    background: var(--elevated);
     border: 1px solid var(--line);
     border-radius: 6px;
   }
@@ -144,7 +141,7 @@ main:not(.startPage) {
   .libraryFilters input,
   .guided input {
     border: 1px solid var(--line);
-    background: #ffffff0b;
+    background: var(--card);
     color: #e6e6e9;
     border-radius: 4px;
   }
@@ -225,7 +222,7 @@ main:not(.startPage) {
   .skillDetail {
     padding: var(--inset);
     border: 0;
-    border-radius: 16px;
+    border-radius: 8px;
     background: var(--card);
     box-shadow: inset 0 0 0 1px #ffffff0b;
   }
@@ -241,8 +238,14 @@ main:not(.startPage) {
   .plot {
     margin-block: 22px 18px;
     border-radius: 9px;
-    border-color: #ffffff12;
-    background: #000;
+    border-color: var(--line);
+    background: color-mix(in srgb, var(--base) 72%, black);
+    isolation: isolate;
+  }
+  /* Blend the black matte of the reference image into the plot. Measured
+     landings, trajectory and center marker keep their original colors. */
+  .plot svg > g:has(image) {
+    mix-blend-mode: screen;
   }
   .mapTip {
     display: flex;
@@ -250,7 +253,7 @@ main:not(.startPage) {
     gap: 12px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
-    background: #131315f2;
+    background: var(--elevated);
     border: 1px solid var(--line);
     padding: 7px 10px;
   }
@@ -306,7 +309,7 @@ main:not(.startPage) {
   }
   .coachBtn {
     align-self: flex-start;
-    background: #ffffff0b;
+    background: var(--card);
     color: var(--lime);
   }
   .pair + .pair,
@@ -374,7 +377,7 @@ main:not(.startPage) {
     border: 0;
     padding: var(--inset);
     background: var(--card);
-    border-radius: 16px;
+    border-radius: 8px;
   }
   .flicklist {
     padding-right: 0;
@@ -384,11 +387,12 @@ main:not(.startPage) {
     padding: 15px 7px;
     border-radius: 0;
   }
-  .flicklist button.chosen,
   .flicklist button:hover {
-    background: #ffffff0f;
-    border-color: transparent;
-    border-radius: 8px;
+    background: var(--surface);
+  }
+  .flicklist button.chosen {
+    background: color-mix(in srgb, var(--lime) 6%, var(--card));
+    box-shadow: inset 2px 0 var(--lime);
   }
   .screen.placing {
     scroll-margin-block: 16px;

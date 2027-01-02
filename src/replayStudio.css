@@ -129,7 +129,7 @@ main:not(.startPage) .studioPlayer .checks .smallBtn:enabled:hover {
   overflow: auto;
   padding: 14px 3%;
   gap: 10px;
-  background: #09090b;
+  background: var(--base);
 }
 .studioPlayer:is(:fullscreen, .studioCinema) .studioViewport {
   display: grid;

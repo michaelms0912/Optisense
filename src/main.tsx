@@ -9,6 +9,7 @@ import { History, Overview, Optimizer, Restore } from './dashboard'
 import { Setup } from './forms'
 import { Modal } from './modal'
 import { Guide } from './guide'
+import { AppearanceMenu } from './appearance'
 import { SiteNav } from './landing'
 import { hasAccounts, useAccount, useLibrary } from './library'
 import { sampleFrames } from './video'
@@ -39,6 +40,7 @@ import './sessionSummary.css'
 import './whyRecommendation.css'
 import './sessionSearch.css'
 import './player.css'
+import './appearance.css'
 
 // Kept out of the first download, since most visits don't open it.
 const AccountDialog = hasAccounts
@@ -171,7 +173,7 @@ function App() {
     function help(e: KeyboardEvent) {
       if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.repeat) return
       if (
-        document.querySelector('dialog[open]') ||
+        document.querySelector('dialog[open], .themeMenu') ||
         document.fullscreenElement ||
         (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]'))
       )
@@ -356,6 +358,7 @@ function App() {
       <div id="home" tabIndex={-1} className={onLanding ? 'topbar front' : 'topbar'}>
         <button
           className="brand"
+          aria-label="Optisense"
           disabled={scanning}
           onClick={() => {
             setHome(true)
@@ -363,7 +366,7 @@ function App() {
           }}
         >
           <img alt="" src={mark} />
-          Optisense
+          <span>Optisense</span>
         </button>
         {onLanding ? (
           <SiteNav active={scanning} showGuide={() => show('guide')} />
@@ -433,6 +436,7 @@ function App() {
               )}
             </button>
           )}
+          <AppearanceMenu />
         </div>
       </div>
       <main ref={content} className={onLanding ? 'startPage' : undefined}>

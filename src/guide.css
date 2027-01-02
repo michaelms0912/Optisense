@@ -1,6 +1,6 @@
 dialog:has(.manual) {
   width: min(812px, 94vw);
-  background: #111213;
+  background: var(--card);
   border: 1px solid #333537;
   border-radius: 0;
 }
@@ -124,7 +124,7 @@ dialog:has(.manual) {
     border-radius: 0;
     padding: 10px 12px;
     font-size: 16px;
-    background: #212224;
+    background: var(--surface);
     color: var(--lime);
     outline-offset: -3px;
   }
@@ -149,7 +149,7 @@ dialog:has(.manual) {
   padding: 10px 12px;
   border: 1px solid #37393d;
   border-radius: 3px;
-  background: #0b0c0e;
+  background: var(--base);
   appearance: none;
   font-size: 14px;
 }

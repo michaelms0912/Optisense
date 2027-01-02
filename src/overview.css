@@ -27,7 +27,7 @@ main:has(> .sessionReadings) {
   .distance b,
   .graph small {
     font-family: Plex, monospace;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.01em;
     font-weight: 500;
   }
   .sessionReadings {
@@ -47,7 +47,7 @@ main:has(> .sessionReadings) {
   .reading strong {
     font-size: clamp(36px, 3.4vw, 52px);
     font-weight: 485;
-    letter-spacing: -0.08em;
+    letter-spacing: -0.06em;
   }
   .reading strong span {
     font-size: 0.55em;
@@ -60,6 +60,7 @@ main:has(> .sessionReadings) {
   }
   .reading small {
     font-size: 12px;
+    color: var(--hint);
   }
   .balance {
     height: 3px;
@@ -108,7 +109,11 @@ main:has(> .sessionReadings) {
     min-height: 32px;
   }
   .legend .dim {
-    opacity: 0.68;
+    color: var(--sub);
+    opacity: 1;
+  }
+  .legend .dim i {
+    opacity: 0.5;
   }
   .legend button[aria-pressed='true'] {
     color: white;
@@ -206,6 +211,16 @@ main:has(> .sessionReadings) {
   }
   .metric b {
     font-size: 13px;
+  }
+  .metricDetail :is(summary:hover, summary:focus-visible),
+  .metricDetail[open] summary {
+    color: white;
+  }
+  .metricDetail :is(summary:hover, summary:focus-visible)::after {
+    color: var(--lime);
+  }
+  .metricDetail[open] summary b {
+    color: var(--lime);
   }
 
   @container (max-width: 640px) {

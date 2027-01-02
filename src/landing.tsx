@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cm360, edpi, sens, shortDate, playedAt } from './data'
 import type { Settings, Session } from './types'
 import { Footage } from './footage'
-import { AccentChoices, MousePhoto } from './appearance'
+import { MousePhoto } from './appearance'
 import mark from '../desktop/mark.svg'
 
 const reduceMotion = '(prefers-reduced-motion: reduce)'
@@ -81,6 +81,8 @@ function Scale({ settings }: { settings: Settings }) {
   const [distance, setDistance] = useState(false)
   const value = distance ? cm360(settings) : edpi(settings)
   const unit = distance ? 'cm/360°' : 'eDPI'
+  const meaning = distance ? 'Distance for a full turn' : 'DPI × sensitivity'
+  const action = distance ? 'Show eDPI' : 'Show mouse travel'
   const base = 10 ** Math.floor(Math.log10(value))
   const max = base * (value < base * 2 ? 2 : value < base * 5 ? 5 : 10)
   const left = (100 * value) / max + '%'
@@ -88,7 +90,7 @@ function Scale({ settings }: { settings: Settings }) {
     <button
       className="measure"
       onClick={() => setDistance(!distance)}
-      aria-label={`${Number(value.toFixed(2))} ${unit}. Switch to ${distance ? 'effective DPI' : 'mouse travel for a full turn'}`}
+      aria-label={`${Number(value.toFixed(2))} ${unit}. ${meaning}. ${action}`}
       title={distance ? 'Show effective DPI' : 'Show mouse travel for a full turn'}
     >
       <span className="graduations" aria-hidden="true">
@@ -109,6 +111,9 @@ function Scale({ settings }: { settings: Settings }) {
         </span>
         <span>{Number(max.toPrecision(3))}</span>
       </span>
+      <span className="measureHint">
+        {meaning} <span aria-hidden="true">·</span> <b>{action}</b>
+      </span>
     </button>
   )
 }
@@ -120,7 +125,7 @@ function MouseSetup({ settings, edit }: { settings: Settings; edit: () => void }
         <MousePhoto primary />
         <svg className="leaders" aria-hidden="true" viewBox="0 0 1000 400" fill="none">
           <path d="M248 168 147 36H62" pathLength="1" />
-          <path d="M787 249 901 36H938" pathLength="1" />
+          <path className="wideLeader" d="M787 249 901 36H938" pathLength="1" />
           {[
             [248, 168],
             [787, 249],
@@ -295,8 +300,8 @@ export function Landing({
                   </span>
                 </h1>
                 <p>
-                  Use your Valorant recordings to compare sensitivities in the fights you actually play,
-                  from holding an angle to swinging wide.
+                  See where your flicks land in Valorant. Compare real fights across your recordings to
+                  decide which sensitivity to try next.
                 </p>
                 <div className="startActions">
                   <button className="btn primary" onClick={choose} disabled={!!problem}>
@@ -320,48 +325,44 @@ export function Landing({
                     Try a sample
                   </button>
                 </div>
-                <div className="quickLinks">
-                  <button
-                    className="quickExample"
-                    onClick={() => {
-                      example.current?.()
-                      jumpTo('why')
-                    }}
+                <div className="privateNote">
+                  <svg
+                    viewBox="0 0 16 18"
+                    width="13"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
                   >
-                    Inspect a real flick <span aria-hidden>↓</span>
-                  </button>
-                  <HomeContext latest={latest} guide={showGuide} resume={resume} />
+                    <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
+                  </svg>
+                  <span>
+                    {!problem && <span className="dropTip">Drop a clip anywhere. </span>}Your video stays
+                    on this device.
+                  </span>
                 </div>
                 {problem && <p className="unavailable">{problem}</p>}
               </div>
               <MouseSetup settings={settings} edit={showSettings} />
             </div>
             <div className="heroFoot siteWidth">
-              <div className="privateNote">
-                <svg
-                  viewBox="0 0 16 18"
-                  width="13"
-                  height="15"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  aria-hidden="true"
-                >
-                  <path d="M4 8V5a4 4 0 0 1 8 0v3M2 8h12v9H2zM8 11v3" />
-                </svg>
-                <span>
-                  {!problem && <span className="dropTip">Drop a clip anywhere here. </span>}Videos stay
-                  on this device.
-                </span>
-              </div>
-              <AccentChoices compact />
+              <HomeContext latest={latest} guide={showGuide} resume={resume} />
               <button
                 className="jump"
                 aria-label="Scroll to Why Optisense"
                 onClick={() => jumpTo('why')}
               >
-                <span>Why Optisense</span>
                 <Chevron />
+              </button>
+              <button
+                className="quickExample"
+                onClick={() => {
+                  example.current?.()
+                  jumpTo('why')
+                }}
+              >
+                Inspect a real flick <Chevron />
               </button>
             </div>
           </section>

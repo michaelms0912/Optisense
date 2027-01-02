@@ -31,7 +31,7 @@ try {
   await page.goto(site.url)
   await button('Try a sample recording').waitFor()
   await photo('home')
-  await click('Tools')
+  await click('Appearance')
   await label('Custom accent').fill('#82ffe7')
   await click('Close')
   assert.equal(

@@ -40,6 +40,12 @@ const topics = [
           out of your progress and sensitivity comparisons. Spectator outlines can reveal players behind
           walls and distort the results.
         </p>
+        <h4>How do I change the colors?</h4>
+        <p>
+          Open the three dots in the top right for <b>Appearance</b>. Choose a background and accent or
+          use the plus buttons for custom colors. Brightness adjusts to keep text readable.{' '}
+          <b>Reset colors</b> keeps your replay crosshair.
+        </p>
       </>
     ),
   },
@@ -343,7 +349,6 @@ const topics = [
           Expand a row in <b>Aim breakdown</b> for the definition. Open{' '}
           <b>Session trend, distance and fatigue</b>
           to compare the first and last parts of the clip. A drop can also mean the targets got harder.
-          Use <b>Tools</b> to change the accent on the mouse and charts.
         </p>
         <p>
           Under <b>Optimizer → Warm-up and fatigue</b>, compare recordings with the same setup. Choose{' '}
@@ -430,8 +435,8 @@ const topics = [
         </p>
         <p>
           Open <b>Tools → Detector benchmark</b> to run the detector on the labeled match and a scripted
-          drill. Both run locally and stay out of History. Tools also has a mousepad check and appearance
-          settings. {__WEB__ && 'Check offline availability there before disconnecting.'}
+          drill. Both run locally and stay out of History. Tools also has a mousepad check and replay
+          crosshair settings. {__WEB__ && 'Check offline availability there before disconnecting.'}
         </p>
       </>
     ),

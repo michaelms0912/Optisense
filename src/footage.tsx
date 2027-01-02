@@ -183,12 +183,12 @@ export function Footage({ sample, example }: { sample: () => void; example?: Ref
         <div className="footageIntro">
           <h2 id="clipTitle">Where did you stop?</h2>
           <p>
-            A drill tells you how well you hit a practice target. Your match shows where your crosshair
-            landed as you came around a corner or stopped a strafe.
+            A practice score can hide a pattern. In a match, you might stop short when you peek but aim
+            past the head when you hold an angle.
           </p>
           <p>
-            Compare the original frame with the estimated head position. If the ring is off, you can move
-            it in Replays or exclude the flick.
+            Start the comparison and drag the divider to check the head marker. If it’s off, move it in
+            Replays or exclude the flick.
           </p>
           <div className="cueList" role="group" aria-label="Sample moments">
             {moments.map((m, i) => (
